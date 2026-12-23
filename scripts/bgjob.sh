@@ -62,14 +62,14 @@ sync_trust(){ # ver
   _stv="$1"
   [ -n "$_stv" ] || return 1
   [ -n "$(trusted_of "$_stv")" ] && return 0
-  _str=""
-  # 国内镜像优先（jsDelivr），再官方 raw，再代理，避免单一源被墙/缓存
+  _sth=""
+  # 多源逐个尝试，直到某个源的白名单里确实包含目标版本（CDN 可能缓存旧版白名单）
   for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$RAW" "$PROXY_RAW"; do
     _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256" 2>/dev/null)
-    [ -n "$_str" ] && break
+    [ -n "$_str" ] || continue
+    _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
+    [ -n "$_sth" ] && break
   done
-  [ -n "$_str" ] || return 1
-  _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
   [ -n "$_sth" ] || return 1
   _sth=$(printf '%s' "$_sth" | tr 'A-F' 'a-f')
   [ -f "$TRUST" ] || printf '# Version SHA256; only independently verified packages may be trusted.\n' > "$TRUST"
