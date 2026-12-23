@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.3",
-  "title": "系统调度面板 v1.4.3",
-  "notes": "修复更新与卡屏：多个后台检查任务并发导致卡顿（加互斥锁，检测提速并发化）；加载遮罩不再全屏拦截（改为底部小提示，可继续操作）；欢迎动画缩短至 1.8 秒；下载轮询上限收紧。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.3",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.3/release/Alone_panel-v1.4.3.zip",
-  "mandatory": false,
+  "version": "v1.4.4",
+  "title": "系统调度面板 v1.4.4",
+  "notes": "修复加密安装包缺少解密步骤导致安装后 WebUI 入口消失（v1.4.0~v1.4.3 均受影响，请务必更新本版）。安装器现在会校验解压完整性，失败直接中止并报错。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.4",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.4/release/Alone_panel-v1.4.4.zip",
+  "mandatory": true,
   "published": "2026-12-23"
 }

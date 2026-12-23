@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.4.3 (versionCode 12) |
+| 当前版本 | v1.4.4 (versionCode 13) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.4.3.zip](release/Alone_panel-v1.4.3.zip) |
+| 安装包 | [release/Alone_panel-v1.4.4.zip](release/Alone_panel-v1.4.4.zip) |
 
 ---
 
@@ -119,7 +119,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.4.3.zip](release/Alone_panel-v1.4.3.zip)
+2. 下载 [release/Alone_panel-v1.4.4.zip](release/Alone_panel-v1.4.4.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +166,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.4.3.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.4.4.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -194,6 +194,11 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.4.4
+- **修复加密安装包安装后只剩空壳（WebUI 入口消失）**：v1.4.0~v1.4.3 的发布包误用了明文版 customize.sh，缺少解密 payload 步骤
+- 安装器新增展开完整性校验：缺 scripts/webroot 直接 abort，不再静默装残
+- 构建脚本固化（build_dist.sh），输出前自动校验安装器含解密步骤
 
 ### v1.4.3
 - **修卡顿**：后台检查任务加互斥锁（此前每次开面板/点检查都会新起一个 bgjob，多个并发把设备拖慢）
