@@ -40,7 +40,11 @@ while :; do
       # 游戏内只做 sysfs 限频（不会触发 Activity relaunch），绝不写刷新率 settings
       if [ "$F_COOL" = 1 ]; then
         c=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
-        case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$COOL_MAX" ] && apply_cool;; esac
+        m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+        need=0
+        case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$COOL_MAX" ] && need=1;; esac
+        case "$m" in ''|*[!0-9]*) ;; *) [ "$m" -gt "$COOL_MID" ] && need=1;; esac
+        [ "$need" = 1 ] && apply_cool
       fi
     else
       miss=$((miss + 1))

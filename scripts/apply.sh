@@ -157,30 +157,40 @@ apply_logs(){
   log "apply logs: $(echo $LOG_TAGS | wc -w) tags silenced, logd=$LOGD_SIZE"
 }
 
-apply_cool(){
-  local d=/sys/devices/system/cpu/cpufreq/policy6 cur
+cool_cap_one(){ # policy dir, cap值, 名称
+  local d="$1" cap="$2" name="$3" cur
   [ -d "$d" ] || return 0
+  snap_add cool sysfsmax "$d/scaling_max_freq" "$(cat "$d/scaling_max_freq" 2>/dev/null)"
+  cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
+  case "$cur" in ''|*[!0-9]*) return 0;; esac
+  if [ "$cur" -gt "$cap" ]; then
+    echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
+    log "apply cool: game ${name} cap ${cap}kHz (was $cur)"
+  fi
+}
+cool_uncap_one(){ # policy dir, cap值
+  local d="$1" cap="$2" cur cm
+  cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
+  cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
+  # 只解除我们自己的限制；温控压得更低时不抬高，交还 mi_thermald
+  if [ "$cur" = "$cap" ] && [ -n "$cm" ] && [ "$cm" -gt "$cur" ]; then
+    echo "$cm" > "$d/scaling_max_freq" 2>/dev/null
+    log "cool: cap released $d -> $cm kHz"
+  fi
+}
+apply_cool(){
   if [ "$(in_game)" = 1 ]; then
-    snap_add cool sysfsmax "$d/scaling_max_freq" "$(cat "$d/scaling_max_freq" 2>/dev/null)"
-    cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
-    case "$cur" in ''|*[!0-9]*) return 0;; esac
-    if [ "$cur" -gt "$COOL_MAX" ]; then
-      echo "$COOL_MAX" > "$d/scaling_max_freq" 2>/dev/null
-      log "apply cool: game big-core cap ${COOL_MAX}kHz (was $cur)"
-    fi
+    # 大核簇 (cpu6-7)
+    cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX" "big-core"
+    # 中核簇 (cpu0-5)：不压的话 6 核能冲到 3.53GHz，SoC 照样上 100°C
+    cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID" "mid-core"
   else
     cool_uncap
   fi
 }
 cool_uncap(){
-  local d=/sys/devices/system/cpu/cpufreq/policy6 cur cm
-  cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
-  cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
-  # 只解除我们自己的限制；温控压得更低时不抬高，交还 mi_thermald
-  if [ "$cur" = "$COOL_MAX" ] && [ -n "$cm" ] && [ "$cm" -gt "$cur" ]; then
-    echo "$cm" > "$d/scaling_max_freq" 2>/dev/null
-    log "cool: cap released -> $cm kHz"
-  fi
+  cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX"
+  cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID"
 }
 
 apply_game(){

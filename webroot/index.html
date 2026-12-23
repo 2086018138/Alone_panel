@@ -125,7 +125,7 @@ footer .btn{flex:1;max-width:220px}
 </div>
 <div class="wrap">
   <header>
-    <h1>系统调度面板<small>Alone_panel v1.4.6 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <h1>系统调度面板<small>Alone_panel v1.4.7 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
     <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
     <span class="badge" id="daemonBadge">守护 …</span>
     <button class="btn ghost small" data-act="refresh">刷新</button>
@@ -316,6 +316,7 @@ function render(){
   h+='<div class="addrow"><input id="gameIn" placeholder="游戏包名"><button class="btn small" data-act="gameadd-btn">加入</button></div>';
   h+='<div class="row"><span class="lab">温控优先</span><label class="sw"><input type="checkbox" data-act="toggle" data-key="F_COOL"'+(f.cool?" checked":"")+'><span></span></label><select data-act="set" data-key="COOL_MAX">'+[["2246400","2.25GHz 最凉"],["2649600","2.65GHz 均衡偏凉"],["2841600","2.84GHz 推荐"],["3072000","3.07GHz 偏性能"],["3513600","3.51GHz 高性能"],["4320000","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(S.cool.cap)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
   h+='<div class="stats">'+stat("大核当前上限",(parseInt(S.cool.p6_max)/1000000).toFixed(2)+" GHz",S.cool.active?"good":"")+stat("硬件上限",(parseInt(S.cool.p6_hw)/1000000).toFixed(2)+" GHz")+stat("限频状态",S.cool.active?"游戏中·已限频":(inGame?"待限频":"未激活"),S.cool.active?"good":"")+'</div>';
+  h+='<div class="row"><span class="lab">中核上限</span><select data-act="set" data-key="COOL_MID">'+[["1555200","1.56GHz 最凉"],["1785600","1.79GHz"],["1996800","2.00GHz 均衡"],["2227200","2.23GHz 推荐"],["2400000","2.40GHz"],["2745600","2.75GHz 偏性能"],["3532800","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(S.cool.mid)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select><span class="val" id="midCur">'+(parseInt(S.cool.p0_max)/1000000).toFixed(2)+' GHz</span></div>';
   h+='<div class="note">游戏内把大核峰值压到所选档位（王者120帧用不到4.3GHz），温度更低、帧率更稳；退出自动解除。温控压得更低时不抬高，mi_thermald 保护始终优先。</div>';
   h+='<div class="note">游戏内渲染帧率需在游戏设置里开「极高/120帧」；本模块保证屏幕不被降到 60Hz。MIUI 进游戏会把 miui_refresh_rate 改回 60，守护检测到后 3s 内自动重锁。</div></section>';
 

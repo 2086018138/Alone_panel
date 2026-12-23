@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板 v1.4.6"
+ui_print " 系统调度面板 v1.4.7"
 ui_print " 作者：酷安ID陈神"
 ui_print "********************************"
 ui_print "- 功能：游戏自动识别锁120帧 / 温控优先限频"

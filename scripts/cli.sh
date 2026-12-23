@@ -51,6 +51,12 @@ case "$cmd" in
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         cool_uncap
         conf_set COOL_MAX "$best"; load_conf; apply_feature cool;;
+      COOL_MID)
+        case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
+        best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies 2>/dev/null)
+        [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
+        cool_uncap
+        conf_set COOL_MID "$best"; load_conf; apply_feature cool;;
       DEX_SHARES)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -ge 64 ] && [ "$v" -le 4096 ] || { echo "out of range"; exit 2; }
@@ -103,15 +109,16 @@ case "$cmd" in
         target="com.tencent.mm dev.mapleai.code $common"
         target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
         conf_set KEEP_DAILY "\"$target\""
-        up=4000;  cool=2841600; uclamp=50;;
-      balanced) target="$KEEP_BALANCED"; up=6000;  cool=2649600; uclamp=50;;
-      eco)      target="$KEEP_ECO";      up=10000; cool=2246400; uclamp=30;;
+        up=4000;  cool=2841600; mid=2227200; uclamp=50;;
+      balanced) target="$KEEP_BALANCED"; up=6000;  cool=2649600; mid=1996800; uclamp=50;;
+      eco)      target="$KEEP_ECO";      up=10000; cool=2246400; mid=1555200; uclamp=30;;
     esac
     load_conf
     conf_set KEEP_PKGS "\"$target\""
     conf_set PROFILE "$p"
     conf_set WALT_UP "$up"
     conf_set COOL_MAX "$cool"
+    conf_set COOL_MID "$mid"
     conf_set DEX_UCLAMP "$uclamp"
     # 耗时的还原/应用放到后台执行，WebUI 立即返回，避免界面卡住
     (
@@ -141,7 +148,7 @@ case "$cmd" in
       [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
       apply_feature dex
       sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
-      log "profile applied -> $p (keep=$target walt_up=$up cool=$cool uclamp=$uclamp)"
+      log "profile applied -> $p (keep=$target walt_up=$up cool=$cool mid=$mid uclamp=$uclamp)"
     ) &
     if command -v setsid >/dev/null 2>&1; then
       : # setsid 已在子 shell 内部使用

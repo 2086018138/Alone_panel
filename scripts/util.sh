@@ -27,6 +27,7 @@ F_GAME=1
 F_COOL=1
 PROFILE=daily
 COOL_MAX=2841600
+COOL_MID=2227200
 WALT_UP=4000
 WALT_DOWN=20000
 DEX_SHARES=256
@@ -47,6 +48,7 @@ load_conf(){
   [ -f "$CONF" ] || default_config
   . "$CONF"
   [ -n "$PROFILE" ] || PROFILE=daily
+  [ -n "$COOL_MID" ] || COOL_MID=2227200
   [ -n "$KEEP_DAILY" ] || KEEP_DAILY="com.tencent.mm dev.mapleai.code"
   [ -n "$KEEP_BALANCED" ] || KEEP_BALANCED="com.tencent.mm com.tencent.mobileqq com.eg.android.AlipayGphone"
   [ -n "$KEEP_ECO" ] || KEEP_ECO="com.tencent.mm dev.mapleai.code"

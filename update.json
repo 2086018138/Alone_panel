@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.6",
-  "title": "系统调度面板 v1.4.6",
-  "notes": "修复省电档切档 bug：后台任务误用日用档名单导致部分应用没被限制；新增历史保活包名单，切档时准确识别该限制/还原的应用。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.6",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.6/release/Alone_panel-v1.4.6.zip",
+  "version": "v1.4.7",
+  "title": "系统调度面板 v1.4.7",
+  "notes": "温控优先覆盖中核簇：之前只限大核（policy6），6 个中核仍能冲到 3.53GHz，三角洲行动实测 SoC 到 100°C。现游戏内把中核也压到 2.23GHz（面板可调六档），双簇限频、退出自动解除。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.7",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.7/release/Alone_panel-v1.4.7.zip",
   "mandatory": false,
   "published": "2026-12-23"
 }
