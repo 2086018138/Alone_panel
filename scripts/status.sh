@@ -90,7 +90,7 @@ fi
 batch_load
 
 printf '{'
-printf '"ver":"1.5.0","daemon":%s,' "$(daemon_json)"
+printf '"ver":"1.5.1","daemon":%s,' "$(daemon_json)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"

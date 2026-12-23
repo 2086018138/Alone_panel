@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.5.0 (versionCode 19) |
+| 当前版本 | v1.5.1 (versionCode 20) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.5.0.zip](release/Alone_panel-v1.5.0.zip) |
+| 安装包 | [release/Alone_panel-v1.5.1.zip](release/Alone_panel-v1.5.1.zip) |
 
 ---
 
@@ -120,7 +120,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.5.0.zip](release/Alone_panel-v1.5.0.zip)
+2. 下载 [release/Alone_panel-v1.5.1.zip](release/Alone_panel-v1.5.1.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -167,7 +167,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.5.0.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.5.1.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -199,6 +199,10 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.5.1
+- **修复 v1.5.0 的更新白名单同步**：`sync_trust` 改为多源回退（jsDelivr 优先，raw.githubusercontent.com / gh-proxy 兜底），国内网络下下次面板内更新也能自动获取仓库白名单
+- 发布包与仓库 `trusted.sha256` 可共存多个版本条目（v1.5.0、v1.5.1）
 
 ### v1.5.0
 - **更新白名单开箱即用**：安装器在刷入时把本安装包的 SHA-256 登记到本地 `trusted.sha256`；面板内下载更新时若本地没有该版本记录，会从仓库 `trusted.sha256`（GitHub 官方 HTTPS）同步对应版本的 SHA-256 后再校验，校验通过才允许安装

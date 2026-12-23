@@ -1,9 +1,9 @@
 {
-  "version": "v1.5.0",
-  "title": "系统调度面板 v1.5.0",
-  "notes": "新增看门狗：守护进程异常退出或心跳卡死 30 秒内自动拉起；守护生命周期加固：flock 单例锁、心跳与 PID 启动时间校验、dumpsys 超时、退出清理；更新下载新增本地 sha256 白名单校验（update trust）、版本号校验与安装前二次校验；帧率解析兼容 120.0 格式；状态缓存与更新页面分步确认。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.5.0",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.5.0/release/Alone_panel-v1.5.0.zip",
+  "version": "v1.5.1",
+  "title": "系统调度面板 v1.5.1",
+  "notes": "看门狗：守护进程异常退出或心跳卡死 30 秒内自动拉起；守护生命周期加固（flock 单例锁、心跳与 PID 启动时间校验、dumpsys 超时、退出清理）；更新白名单校验：安装器自动登记本包 SHA-256，面板更新时多源（jsDelivr 优先）同步仓库白名单后再下载校验并安装；帧率解析兼容 120.0；状态缓存与更新检查互斥。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.5.1",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.5.1/release/Alone_panel-v1.5.1.zip",
   "mandatory": false,
   "published": "2026-12-24"
 }
