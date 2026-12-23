@@ -125,7 +125,7 @@ footer .btn{flex:1;max-width:220px}
 </div>
 <div class="wrap">
   <header>
-    <h1>系统调度面板<small>Alone_panel v1.4.1 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <h1>系统调度面板<small>Alone_panel v1.4.2 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
     <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
     <span class="badge" id="daemonBadge">守护 …</span>
     <button class="btn ghost small" data-act="refresh">刷新</button>
@@ -143,13 +143,51 @@ footer .btn{flex:1;max-width:220px}
 <script>
 "use strict";
 var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
-var S=null, busy=false, logOpen=false, welcomed=false, UPD=null;
-function checkUpdate(silent){
-  return exec(CLI+"update check",15000).then(function(o){
+var S=null, busy=false, logOpen=false, welcomed=false, UPD=null, updPoll=0;
+// 读取上次检查结果（极快，毫秒级）
+function readUpdateInfo(){
+  return exec(CLI+"update info",8000).then(function(o){
     try{ UPD=JSON.parse(o); }catch(e){ UPD={update:0,current:"?"}; }
-    if(!silent) toast(UPD.update?("发现新版本 "+UPD.latest):"已是最新版本");
-    render();
+    return UPD;
+  }).catch(function(){ UPD=UPD||{update:0,current:"?"}; return UPD; });
+}
+// 触发后台检查（命令立即返回），然后轮询结果
+function checkUpdate(silent){
+  return exec(CLI+"update bgcheck",8000).then(function(){
+    return new Promise(function(resolve){
+      var tries=0;
+      updPoll=setInterval(function(){
+        tries++;
+        exec(CLI+"update info",8000).then(function(o){
+          var j;try{j=JSON.parse(o);}catch(e){return;}
+          if(j&&j.latest&&!j.pending){
+            clearInterval(updPoll);updPoll=0;
+            UPD=j;
+            if(!silent) toast(j.update?("发现新版本 "+j.latest):"已是最新版本");
+            render();resolve();
+          }else if(tries>20){clearInterval(updPoll);updPoll=0;resolve();}
+        }).catch(function(){});
+      },1500);
+    });
   }).catch(function(e){ if(!silent) toast("检查失败: "+e.message); });
+}
+// 后台下载 + 轮询
+function bgDownload(ver){
+  return exec(CLI+"update bgdownload "+ver,8000).then(function(){
+    return new Promise(function(resolve){
+      var tries=0;
+      updPoll=setInterval(function(){
+        tries++;
+        exec(CLI+"update dlstate",8000).then(function(o){
+          var j;try{j=JSON.parse(o);}catch(e){return;}
+          if(j&&(j.state==="done"||j.state==="failed")){
+            clearInterval(updPoll);updPoll=0;
+            resolve(j);
+          }else if(tries>90){clearInterval(updPoll);updPoll=0;resolve(null);}
+        }).catch(function(){});
+      },2000);
+    });
+  });
 }
 function showWelcome(){
   var w=document.getElementById("welcome");if(!w)return;
@@ -184,7 +222,8 @@ function exec(cmd,timeoutMs){
       else rej(new Error(stderr||("exit "+errno)));
     }
     try{
-      // 只用回调形式：ksu.exec(cmd) 单参数是同步的，会阻塞 WebView 造成卡屏
+      // KSU WebUI 规范：exec(cmd, options, callbackName)，第三个参数必须是
+      // 挂在 window 上的【函数名字符串】（传函数本身会被桥接层拒绝）
       window[cb]=done;
       ksu.exec(cmd,"{}",cb);
     }catch(e){settled=true;clearTimeout(timer);delete window[cb];rej(e);}
@@ -195,12 +234,21 @@ function toast(m){
   var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");
   clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},2200);
 }
+var _busyTimer=0;
 function busyOn(txt){
   busy=true;
   var b=document.getElementById("busy"); if(b)b.classList.add("on");
   var t=document.getElementById("busyTxt"); if(t&&txt)t.textContent=txt;
+  // 保险：遮罩最多常驻 180 秒，防止异常路径下永久锁屏
+  clearTimeout(_busyTimer);
+  _busyTimer=setTimeout(function(){ busyOff(); },180000);
 }
-function busyOff(){ busy=false; var b=document.getElementById("busy"); if(b)b.classList.remove("on"); }
+function busyOff(){ busy=false; clearTimeout(_busyTimer); var b=document.getElementById("busy"); if(b)b.classList.remove("on"); }
+// 点击遮罩可手动关闭（逃生门，避免任何异常导致界面被锁死）
+(function(){
+  var b=document.getElementById("busy");
+  if(b&&!b._bound){ b._bound=1; b.addEventListener("click",function(){ busyOff(); }); }
+})();
 function run(cmd,msg,opt){
   opt=opt||{};
   if(busy)return Promise.resolve();
@@ -366,15 +414,33 @@ document.addEventListener("click",function(e){
   }
   else if(act==="upcheck"){ busyOn("检查更新中…"); checkUpdate(false).then(function(){busyOff();}); }
   else if(act==="updl"){
-    busyOn("下载更新中…");
-    exec(CLI+"update download",150000).then(function(o){
-      var p=String(o||"").trim();
-      if(p && p.indexOf("/")>=0){ toast("已下载，正在安装…"); busyOff();
-        return exec(CLI+"update install",60000).then(function(){ toast("更新已安装，重启生效"); return refresh(); })
-          .catch(function(e){ toast("请到 KSU 模块页手动刷入"); });
+    var ver=(UPD&&UPD.latest)||"";
+    if(!ver){ toast("请先检查更新"); return; }
+    busyOn("后台下载中…（可点击遮罩取消）");
+    bgDownload(ver).then(function(j){
+      if(j&&j.state==="done"){
+        toast("下载完成，正在后台安装…");
+        return exec(CLI+"update bginstall",8000).then(function(){
+          return new Promise(function(resolve){
+            var t2=0;
+            var ip=setInterval(function(){
+              t2++;
+              exec(CLI+"update dlstate",8000).then(function(o2){
+                var k;try{k=JSON.parse(o2);}catch(e){return;}
+                if(k&&(k.state==="installed"||k.state==="failed")){
+                  clearInterval(ip);
+                  if(k.state==="installed"){ toast("更新已安装，重启生效"); refresh(); }
+                  else toast("安装失败，请到 KSU 模块页手动刷入");
+                  resolve();
+                }else if(t2>40){clearInterval(ip);resolve();}
+              }).catch(function(){});
+            },2000);
+          });
+        });
       }
-      toast("下载失败"); busyOff();
-    }).catch(function(e){ toast("下载失败: "+e.message); busyOff(); });
+      toast("下载失败，请检查网络");
+    }).catch(function(e){ toast("更新失败: "+(e&&e.message||"未知错误")); })
+      .then(function(){ busyOff(); });
   }
   else if(act==="upweb"){
     var u=(UPD&&UPD.url)||"https://github.com/2086018138/Alone_panel/releases";
@@ -420,15 +486,15 @@ document.addEventListener("input",function(e){
 });
 try{ if(window.ksu&&ksu.fullScreen)ksu.fullScreen(true); }catch(e){}
 refresh();
-// 打开面板时静默检查一次更新（不阻塞界面）
-setTimeout(function(){ if(!busy) checkUpdate(true); },1200);
+// 打开面板时只读取上次检查结果（毫秒级，不触网、不卡顿）
+setTimeout(function(){ if(!busy) readUpdateInfo().then(function(){ render(); }); },800);
 setInterval(function(){
   if(document.visibilityState!=="visible")return;
   var a=document.activeElement;
   if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return;
   if(!busy)refresh();
 },10000);
-// 每 10 分钟检查一次更新
+// 每 10 分钟后台检查一次更新（不阻塞界面）
 setInterval(function(){
   if(document.visibilityState!=="visible"||busy)return;
   checkUpdate(true);

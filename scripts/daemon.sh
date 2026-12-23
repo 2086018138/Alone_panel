@@ -54,10 +54,10 @@ while :; do
     fi
   fi
   # --- slow path: drift checks every 30s ---
-  if [ $((n % 10)) = 0 ]; then
+  if [ $((n % 5)) = 0 ]; then
     # 后台预热常用应用缓存（usagestats 扫描较慢，不能放前台）
     ( common_refresh >/dev/null 2>&1 ) &
-    # 预热 WebUI 状态缓存，打开面板时秒开
+    # 预热 WebUI 状态缓存（TTL 90s，每 15s 刷新，确保打开面板秒开无等待）
     sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
     if [ "$F_SF" = 1 ]; then
       if [ "$(in_game)" = 1 ]; then
@@ -77,8 +77,8 @@ while :; do
   fi
   # --- keepalive / disable re-assert every 5min ---
   if [ $((n % 100)) = 0 ]; then
-    # 每 5 分钟检查一次更新，有新版就推送通知给已安装用户
-    sh "$MODDIR/scripts/update.sh" notify >/dev/null 2>&1
+    # 每 5 分钟检查一次更新（放后台，避免拖慢守护巡检）
+    ( sh "$MODDIR/scripts/update.sh" notify >/dev/null 2>&1 ) &
     if [ "$F_KEEPALIVE" = 1 ]; then
       for p in $KEEP_PKGS; do
         pkg_installed "$p" || continue

@@ -167,15 +167,16 @@ case "$cmd" in
     log "detectcommon -> $target (pending)"
     echo "$target";;
   update)
-    case "${1:-check}" in
+    case "${1:-info}" in
+      info) sh "$MODDIR/scripts/update.sh" info;;
+      bgcheck) sh "$MODDIR/scripts/update.sh" bgcheck;;
+      dlstate) sh "$MODDIR/scripts/update.sh" dlstate;;
+      bgdownload) sh "$MODDIR/scripts/update.sh" bgdownload "$2";;
       check) sh "$MODDIR/scripts/update.sh" check;;
       notify) sh "$MODDIR/scripts/update.sh" notify; echo ok;;
-      download)
-        r=$(sh "$MODDIR/scripts/update.sh" check)
-        ver=$(printf '%s' "$r" | sed -n 's/.*"latest":"\([^"]*\)".*/\1/p')
-        [ -z "$ver" ] && { echo "no version"; exit 1; }
-        sh "$MODDIR/scripts/update.sh" download "$ver";;
+      download) sh "$MODDIR/scripts/update.sh" download "$2";;
       install) sh "$MODDIR/scripts/update.sh" install;;
+      bginstall) sh "$MODDIR/scripts/update.sh" bginstall;;
       *) echo "bad sub"; exit 2;;
     esac;;
   daemon)

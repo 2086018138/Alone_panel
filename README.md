@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.4.1 (versionCode 10) |
+| 当前版本 | v1.4.2 (versionCode 11) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.4.1.zip](release/Alone_panel-v1.4.1.zip) |
+| 安装包 | [release/Alone_panel-v1.4.2.zip](release/Alone_panel-v1.4.2.zip) |
 
 ---
 
@@ -119,7 +119,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.4.1.zip](release/Alone_panel-v1.4.1.zip)
+2. 下载 [release/Alone_panel-v1.4.2.zip](release/Alone_panel-v1.4.2.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +166,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.4.1.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.4.2.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -194,6 +194,11 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.4.2
+- **修复点更新按钮后卡屏**：下载地址文件名拼错（漏 `v` 前缀）导致 404、失败重试拖很久
+- 遮罩保险：updl 增加异常捕获，遮罩点击可关闭 + 180 秒自动超时，不再锁死界面
+- 404 不再重试（立刻换下一镜像），下载失败状态加 stale 检测
 
 ### v1.4.1
 - **更新源新增国内直连镜像（jsDelivr）**：国内网络无需翻墙即可检查更新、下载安装包

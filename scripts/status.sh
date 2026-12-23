@@ -70,7 +70,7 @@ batch_load
 
 # ---- 缓存：WebUI 打开时直接读缓存，避免 1s 同步等待 ----
 CACHE=$BASE/status.cache
-CACHE_TTL=20
+CACHE_TTL=90
 cache_valid(){
   [ -f "$CACHE" ] || return 1
   local age now mt
@@ -86,7 +86,7 @@ fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
 
 printf '{'
-printf '"ver":"1.4.1","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.4.2","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"

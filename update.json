@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.1",
-  "title": "系统调度面板 v1.4.1",
-  "notes": "更新源新增国内直连镜像（jsDelivr），国内网络无需翻墙即可检查更新与下载安装包；GitHub 作为兜底。同时修复 WebUI 卡屏（异步执行+状态缓存），切换模式从 7.6s 降到 30ms。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.1",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.1/release/Alone_panel-v1.4.1.zip",
+  "version": "v1.4.2",
+  "title": "系统调度面板 v1.4.2",
+  "notes": "修复更新按钮导致的卡屏：下载地址文件名拼错（漏了 v 前缀）导致下载 404 且失败会重试很久；修复遮罩在异常时不会关闭导致界面锁死；遮罩点击可关闭并加 180 秒超时保险；下载失败状态加 stale 检测。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.2",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.2/release/Alone_panel-v1.4.2.zip",
   "mandatory": false,
   "published": "2026-12-23"
 }
