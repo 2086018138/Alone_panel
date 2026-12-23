@@ -172,9 +172,9 @@ case "$cmd" in
       notify) sh "$MODDIR/scripts/update.sh" notify; echo ok;;
       download)
         r=$(sh "$MODDIR/scripts/update.sh" check)
-        url=$(printf '%s' "$r" | sed -n 's/.*"download":"\([^"]*\)".*/\1/p')
         ver=$(printf '%s' "$r" | sed -n 's/.*"latest":"\([^"]*\)".*/\1/p')
-        sh "$MODDIR/scripts/update.sh" download "$url" "$ver";;
+        [ -z "$ver" ] && { echo "no version"; exit 1; }
+        sh "$MODDIR/scripts/update.sh" download "$ver";;
       install) sh "$MODDIR/scripts/update.sh" install;;
       *) echo "bad sub"; exit 2;;
     esac;;

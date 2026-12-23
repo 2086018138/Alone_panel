@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.4.0 (versionCode 9) |
+| 当前版本 | v1.4.1 (versionCode 10) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.4.0.zip](release/Alone_panel-v1.4.0.zip) |
+| 安装包 | [release/Alone_panel-v1.4.1.zip](release/Alone_panel-v1.4.1.zip) |
 
 ---
 
@@ -119,7 +119,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.4.0.zip](release/Alone_panel-v1.4.0.zip)
+2. 下载 [release/Alone_panel-v1.4.1.zip](release/Alone_panel-v1.4.1.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +166,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.4.0.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.4.1.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -194,6 +194,11 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.4.1
+- **更新源新增国内直连镜像（jsDelivr）**：国内网络无需翻墙即可检查更新、下载安装包
+- 版本探测走 jsDelivr API 取最新 tag，避免 CDN 缓存导致漏更新
+- 镜像按可用性自动降级：jsDelivr → fastly/gcore → gh-proxy → GitHub
 
 ### v1.4.0
 - **新增版本更新推送**：守护每 5 分钟检查 GitHub Release，发现新版本自动发系统通知
