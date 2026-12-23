@@ -1,6 +1,6 @@
 id=Alone_panel
 name=系统调度面板
-version=v1.4.2
-versionCode=11
+version=v1.4.3
+versionCode=12
 author=酷安ID陈神
 description=游戏自动识别锁120Hz、日常自适应降帧省电；关内容帧率匹配与游戏场景误判；精简小米干预组件；WALT 双簇调频缓冲(温控优先)；精简后台服务；常用应用强保活；dex2oat 降权；日志降噪。WebUI 可视化，全改动可一键还原。

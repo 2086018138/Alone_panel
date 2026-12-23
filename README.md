@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.4.2 (versionCode 11) |
+| 当前版本 | v1.4.3 (versionCode 12) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.4.2.zip](release/Alone_panel-v1.4.2.zip) |
+| 安装包 | [release/Alone_panel-v1.4.3.zip](release/Alone_panel-v1.4.3.zip) |
 
 ---
 
@@ -119,7 +119,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.4.2.zip](release/Alone_panel-v1.4.2.zip)
+2. 下载 [release/Alone_panel-v1.4.3.zip](release/Alone_panel-v1.4.3.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +166,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.4.2.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.4.3.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -194,6 +194,13 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.4.3
+- **修卡顿**：后台检查任务加互斥锁（此前每次开面板/点检查都会新起一个 bgjob，多个并发把设备拖慢）
+- 版本探测改为 5 个源并发 curl（总耗时=最慢一个，不再 5×5 秒串行）
+- 加载遮罩不再全屏拦截，改为底部小提示条，下载期间仍可正常操作
+- 欢迎动画 1.8 秒（原 3.6 秒），下载轮询上限收紧
+- 守护的更新检查复用同一份并发探测结果，并把结果写入 update.info 供面板即时显示
 
 ### v1.4.2
 - **修复点更新按钮后卡屏**：下载地址文件名拼错（漏 `v` 前缀）导致 404、失败重试拖很久

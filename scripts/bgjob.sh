@@ -39,12 +39,23 @@ ver_gt(){
   return 1
 }
 
+# 并发探测：多个源同时 curl（总耗时=最慢一个，而非 5 个相加）
 probe_latest(){
   _plbest=""
+  _pld="$BASE/.probe.$$"
+  rm -rf "$_pld"; mkdir -p "$_pld" 2>/dev/null
+  _pli=0
   for _plu in "$CDN_1@$BRANCH" "$RAW" "$PROXY_RAW" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH"; do
-    _plv=$(curl -fsSL --max-time 6 "$_plu/update.json" 2>/dev/null | sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
+    _pli=$((_pli + 1))
+    ( curl -fsSL --max-time 5 "$_plu/update.json" 2>/dev/null > "$_pld/$_pli" ) &
+  done
+  wait
+  for _plf in "$_pld"/*; do
+    [ -f "$_plf" ] || continue
+    _plv=$(sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$_plf" | head -1)
     [ -n "$_plv" ] && { ver_gt "$_plv" "$_plbest" && _plbest="$_plv"; }
   done
+  rm -rf "$_pld"
   printf '%s' "$_plbest"
 }
 
@@ -85,6 +96,7 @@ job_check(){
   if [ -z "$new" ]; then
     printf '{"ok":false,"error":"无法连接更新源"}' > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
     ulog "bgcheck: no source reachable"
+    rm -f "$BASE/update.check.lock"
     return 0
   fi
   raw=$(fetch_notes "$new")
@@ -105,6 +117,7 @@ job_check(){
     printf '{"ok":true,"update":0,"current":"%s","latest":"%s"}' "$cv" "$new" > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
     ulog "bgcheck: up to date ($cv)"
   fi
+  rm -f "$BASE/update.check.lock"
 }
 
 job_download(){
@@ -117,12 +130,13 @@ job_download(){
     while [ "$_dltry" -le 2 ]; do
       rm -f "$_dlout"
       # 单候选超时控制住（45s），避免一个卡住的镜像拖死整个下载
-      curl -fL --max-time 45 --connect-timeout 8 -o "$_dlout" "$_dlurl" 2>>"$LOGU.dl"
+      curl -fL --max-time 25 --connect-timeout 6 -o "$_dlout" "$_dlurl" 2>>"$LOGU.dl"
       _dlrc=$?
       ulog "dl try: rc=$_dlrc url=$_dlurl size=$(wc -c <"$_dlout" 2>/dev/null)"
       if [ "$(head -c 2 "$_dlout" 2>/dev/null)" = "PK" ]; then
         printf '{"state":"done","ver":"%s","path":"%s"}' "$_dlver" "$_dlout" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
         ulog "bgdownload: done $_dlout"
+        rm -f "$BASE/update.dl.lock"
         return 0
       fi
       rm -f "$_dlout"
@@ -134,6 +148,7 @@ job_download(){
   done
   printf '{"state":"failed","ver":"%s"}' "$_dlver" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
   ulog "bgdownload: failed"
+  rm -f "$BASE/update.dl.lock"
 }
 
 job_install(){

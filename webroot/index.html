@@ -82,10 +82,10 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 footer .btn{flex:1;max-width:220px}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
 #toast.show{opacity:.94}
-#busy{position:fixed;inset:0;z-index:150;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
+#busy{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:160;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.82);border-radius:999px;padding:9px 16px;pointer-events:none;max-width:88vw}
 #busy.on{display:flex}
-#busy .spin{width:38px;height:38px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:wSpin .9s linear infinite}
-#busy .txt{font-size:13px;color:#fff;opacity:.92}
+#busy .spin{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:wSpin .9s linear infinite}
+#busy .txt{font-size:12px;color:#fff;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #welcome{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 90% at 50% 10%,var(--accent-soft) 0%,var(--bg) 55%,var(--bg) 100%);overflow:hidden;cursor:pointer;transition:opacity .55s ease,visibility .55s}
 #welcome.hide{opacity:0;visibility:hidden;pointer-events:none}
 #welcome .halo{position:absolute;width:78vw;height:78vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,var(--accent) 0%,transparent 62%);opacity:.16;filter:blur(6px);animation:wPulse 2.6s ease-in-out infinite}
@@ -125,7 +125,7 @@ footer .btn{flex:1;max-width:220px}
 </div>
 <div class="wrap">
   <header>
-    <h1>系统调度面板<small>Alone_panel v1.4.2 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <h1>系统调度面板<small>Alone_panel v1.4.3 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
     <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
     <span class="badge" id="daemonBadge">守护 …</span>
     <button class="btn ghost small" data-act="refresh">刷新</button>
@@ -165,7 +165,7 @@ function checkUpdate(silent){
             UPD=j;
             if(!silent) toast(j.update?("发现新版本 "+j.latest):"已是最新版本");
             render();resolve();
-          }else if(tries>20){clearInterval(updPoll);updPoll=0;resolve();}
+          }else if(tries>15){clearInterval(updPoll);updPoll=0;resolve();}
         }).catch(function(){});
       },1500);
     });
@@ -183,7 +183,7 @@ function bgDownload(ver){
           if(j&&(j.state==="done"||j.state==="failed")){
             clearInterval(updPoll);updPoll=0;
             resolve(j);
-          }else if(tries>90){clearInterval(updPoll);updPoll=0;resolve(null);}
+          }else if(tries>45){clearInterval(updPoll);updPoll=0;resolve(null);}
         }).catch(function(){});
       },2000);
     });
@@ -205,7 +205,7 @@ function showWelcome(){
   }
   function dismiss(){w.classList.add("hide");}
   w.addEventListener("click",dismiss);
-  setTimeout(dismiss,3600);
+  setTimeout(dismiss,1800);
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function exec(cmd,timeoutMs){

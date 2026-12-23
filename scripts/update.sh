@@ -62,15 +62,20 @@ spawn(){
 
 # 守护用：检查更新并推送通知（自身放后台，不拖慢守护）
 notify(){
-  local cv new key raw title body
+  local cv new title body
   cv=$(cur_ver)
-  new=$(spawn_and_probe)
+  # 复用 bgjob 的并发探测并顺手刷新 update.info（面板读缓存即可看到最新）
+  if [ ! -f "$BASE/update.check.lock" ] || [ $(( $(date +%s) - $(stat -c %Y "$BASE/update.check.lock" 2>/dev/null || echo 0) )) -ge 45 ]; then
+    touch "$BASE/update.check.lock"
+    sh "$BGJOB" check >/dev/null 2>&1
+  fi
+  [ -f "$INFO" ] || return 1
+  new=$(sed -n 's/.*"latest"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$INFO" | head -1)
   [ -n "$new" ] || return 1
   ver_gt "$new" "$cv" || return 1
   [ -f "$STATE" ] && grep -q "$new" "$STATE" 2>/dev/null && return 1
-  raw=$(fetch_notes_quick "$new")
-  title=$(printf '%s' "$raw" | sed -n 's/.*"title"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
-  body=$(printf '%s' "$raw" | sed -n 's/.*"notes"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
+  title=$(sed -n 's/.*"title"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$INFO" | head -1)
+  body=$(sed -n 's/.*"notes"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$INFO" | head -1)
   [ -z "$title" ] && title="系统调度面板 有新版本 $new"
   [ -z "$body" ] && body="发现新版本 $new，可在面板中更新"
   printf '%s\n' "$new" >> "$STATE"
@@ -101,8 +106,14 @@ case "${1:-info}" in
   info)
     [ -f "$INFO" ] && cat "$INFO" || printf '{"ok":true,"update":0,"pending":1}\n';;
   bgcheck)
-    spawn check
-    echo started;;
+    _ckl="$BASE/update.check.lock"
+    if [ -f "$_ckl" ] && [ $(( $(date +%s) - $(stat -c %Y "$_ckl" 2>/dev/null || echo 0) )) -lt 45 ]; then
+      echo already
+    else
+      touch "$_ckl"
+      spawn check
+      echo started
+    fi;;
   dlstate)
     if [ -f "$DLSTATE" ]; then
       _ds=$(cat "$DLSTATE" 2>/dev/null)
@@ -121,6 +132,12 @@ case "${1:-info}" in
       printf '{"state":"idle"}\n'
     fi;;
   bgdownload)
+    _dll="$BASE/update.dl.lock"
+    if [ -f "$_dll" ] && [ $(( $(date +%s) - $(stat -c %Y "$_dll" 2>/dev/null || echo 0) )) -lt 120 ]; then
+      echo already
+      exit 0
+    fi
+    touch "$_dll"
     printf '{"state":"downloading","ver":"%s"}' "$2" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
     spawn download "$2"
     echo started;;
