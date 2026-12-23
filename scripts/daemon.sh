@@ -34,10 +34,16 @@ while :; do
     if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
       miss=0
       if [ "$fg" != "$last_game" ]; then
-        log "game detected: $fg (refresh handled by MIUI, no settings write)"
+        log "game detected: $fg -> lock 120"
         last_game=$fg
+        apply_sf
       fi
-      # 游戏内只做 sysfs 限频（不会触发 Activity relaunch），绝不写刷新率 settings
+      # 保持 120：MIUI 游戏场景可能把场景 fps 降到 60（dumpsys display: SceneFps fps=60），
+      # 此时重新写 plugin_refresh_rate=120 把它拉回 120（不触发 relaunch）
+      if [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ]; then
+        apply_sf
+        log "game relock: $fg now $(sf_fps) Hz"
+      fi
       if [ "$F_COOL" = 1 ]; then
         c=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
         m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
@@ -65,9 +71,9 @@ while :; do
     sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
     if [ "$F_SF" = 1 ]; then
       if [ "$(in_game)" = 1 ]; then
-        : # 游戏内不写刷新率设置（会触发显示组切换导致 Unity 游戏闪退）
+        { [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ]; } && apply_sf
       else
-        { [ -z "$last_game" ] && [ "$(settings get system min_refresh_rate)" != "null" ]; } && apply_sf
+        { [ -z "$last_game" ] && { [ "$(settings get system min_refresh_rate)" != "null" ] || [ "$(settings get system plugin_refresh_rate)" != "-1" ]; }; } && apply_sf
       fi
     fi
     if [ "$F_WALT" = 1 ]; then

@@ -5,12 +5,6 @@ MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 load_conf
 
 apply_sf(){
-  # 只有不在游戏时才可以写刷新率设置：游戏 Activity 运行中写 settings 会触发
-  # MIUI 显示组/密度切换 → Activity relaunch → Unity 的 onDestroy killProcess 闪退
-  if [ "$(in_game)" = 1 ]; then
-    log "apply sf: skip settings write while game foreground (avoid relaunch crash)"
-    return 0
-  fi
   local res w h
   res=$(sf_res); res=${res:-1080x2400}; w=${res%x*}; h=${res#*x}
   snap_add sf setting_sys peak_refresh_rate "$(settings get system peak_refresh_rate)"
@@ -19,6 +13,15 @@ apply_sf(){
   snap_add sf setting_sec user_refresh_rate "$(settings get secure user_refresh_rate)"
   snap_add sf setting_sec miui_refresh_rate "$(settings get secure miui_refresh_rate)"
   snap_add sf displaymode pref "$(pref_norm)"
+  if [ "$(in_game)" = 1 ]; then
+    # 游戏内只写 MIUI 的「场景 fps 通道」plugin_refresh_rate=120 → SceneFps 120，
+    # 实测 sgamece 不闪退、不 relaunch。绝不写 min_refresh_rate，也不调
+    # set-user-preferred-display-mode：那会触发显示模式/密度切换 → Activity
+    # relaunch → Unity 的 onDestroy killProcess 闪退。
+    settings put system plugin_refresh_rate 120
+    log "apply sf: GAME scene-fps 120 (plugin_refresh_rate=120)"
+    return 0
+  fi
   settings put system peak_refresh_rate 120
   settings put system plugin_refresh_rate -1
   settings put secure user_refresh_rate 120
