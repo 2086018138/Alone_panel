@@ -1,0 +1,5 @@
+# 构建产物（release/ 里的发布包保留）
+/Alone_panel-*.zip
+*.tmp
+*.log
+.DS_Store

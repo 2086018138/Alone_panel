@@ -1,0 +1,97 @@
+#!/system/bin/sh
+# Alone_panel - guard daemon: game auto-detect (3s) + drift re-assert (30s)
+MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
+. "$MODDIR/scripts/util.sh"
+. "$MODDIR/scripts/apply.sh"
+load_conf
+
+if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then exit 0; fi
+echo $$ > "$PIDF"
+log "daemon started pid=$$"
+
+fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p'; }
+screen_awake(){ dumpsys power 2>/dev/null | grep -m1 'mWakefulness=' | grep -q 'Awake' && echo 1 || echo 0; }
+
+n=0; last_game=''; miss=0
+while :; do
+  load_conf
+  # 熄屏省电：不做任何 dumpsys 轮询，只在每 10 秒检查一次是否亮屏
+  if [ "$(screen_awake)" != 1 ]; then
+    if [ -n "$last_game" ]; then
+      miss=$((miss + 1))
+      if [ "$miss" -ge 2 ]; then
+        log "screen off: $last_game -> release cool"
+        last_game=''; miss=0
+        [ "$F_COOL" = 1 ] && cool_uncap
+      fi
+    fi
+    sleep 10
+    continue
+  fi
+  # --- fast path: game foreground auto-lock, every 3s ---
+  if [ "$F_GAME" = 1 ] && [ "$F_SF" = 1 ]; then
+    fg=$(fg_pkg)
+    if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
+      miss=0
+      if [ "$fg" != "$last_game" ]; then
+        log "game detected: $fg (refresh handled by MIUI, no settings write)"
+        last_game=$fg
+      fi
+      # 游戏内只做 sysfs 限频（不会触发 Activity relaunch），绝不写刷新率 settings
+      if [ "$F_COOL" = 1 ]; then
+        c=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
+        case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$COOL_MAX" ] && apply_cool;; esac
+      fi
+    else
+      miss=$((miss + 1))
+      if [ -n "$last_game" ] && [ "$miss" -ge 3 ]; then
+        log "game left: $last_game -> adaptive"
+        last_game=''
+        miss=0
+        [ "$F_COOL" = 1 ] && cool_uncap
+        [ "$F_SF" = 1 ] && apply_sf
+      fi
+    fi
+  fi
+  # --- slow path: drift checks every 30s ---
+  if [ $((n % 10)) = 0 ]; then
+    if [ "$F_SF" = 1 ]; then
+      if [ "$(in_game)" = 1 ]; then
+        : # 游戏内不写刷新率设置（会触发显示组切换导致 Unity 游戏闪退）
+      else
+        { [ -z "$last_game" ] && [ "$(settings get system min_refresh_rate)" != "null" ]; } && apply_sf
+      fi
+    fi
+    if [ "$F_WALT" = 1 ]; then
+      [ "$(cat /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 2>/dev/null)" = "$WALT_UP" ] || apply_walt
+    fi
+    if [ "$F_DEX2OAT" = 1 ]; then
+      di=$(cat /dev/cpuctl/dex2oat/cpu.idle 2>/dev/null)
+      ds=$(cat /dev/cpuctl/dex2oat/cpu.shares 2>/dev/null)
+      if [ "$di" != "$DEX_IDLE" ] || { [ "$DEX_IDLE" != "1" ] && [ "$ds" != "$DEX_SHARES" ]; }; then apply_dex; fi
+    fi
+  fi
+  # --- keepalive / disable re-assert every 5min ---
+  if [ $((n % 100)) = 0 ]; then
+    if [ "$F_KEEPALIVE" = 1 ]; then
+      for p in $KEEP_PKGS; do
+        pkg_installed "$p" || continue
+        [ "$(wl_has "$p")" = 1 ] || cmd deviceidle whitelist +"$p" >/dev/null 2>&1
+        b=$(bucket_of "$p")
+        case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -gt 20 ] && am set-standby-bucket "$p" active >/dev/null 2>&1;; esac
+      done
+    fi
+    for f in debloat services; do
+      [ "$f" = debloat ] && { [ "$F_DEBLOAT" = 1 ] || continue; list=$DEBLOAT_PKGS; }
+      [ "$f" = services ] && { [ "$F_SERVICES" = 1 ] || continue; list=$SERVICES_PKGS; }
+      for p in $list; do
+        [ "$(pkg_enabled "$p")" = 0 ] || { pm disable-user --user 0 "$p" >/dev/null 2>&1; log "$f: re-disabled $p"; }
+      done
+    done
+  fi
+  n=$((n + 1))
+  if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 65536 ]; then
+    tail -n 100 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+  fi
+  sleep 3
+done

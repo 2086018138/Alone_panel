@@ -1,0 +1,86 @@
+#!/system/bin/sh
+# Alone_panel - emit JSON status for WebUI
+MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
+. "$MODDIR/scripts/util.sh"
+load_conf
+
+jstr(){ printf '"%s"' "$1"; }
+
+keep_json(){
+  local out='[' first=1 p
+  for p in $KEEP_PKGS; do
+    [ $first = 1 ] || out="$out,"; first=0
+    out="$out{\"pkg\":\"$p\",\"installed\":$(pkg_installed "$p" && echo 1 || echo 0),\"wl\":$(wl_has "$p"),\"bucket\":\"$(bucket_of "$p")\",\"runbg\":\"$(appops_mode "$p" RUN_IN_BACKGROUND)\",\"anybg\":\"$(appops_mode "$p" RUN_ANY_IN_BACKGROUND)\",\"hib\":\"$(appops_mode "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED)\"}"
+  done
+  printf '%s]' "$out"
+}
+pm_json(){ # pkgs
+  local out='[' first=1 p
+  for p in $1; do
+    [ $first = 1 ] || out="$out,"; first=0
+    out="$out{\"pkg\":\"$p\",\"enabled\":$(pkg_enabled "$p")}"
+  done
+  printf '%s]' "$out"
+}
+tags_json(){
+  local out='[' first=1 t
+  for t in $LOG_TAGS; do
+    [ $first = 1 ] || out="$out,"; first=0
+    out="$out{\"tag\":\"$t\",\"level\":\"$(getprop "persist.log.tag.$t")\"}"
+  done
+  printf '%s]' "$out"
+}
+suggest_json(){ # candidates exclude_list
+  local out='[' first=1 p
+  for p in $1; do
+    pkg_installed "$p" || continue
+    list_has "$2" "$p" && continue
+    [ "$(pkg_enabled "$p")" = 1 ] || continue
+    [ $first = 1 ] || out="$out,"; first=0
+    out="$out\"$p\""
+  done
+  printf '%s]' "$out"
+}
+
+daemon_running(){ [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null && echo 1 || echo 0; }
+
+W0=/sys/devices/system/cpu/cpufreq/policy0/walt
+W6=/sys/devices/system/cpu/cpufreq/policy6/walt
+D=/dev/cpuctl/dex2oat
+
+printf '{'
+printf '"ver":"1.3.1","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"profile":"%s",' "$PROFILE"
+printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
+  "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s},' \
+  "$F_SF" "$F_SMART" "$F_DEBLOAT" "$F_WALT" "$F_SERVICES" "$F_KEEPALIVE" "$F_DEX2OAT" "$F_LOGS" "$F_GAME" "$F_COOL"
+printf '"cool":{"cap":%s,"p6_max":"%s","p6_hw":"%s","active":%s},' \
+  "$COOL_MAX" "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
+  "$([ "$(in_game)" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" = "$COOL_MAX" ] && echo 1 || echo 0)"
+printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s"},' \
+  "$(settings get system peak_refresh_rate)" "$(settings get system min_refresh_rate)" "$(settings get system plugin_refresh_rate)" \
+  "$(settings get secure user_refresh_rate)" "$(settings get secure miui_refresh_rate)" \
+  "$(sf_fps)" "$(sf_res)" "$(pref_norm)" "$(match_pref)"
+printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s"},' \
+  "$(pm_json "$GAME_PKGS")" "$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')" \
+  "$(getprop ro.surface_flinger.game_default_frame_rate_override)" "$(getprop debug.graphics.game_default_frame_rate.disabled)"
+printf '"smart":{"is_smart_fps":"%s","content_detect":"%s","idle_hint":"%s","optimal":"%s","dpps":"%s","fps_switch":"%s","idle_fps":"%s"},' \
+  "$(settings get system is_smart_fps)" "$(getprop ro.surface_flinger.use_content_detection_for_refresh_rate)" \
+  "$(getprop vendor.display.enable_idle_content_fps_hint)" "$(getprop vendor.display.enable_optimal_refresh_rate)" \
+  "$(getprop vendor.display.enable_dpps_dynamic_fps)" "$(getprop ro.vendor.fps.switch.default)" "$(getprop persist.vendor.disable_idle_fps)"
+printf '"walt":{"cfg_up":%s,"cfg_down":%s,"p0":{"up":%s,"down":%s},"p6":{"up":%s,"down":%s}},' \
+  "$WALT_UP" "$WALT_DOWN" "$(cat $W0/up_rate_limit_us 2>/dev/null || echo -1)" "$(cat $W0/down_rate_limit_us 2>/dev/null || echo -1)" \
+  "$(cat $W6/up_rate_limit_us 2>/dev/null || echo -1)" "$(cat $W6/down_rate_limit_us 2>/dev/null || echo -1)"
+printf '"dex":{"cfg_shares":%s,"cfg_idle":%s,"cfg_uclamp":"%s","shares":"%s","idle":"%s","uclamp":"%s"},' \
+  "$DEX_SHARES" "$DEX_IDLE" "$DEX_UCLAMP" "$(cat $D/cpu.shares 2>/dev/null)" "$(cat $D/cpu.idle 2>/dev/null)" "$(cat $D/cpu.uclamp.max 2>/dev/null)"
+printf '"keep":%s,' "$(keep_json)"
+printf '"debloat":%s,' "$(pm_json "$DEBLOAT_PKGS")"
+printf '"services":%s,' "$(pm_json "$SERVICES_PKGS")"
+printf '"logs":{"cfg_size":"%s","cur_size":"%s","persist":"%s","tags":%s},' \
+  "$LOGD_SIZE" "$(logd_cur)" "$(getprop persist.logd.size)" "$(tags_json)"
+printf '"psi":{"cpu_some":%s,"cpu_full":%s,"mem_some":%s,"io_some":%s},' \
+  "$(psi_some cpu || echo 0)" "$(psi_full cpu || echo 0)" "$(psi_some memory || echo 0)" "$(psi_some io || echo 0)"
+printf '"suggest_keep":%s,' "$(suggest_json 'com.tencent.mm com.tencent.mobileqq com.ss.android.ugc.aweme com.coolapk.market dev.mapleai.code com.alibaba.android.rimet com.eg.android.AlipayGphone com.quark.browser com.miui.gallery com.android.calendar com.android.deskclock me.weishu.kernelsu io.github.yylsping.coolapkpurifier' "$KEEP_PKGS")"
+printf '"suggest_svc":%s' "$(suggest_json 'com.xiaomi.vipaccount com.android.quicksearchbox com.miui.voiceassist com.miui.personalassistant com.miui.voiceassistProxy com.miui.voiceassistoverlay' "$SERVICES_PKGS")"
+printf '}\n'

@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Publish release with module zip
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.zip
+          generate_release_notes: true
+          body: |
+            ## 系统调度面板 Alone_panel
+
+            KernelSU 模块 · 游戏自动锁 120 帧 / 温控优先 / 日用·均衡·省电三档 / 智能保活 / 可视化 WebUI
+
+            下载下方 zip，在 KernelSU 管理器 → 模块 → 安装 → 重启即可。
+            刷前备份，风险自负；详细说明见 README。

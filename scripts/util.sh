@@ -1,0 +1,132 @@
+#!/system/bin/sh
+# Alone_panel - shared utilities (busybox ash)
+MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
+BASE=/data/adb/Alone_panel
+CONF=$BASE/config.conf
+SNAP=$BASE/snap
+LOG=$BASE/daemon.log
+PIDF=$BASE/daemon.pid
+RP=/data/adb/ksu/bin/resetprop
+TAB=$(printf '\t')
+export PATH=/data/adb/ksu/bin:/system/bin:/system/xbin:/vendor/bin:$PATH
+
+log(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+
+default_config(){
+  mkdir -p "$BASE" "$SNAP"
+  cat > "$CONF" <<'EOF'
+F_SF=1
+F_SMART=1
+F_DEBLOAT=1
+F_WALT=1
+F_SERVICES=1
+F_KEEPALIVE=1
+F_DEX2OAT=1
+F_LOGS=1
+F_GAME=1
+F_COOL=1
+PROFILE=daily
+COOL_MAX=2841600
+WALT_UP=4000
+WALT_DOWN=20000
+DEX_SHARES=256
+DEX_IDLE=1
+DEX_UCLAMP=50
+LOGD_SIZE=256K
+DEBLOAT_PKGS="com.xiaomi.joyose"
+SERVICES_PKGS="com.miui.bugreport com.xiaomi.simactivate.service"
+KEEP_PKGS="com.tencent.mm com.tencent.mobileqq com.ss.android.ugc.aweme dev.mapleai.code com.alibaba.android.rimet com.eg.android.AlipayGphone"
+KEEP_DAILY="com.tencent.mm dev.mapleai.code"
+KEEP_BALANCED="com.tencent.mm com.tencent.mobileqq com.eg.android.AlipayGphone"
+KEEP_ECO="com.tencent.mm dev.mapleai.code"
+LOG_TAGS="SDM MiSensorServiceImpl MessageMonitor hyper_launcher_app TelephonySensorManager AmlWifiScoreReportInjector CustomMyKeymint MiInputBoostRt EventBus JavaheapMonitor PowerInsight_DisplayCalculator hyos_spawner vendor.qti.hardware.display.composer-service"
+GAME_PKGS="com.tencent.tmgp.sgame com.tencent.tmgp.sgamece com.tencent.tmgp.pubgmhd com.tencent.tmgp.osgame com.tencent.lolm com.tencent.tmgp.cod com.miHoYo.Yuanshen com.miHoYo.hkrpg"
+EOF
+}
+load_conf(){
+  [ -f "$CONF" ] || default_config
+  . "$CONF"
+  [ -n "$PROFILE" ] || PROFILE=daily
+  [ -n "$KEEP_DAILY" ] || KEEP_DAILY="com.tencent.mm dev.mapleai.code"
+  [ -n "$KEEP_BALANCED" ] || KEEP_BALANCED="com.tencent.mm com.tencent.mobileqq com.eg.android.AlipayGphone"
+  [ -n "$KEEP_ECO" ] || KEEP_ECO="com.tencent.mm dev.mapleai.code"
+}
+
+conf_set(){ # key value(raw line value, lists must be pre-quoted)
+  local k="$1" v="$2"
+  if grep -q "^$k=" "$CONF"; then
+    sed -i "s|^$k=.*|$k=$v|" "$CONF"
+  else
+    printf '%s=%s\n' "$k" "$v" >> "$CONF"
+  fi
+}
+
+# ---- snapshot: lines "feature<TAB>kind<TAB>key<TAB>original_value" ----
+snap_add(){ # feature kind key value  (first-write wins)
+  local f="$1" k="$2" key="$3" v="$4" pat
+  mkdir -p "$SNAP"; touch "$SNAP/$f.kv"
+  pat=$(printf '\t%s\t%s\t' "$k" "$key")
+  grep -qF "$pat" "$SNAP/$f.kv" || printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$SNAP/$f.kv"
+}
+snap_lines_pkg(){ # feature pkg -> matching lines (key==pkg or pkg/OP)
+  [ -f "$SNAP/$1.kv" ] || return 0
+  awk -F'\t' -v p="$2" '$3==p || index($3,p"/")==1' "$SNAP/$1.kv"
+}
+snap_del_pkg(){
+  [ -f "$SNAP/$1.kv" ] || return 0
+  awk -F'\t' -v p="$2" '!($3==p || index($3,p"/")==1)' "$SNAP/$1.kv" > "$SNAP/$1.kv.tmp" && mv "$SNAP/$1.kv.tmp" "$SNAP/$1.kv"
+}
+
+# ---- state readers ----
+pkg_installed(){ pm path "$1" >/dev/null 2>&1; }
+pkg_enabled(){ pm list packages -d "$1" 2>/dev/null | grep -q "package:$1$" && echo 0 || echo 1; }
+wl_has(){ cmd deviceidle whitelist 2>/dev/null | grep -q ",$1," && echo 1 || echo 0; }
+bucket_of(){ am get-standby-bucket "$1" 2>/dev/null | head -1; }
+appops_mode(){
+  local out
+  out=$(cmd appops get "$1" "$2" 2>/dev/null)
+  case "$out" in
+    *"No operations"*) printf '%s\n' "$out" | sed -n 's/Default mode: //p' | head -1;;
+    *) printf '%s\n' "$out" | head -1 | sed 's/.*: //' | awk '{print $1}';;
+  esac
+}
+sf_active_line(){ dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'activeMode='; }
+sf_fps(){ sf_active_line | grep -oE 'vsyncRate=[0-9.]+' | head -1 | cut -d= -f2; }
+sf_res(){ sf_active_line | grep -oE 'resolution=[0-9]+x[0-9]+' | head -1 | cut -d= -f2; }
+pref_norm(){ local v; v=$(cmd display get-user-preferred-display-mode 2>/dev/null | head -1 | awk '/null/{exit} NF>=3{printf "%sx%s@%s", $(NF-2), $(NF-1), $NF}'); printf '%s' "${v%.*}"; }
+match_pref(){ cmd display get-match-content-frame-rate-pref 2>/dev/null | grep -oE '[0-9]+' | head -1; }
+logd_cur(){ logcat -g 2>/dev/null | head -1 | sed -n 's/.*ring buffer is \([0-9]*\) \([KM]\)iB.*/\1\2/p'; }
+psi_some(){ local v; v=$(head -1 "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "${v:-0}"; }
+psi_full(){ local v; v=$(sed -n 2p "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "${v:-0}"; }
+
+valid_token(){ case "$1" in *[!A-Za-z0-9._-]*|'') return 1;; *) return 0;; esac; }
+# 按近 24h 活动启动次数识别机主常用第三方应用（排除系统、游戏、微信与 Maple Code）
+detect_common(){ # N
+  local n="${1:-4}" out p tp i=0
+  tp=$(pm list packages -3 2>/dev/null | sed 's/^package://' | tr '\n' ' ')
+  out=$(dumpsys usagestats 2>/dev/null | grep 'type=ACTIVITY_RESUMED' | sed -n 's/.*package=\([^ ]*\).*/\1/p' | sort | uniq -c | sort -rn | awk '{print $2}')
+  for p in $out; do
+    [ "$i" -ge "$n" ] && break
+    list_has "$tp" "$p" || continue
+    list_has "$GAME_PKGS" "$p" && continue
+    [ "$p" = "com.tencent.mm" ] && continue
+    [ "$p" = "dev.mapleai.code" ] && continue
+    printf '%s ' "$p"; i=$((i + 1))
+  done
+}
+# 所有曾进入保活快照的包名（用于切换档位时判断谁该还原/限制）
+snap_keep_pkgs(){ [ -f "$SNAP/keep.kv" ] && awk -F'\t' '{split($3,a,"/"); print a[1]}' "$SNAP/keep.kv" | sort -u; }
+fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | awk '{print $3}' | cut -d/ -f1; }
+device_name(){
+  local n
+  for p in ro.product.marketname ro.product.odm.marketname ro.product.vendor.marketname ro.config.marketing_name ro.product.model; do
+    n=$(getprop "$p"); [ -n "$n" ] && { printf '%s' "$n"; return 0; }
+  done
+  printf 'Android'
+}
+json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+in_game(){ list_has "$GAME_PKGS" "$(fg_pkg)" && echo 1 || echo 0; }
+valid_list(){ local t; for t in $1; do valid_token "$t" || return 1; done; return 0; }
+list_has(){ case " $1 " in *" $2 "*) return 0;; *) return 1;; esac; }
+list_add(){ list_has "$1" "$2" && printf '%s' "$1" || printf '%s %s' "$1" "$2"; }
+list_del(){ local t out=''; for t in $1; do [ "$t" = "$2" ] || out="$out $t"; done; printf '%s' "${out# }"; }

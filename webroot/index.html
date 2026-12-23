@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>系统调度面板</title>
+<style>
+:root{
+  --bg:#f4f5f7;--card:#ffffff;--text:#17181a;--text2:#5f6368;--text3:#9aa0a6;
+  --line:#e6e8eb;--accent:#3478f6;--on-accent:#fff;--accent-soft:#e8f0fe;
+  --green:#00a870;--green-soft:#e6f7f0;--orange:#ff7d00;--orange-soft:#fff3e6;
+  --red:#f53f3f;--red-soft:#ffece8;--gray-soft:#f2f3f5;--radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1012;--card:#1a1b1e;--text:#f2f3f5;--text2:#a9aeb8;--text3:#6b7280;
+    --line:#2a2b30;--accent:#4d8dff;--on-accent:#fff;--accent-soft:#1c2a45;
+    --green:#23c343;--green-soft:#12291b;--orange:#ff9a2e;--orange-soft:#2e2013;
+    --red:#f76965;--red-soft:#331a1a;--gray-soft:#232428;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,"MiSans","HarmonyOS Sans SC","Noto Sans SC",system-ui,sans-serif;padding:14px 12px calc(76px + env(safe-area-inset-bottom))}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 2px}
+h1{font-size:19px;font-weight:700;flex:1 1 auto}
+h1 small{display:block;font-size:11px;font-weight:400;color:var(--text3)}
+.badge{font-size:11px;padding:3px 9px;border-radius:999px;background:var(--gray-soft);color:var(--text2);white-space:nowrap}
+.badge.ok{background:var(--green-soft);color:var(--green)}
+.badge.warn{background:var(--orange-soft);color:var(--orange)}
+.badge.err{background:var(--red-soft);color:var(--red)}
+.psi{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.psi .badge b{font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.card.off{opacity:.62}
+.chead{display:flex;align-items:center;gap:10px}
+.chead .t{flex:1;min-width:0}
+.chead .t b{font-size:15px;font-weight:600;display:block}
+.chead .t span{font-size:11.5px;color:var(--text3);display:block}
+.num{font-size:11px;color:var(--text3);background:var(--gray-soft);border-radius:6px;padding:1px 6px;margin-right:6px}
+.sw{position:relative;display:inline-block;width:44px;height:26px;flex:none}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:var(--gray-soft);border:1px solid var(--line);border-radius:999px;transition:.2s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.sw input:checked+span{background:var(--accent);border-color:var(--accent)}
+.sw input:checked+span:before{transform:translateX(18px)}
+.stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.stat{background:var(--gray-soft);border-radius:10px;padding:6px 10px;min-width:72px;flex:1 1 auto}
+.stat .label{font-size:10.5px;color:var(--text3);display:block}
+.stat .value{font-size:13px;font-weight:600}
+.stat .value.good{color:var(--green)}
+.stat .value.bad{color:var(--red)}
+.note{font-size:11.5px;color:var(--text3);margin-top:8px}
+.row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.row .lab{font-size:12px;color:var(--text2);flex:none;width:86px}
+.row .val{font-size:12px;font-weight:600;color:var(--accent);min-width:64px;text-align:right}
+input[type=range]{flex:1;accent-color:var(--accent);height:26px;min-width:100px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--gray-soft);border-radius:999px;padding:4px 6px 4px 10px;font-size:12px}
+.chip i{font-style:normal;font-size:10px;color:var(--text3);background:var(--card);border-radius:999px;padding:1px 6px}
+.chip i.ok{color:var(--green)}
+.chip i.bad{color:var(--red)}
+.chip b{cursor:pointer;font-weight:600;color:var(--text3);width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:var(--card)}
+.chip b:active{color:var(--red)}
+.sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sug button{font-size:11px;border:1px dashed var(--line);background:transparent;color:var(--text2);border-radius:999px;padding:3px 9px;cursor:pointer}
+.sug button:active{border-color:var(--accent);color:var(--accent)}
+.addrow{display:flex;gap:6px;margin-top:10px}
+.addrow input{flex:1;min-width:0;background:var(--gray-soft);border:1px solid var(--line);border-radius:10px;padding:7px 10px;color:var(--text);font-size:12px;outline:none}
+.addrow input:focus{border-color:var(--accent)}
+.btn{border:none;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;background:var(--accent);color:var(--on-accent)}
+.btn:active{opacity:.8}
+.btn.ghost{background:var(--gray-soft);color:var(--text2)}
+.btn.danger{background:var(--red-soft);color:var(--red)}
+.btn.small{padding:5px 10px;font-size:12px;border-radius:8px}
+textarea{width:100%;margin-top:10px;background:var(--gray-soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--text);font:12px/1.6 ui-monospace,monospace;min-height:74px;resize:vertical;outline:none}
+textarea:focus{border-color:var(--accent)}
+select{background:var(--gray-soft);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 8px;font-size:12px;outline:none}
+pre.log{margin-top:10px;background:var(--gray-soft);border-radius:10px;padding:8px 10px;font:10.5px/1.5 ui-monospace,monospace;color:var(--text2);max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;z-index:9}
+footer .btn{flex:1;max-width:220px}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
+#toast.show{opacity:.94}
+#welcome{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 90% at 50% 10%,var(--accent-soft) 0%,var(--bg) 55%,var(--bg) 100%);overflow:hidden;cursor:pointer;transition:opacity .55s ease,visibility .55s}
+#welcome.hide{opacity:0;visibility:hidden;pointer-events:none}
+#welcome .halo{position:absolute;width:78vw;height:78vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,var(--accent) 0%,transparent 62%);opacity:.16;filter:blur(6px);animation:wPulse 2.6s ease-in-out infinite}
+#welcome .ring{position:absolute;width:64vw;height:64vw;max-width:460px;max-height:460px;border-radius:50%;border:1.5px solid var(--accent);opacity:.22;animation:wSpin 9s linear infinite}
+#welcome .ring:before{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 3px var(--accent)}
+#welcome .crown{font-size:34px;animation:wFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 4px 14px rgba(255,180,0,.45))}
+#welcome .greet{font-size:15px;letter-spacing:4px;color:var(--text2);opacity:0;animation:wUp .7s ease .25s forwards}
+#welcome .greet b{color:var(--orange);font-weight:700}
+#welcome .dev{font-size:clamp(30px,9vw,54px);font-weight:800;text-align:center;padding:0 18px;line-height:1.25;background:linear-gradient(100deg,var(--accent) 15%,var(--purple,#a06bff) 38%,var(--orange) 62%,var(--accent) 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:wUp .8s cubic-bezier(.2,1.4,.4,1) .5s both,wShine 2.8s linear 1.2s infinite;filter:drop-shadow(0 2px 18px var(--accent-soft))}
+#welcome .owner{font-size:17px;font-weight:600;color:var(--text);letter-spacing:6px;opacity:0;animation:wUp .7s ease .85s forwards}
+#welcome .sub{font-size:11px;color:var(--text3);letter-spacing:2px;opacity:0;animation:wUp .7s ease 1.15s forwards}
+#welcome .spark{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:0;animation:wSpark 2.4s ease-in-out infinite}
+@keyframes wPulse{0%,100%{transform:scale(.92)}50%{transform:scale(1.06)}}
+@keyframes wSpin{to{transform:rotate(360deg)}}
+@keyframes wFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes wUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes wShine{to{background-position:-220% 0}}
+@keyframes wSpark{0%{opacity:0;transform:translateY(10px) scale(.6)}30%{opacity:.85}100%{opacity:0;transform:translateY(-46px) scale(1.25)}}
+@media (prefers-reduced-motion: reduce){#welcome .halo,#welcome .ring,#welcome .crown,#welcome .dev,#welcome .spark{animation:none}#welcome .greet,#welcome .owner,#welcome .sub,#welcome .dev{opacity:1;animation:none}}
+#banner{display:none;background:var(--orange-soft);color:var(--orange);border-radius:12px;padding:10px 12px;font-size:12px}
+.mini{display:flex;align-items:center;gap:8px}
+.profiles{display:flex;gap:8px;margin-top:10px}
+.profiles button{flex:1;border:1.5px solid var(--line);background:var(--gray-soft);color:var(--text2);border-radius:12px;padding:10px 4px;font-size:13px;font-weight:700;cursor:pointer;line-height:1.35;font-family:inherit}
+.profiles button small{display:block;font-weight:400;font-size:10.5px;opacity:.75;margin-top:2px}
+.profiles button.active{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.profiles button:active{opacity:.8}
+</style>
+</head>
+<body>
+<div id="welcome" role="dialog" aria-label="欢迎">
+  <div class="halo"></div><div class="ring"></div>
+  <div class="crown">👑</div>
+  <div class="greet">欢迎<b>尊贵的至尊</b></div>
+  <div class="dev" id="wDev">···</div>
+  <div class="owner">机 主</div>
+  <div class="sub">系统调度面板 · 已为您护航 · 轻触进入</div>
+</div>
+<div class="wrap">
+  <header>
+    <h1>系统调度面板<small>Alone_panel v1.3.1 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
+    <span class="badge" id="daemonBadge">守护 …</span>
+    <button class="btn ghost small" data-act="refresh">刷新</button>
+    <div class="psi" id="psi"></div>
+  </header>
+  <div id="banner">未检测到 KernelSU WebUI 接口：请在 KernelSU 管理器 → 模块 → 本模块 → WebUI 中打开本页面。</div>
+  <main id="cards" style="display:flex;flex-direction:column;gap:12px"></main>
+</div>
+<footer>
+  <button class="btn" data-act="applyall">全部应用</button>
+  <button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原</button>
+</footer>
+<div id="toast"></div>
+<script>
+"use strict";
+var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
+var S=null, busy=false, logOpen=false, welcomed=false;
+function showWelcome(){
+  var w=document.getElementById("welcome");if(!w)return;
+  var name=(S&&S.device&&S.device.name)||"Android";
+  document.getElementById("wDev").textContent=name;
+  var db=document.getElementById("devBadge");if(db)db.textContent="📱 "+name;
+  if(welcomed){w.classList.add("hide");return;}
+  welcomed=true;
+  for(var i=0;i<14;i++){
+    var s=document.createElement("i");s.className="spark";
+    s.style.left=(6+Math.random()*88)+"%";s.style.top=(28+Math.random()*52)+"%";
+    s.style.animationDelay=(Math.random()*2.2)+"s";
+    s.style.background=["var(--accent)","var(--orange)","var(--purple,#a06bff)","var(--green)"][i%4];
+    w.appendChild(s);
+  }
+  function dismiss(){w.classList.add("hide");}
+  w.addEventListener("click",dismiss);
+  setTimeout(dismiss,3600);
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function exec(cmd){
+  return new Promise(function(res,rej){
+    if(!window.ksu||typeof ksu.exec!=="function"){rej(new Error("no-ksu"));return;}
+    function done(v){ if(v&&v.errno===0){res(v.stdout||"");}else{rej(new Error((v&&v.stderr)||("exit "+(v&&v.errno))));} }
+    try{
+      var r=ksu.exec(cmd);
+      if(r&&typeof r.then==="function"){r.then(done,rej);}
+      else if(r&&typeof r==="object"&&"errno" in r){done(r);}
+      else{
+        var cb="_ecb"+Math.random().toString(36).slice(2);
+        window[cb]=function(errno,stdout,stderr){delete window[cb];done({errno:errno,stdout:stdout,stderr:stderr});};
+        ksu.exec(cmd,"{}",cb);
+      }
+    }catch(e){rej(e);}
+  });
+}
+function toast(m){
+  try{ if(window.ksu&&ksu.toast){ksu.toast(m);} }catch(e){}
+  var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");
+  clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},2200);
+}
+function run(cmd,msg){
+  if(busy)return Promise.resolve();
+  busy=true;
+  return exec(cmd).then(function(o){ if(msg)toast(msg); return refresh(); })
+    .catch(function(e){ toast(e.message==="no-ksu"?"请在 KSU 管理器 WebUI 中打开":("失败: "+e.message)); })
+    .then(function(){busy=false;});
+}
+function refresh(){
+  return exec(CLI+"status").then(function(o){
+    S=JSON.parse(o);
+    document.getElementById("banner").style.display="none";
+    showWelcome();
+    render();
+  }).catch(function(e){
+    if(e.message==="no-ksu"){document.getElementById("banner").style.display="block";}
+    else{toast("状态读取失败: "+e.message);}
+  });
+}
+function sw(key,on){return '<label class="sw"><input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span></label>';}
+function stat(l,v,cls){return '<div class="stat"><span class="label">'+esc(l)+'</span><span class="value '+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</span></div>';}
+function cardHead(n,title,sub,key,on){
+  return '<div class="chead"><div class="t"><b><span class="num">'+n+'</span>'+esc(title)+'</b><span>'+esc(sub)+'</span></div>'+sw(key,on)+'</div>';
+}
+function chip(pkg,extra,act){
+  return '<span class="chip">'+esc(pkg)+(extra||"")+'<b data-act="'+act+'" data-pkg="'+esc(pkg)+'" title="移除并还原">×</b></span>';
+}
+function psiBadge(name,v){
+  v=parseFloat(v||0);
+  var cls=v<5?"ok":(v<20?"warn":"err");
+  return '<span class="badge '+cls+'">'+name+' <b>'+v.toFixed(1)+'%</b></span>';
+}
+function render(){
+  if(!S)return;
+  var f=S.features,h="";
+  document.getElementById("daemonBadge").className="badge "+(S.daemon.running?"ok":"err");
+  document.getElementById("daemonBadge").textContent=S.daemon.running?("守护运行中 · "+S.daemon.pid):"守护未运行";
+  document.getElementById("psi").innerHTML=
+    psiBadge("CPU压力",S.psi.cpu_some)+psiBadge("内存压力",S.psi.mem_some)+psiBadge("IO压力",S.psi.io_some)+
+    '<span class="badge">CPU full '+parseFloat(S.psi.cpu_full||0).toFixed(1)+'%</span>';
+
+  /* 0 profiles */
+  var prof=S.profile||"daily";
+  h+='<section class="card"><div class="chead"><div class="t"><b>使用模式</b><span>一键切换性能 / 省电取向 · 微信保活通知始终保留</span></div><span class="badge ok">'+(prof==="eco"?"省电":(prof==="balanced"?"均衡":"日用"))+'</span></div>';
+  h+='<div class="profiles">'
+    +'<button data-act="profile" data-p="daily" class="'+(prof==="daily"?"active":"")+'">日用<small>全功能</small></button>'
+    +'<button data-act="profile" data-p="balanced" class="'+(prof==="balanced"?"active":"")+'">均衡<small>省心</small></button>'
+    +'<button data-act="profile" data-p="eco" class="'+(prof==="eco"?"active":"")+'">省电<small>精简</small></button>'
+    +'</div>';
+  h+='<div class="stats">'+stat("保活数量",S.keep.length+" 个")+stat("WALT 升频",S.cool&&S.walt?S.walt.cfg_up+" µs":"—")+stat("游戏大核上限",(parseInt(S.cool.cap)/1000000).toFixed(2)+" GHz")+stat("dex uclamp",esc(S.dex.cfg_uclamp))+'</div>';
+  h+='<div class="note">日用：微信固定 + 自动识别机主常用软件（近 24h 启动最多）+ Maple Code · WALT 4000µs · 游戏 2.84GHz。均衡：微信/QQ/支付宝 · WALT 6000µs · 游戏 2.65GHz。省电：仅保微信（通知必达）与 Maple Code，其余限制后台 · WALT 10000µs · 游戏 2.25GHz。切换即时生效，档位各自的保活列表可继续手动增删。</div></section>';
+
+  /* 1 SF adaptive + game lock */
+  h+='<section class="card'+(f.sf?"":" off")+'">'+cardHead(1,"刷新率策略 · 游戏锁120 / 日常自适应","游戏内自动锁 120Hz；退出恢复自适应，idle 降帧省电降温","F_SF",f.sf);
+  h+='<div class="stats">'+stat("当前活跃",S.sf.active+" Hz",parseFloat(S.sf.active)>=119?"good":"")+stat("分辨率",S.sf.res)+stat("策略",S.sf.min==="120"?"游戏锁定":"自适应",S.sf.min==="120"?"good":"")+stat("peak",S.sf.peak)+stat("首选模式",S.sf.pref||"自适应")+'</div>';
+  h+='<div class="row"><button class="btn small" data-act="apply" data-f="sf">立即应用策略</button><span class="note" style="margin:0">不再全局硬锁 120：日常允许降帧，温度更低</span></div></section>';
+
+  /* 1.5 game auto lock */
+  h+='<section class="card'+(f.game?"":" off")+'">'+cardHead("★","游戏自动识别 · 锁 120 帧","守护每 3s 检测前台，进入游戏立即重锁 120Hz 并压制 MIUI 60 帧投票","F_GAME",f.game);
+  var inGame=false;S.game.pkgs.forEach(function(g){if(g.pkg===S.game.fg)inGame=true;});
+  h+='<div class="stats">'+stat("前台应用",S.game.fg||"—",inGame?"good":"")+stat("屏幕刷新",S.sf.active+" Hz",parseFloat(S.sf.active)>=119?"good":"bad")+stat("SF 游戏帧率干预",S.game.sf_override==="120"?"120":"60→已改",S.game.sf_override==="120"?"good":"bad")+stat("状态",inGame?"游戏中·已锁定":"待命",inGame?"good":"")+'</div>';
+  h+='<div class="chips">'+S.game.pkgs.map(function(g){return chip(g.pkg,'<i class="'+(g.pkg===S.game.fg?"ok":"")+'">'+(g.pkg===S.game.fg?"前台":"监听")+'</i>',"gamedel");}).join("")+'</div>';
+  h+='<div class="addrow"><input id="gameIn" placeholder="游戏包名"><button class="btn small" data-act="gameadd-btn">加入</button></div>';
+  h+='<div class="row"><span class="lab">温控优先</span><label class="sw"><input type="checkbox" data-act="toggle" data-key="F_COOL"'+(f.cool?" checked":"")+'><span></span></label><select data-act="set" data-key="COOL_MAX">'+[["2246400","2.25GHz 最凉"],["2649600","2.65GHz 均衡偏凉"],["2841600","2.84GHz 推荐"],["3072000","3.07GHz 偏性能"],["3513600","3.51GHz 高性能"],["4320000","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(S.cool.cap)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
+  h+='<div class="stats">'+stat("大核当前上限",(parseInt(S.cool.p6_max)/1000000).toFixed(2)+" GHz",S.cool.active?"good":"")+stat("硬件上限",(parseInt(S.cool.p6_hw)/1000000).toFixed(2)+" GHz")+stat("限频状态",S.cool.active?"游戏中·已限频":(inGame?"待限频":"未激活"),S.cool.active?"good":"")+'</div>';
+  h+='<div class="note">游戏内把大核峰值压到所选档位（王者120帧用不到4.3GHz），温度更低、帧率更稳；退出自动解除。温控压得更低时不抬高，mi_thermald 保护始终优先。</div>';
+  h+='<div class="note">游戏内渲染帧率需在游戏设置里开「极高/120帧」；本模块保证屏幕不被降到 60Hz。MIUI 进游戏会把 miui_refresh_rate 改回 60，守护检测到后 3s 内自动重锁。</div></section>';
+
+  /* 2 smart */
+  h+='<section class="card'+(f.smart?"":" off")+'">'+cardHead(2,"关闭智能刷新 / 内容帧率匹配 / 游戏场景误判","match-content=never、关内容检测与视频场景降帧误判；保留 idle 降帧省电","F_SMART",f.smart);
+  h+='<div class="stats">'+stat("智能刷新",S.smart.is_smart_fps==="0"?"已关":"开启",S.smart.is_smart_fps==="0"?"good":"bad")+stat("帧率匹配",S.sf.match==="0"?"never":"type "+S.sf.match,S.sf.match==="0"?"good":"bad")+stat("内容检测",S.smart.content_detect)+stat("idle 降帧",S.smart.idle_fps==="true"?"已禁":"允许",S.smart.idle_fps==="true"?"bad":"good")+'</div>';
+  h+='<div class="note">视频/相机场景降帧总闸已关（它曾把游戏误判成视频压到 60Hz）；触摸 idle 降帧与 HAL 自刷新保留，日常更凉更省电。ro.* 重启后完全生效。</div></section>';
+
+  /* 3 debloat */
+  h+='<section class="card'+(f.debloat?"":" off")+'">'+cardHead(3,"精简小米性能干预组件","disable-user 可逆禁用，卸载模块自动恢复","F_DEBLOAT",f.debloat);
+  h+='<div class="chips">'+S.debloat.map(function(d){return chip(d.pkg,'<i class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍启用":"已禁用")+'</i>',"debdel");}).join("")+'</div>';
+  h+='<div class="addrow"><input id="debIn" placeholder="包名，如 com.xiaomi.joyose"><button class="btn small" data-act="debadd-btn">禁用</button></div>';
+  h+='<div class="note">powerkeeper / analytics / mtb / misightservice 此前已禁用，保持不动。</div></section>';
+
+  /* 4 walt */
+  h+='<section class="card'+(f.walt?"":" off")+'">'+cardHead(4,"WALT 双簇调频缓冲","升频更快、降频更缓，减少 120Hz 下的频率抖动","F_WALT",f.walt);
+  h+='<div class="row"><span class="lab">升频缓冲 up</span><input type="range" min="0" max="5000" step="100" value="'+S.walt.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+S.walt.cfg_up+' µs</span></div>';
+  h+='<div class="row"><span class="lab">降频缓冲 down</span><input type="range" min="0" max="50000" step="1000" value="'+S.walt.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+S.walt.cfg_down+' µs</span></div>';
+  h+='<div class="stats">'+stat("小簇 up/down",S.walt.p0.up+" / "+S.walt.p0.down)+stat("大簇 up/down",S.walt.p6.up+" / "+S.walt.p6.down)+stat("governor","walt")+'</div>';
+  h+='<div class="note">默认 up 2000µs / down 20000µs：升频不过激、降频缓落，稳帧且省电。0=无缓冲最跟手但最发热；调大 up 更凉。</div></section>';
+
+  /* 5 services */
+  h+='<section class="card'+(f.services?"":" off")+'">'+cardHead(5,"精简非必要后台服务","反馈、SIM 激活等后台服务可逆禁用","F_SERVICES",f.services);
+  h+='<div class="chips">'+S.services.map(function(d){return chip(d.pkg,'<i class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍启用":"已禁用")+'</i>',"svcdel");}).join("")+'</div>';
+  h+='<div class="addrow"><input id="svcIn" placeholder="包名"><button class="btn small" data-act="svcadd-btn">禁用</button></div>';
+  if(S.suggest_svc.length){h+='<div class="sug">'+S.suggest_svc.map(function(p){return '<button data-act="svcadd" data-pkg="'+esc(p)+'">+ '+esc(p)+'</button>';}).join("")+'</div>';}
+  h+='<div class="note">小爱/负一屏/快搜等为用户可见功能，默认不列入，可按需添加。</div></section>';
+
+  /* 6 keepalive */
+  h+='<section class="card'+(f.keep?"":" off")+'">'+cardHead(6,"常用应用强后台保活","Doze 白名单 + 后台运行允许 + 关闭自动撤权 + 桶位提升","F_KEEPALIVE",f.keep);
+  h+='<div class="chips">'+S.keep.map(function(k){
+    var b=k.bucket==="5"?"豁免":(k.bucket==="10"?"active":("桶"+k.bucket));
+    return chip(k.pkg,'<i class="'+(k.wl?"ok":"bad")+'">'+(k.wl?"白名单":"未豁免")+'</i><i>'+esc(b)+'</i>',"keepdel");
+  }).join("")+'</div>';
+  h+='<div class="addrow"><input id="keepIn" placeholder="包名"><button class="btn small" data-act="keepadd-btn">保活</button></div>';
+  if(S.suggest_keep.length){h+='<div class="sug">'+S.suggest_keep.map(function(p){return '<button data-act="keepadd" data-pkg="'+esc(p)+'">+ '+esc(p)+'</button>';}).join("")+'</div>';}
+  h+='<div class="row"><button class="btn small" data-act="detectcommon">重新识别常用应用</button><span class="note" style="margin:0">日用档按近 24h 启动次数自动选常用；微信固定</span></div>';
+  h+='<div class="note">日用档自动保活：微信 + 常用软件（按使用习惯识别）+ Maple Code；守护每 5 分钟复查白名单与桶位，被系统降级会自动拉回。</div></section>';
+
+  /* 7 dex2oat */
+  h+='<section class="card'+(f.dex?"":" off")+'">'+cardHead(7,"后台编译降权 (dex2oat)","cpu.shares 降权 + SCHED_IDLE + uclamp 上限，前台不被编译抢核","F_DEX2OAT",f.dex);
+  h+='<div class="row"><span class="lab">cpu.shares</span><input type="range" min="64" max="1024" step="64" value="'+S.dex.cfg_shares+'" data-act="set" data-key="DEX_SHARES" data-out="shOut"><span class="val" id="shOut">'+S.dex.cfg_shares+'</span></div>';
+  h+='<div class="row"><span class="lab">uclamp 上限</span><input type="range" min="10" max="100" step="5" value="'+(S.dex.cfg_uclamp==="max"?100:S.dex.cfg_uclamp)+'" data-act="set" data-key="DEX_UCLAMP" data-out="ucOut"><span class="val" id="ucOut">'+esc(S.dex.cfg_uclamp)+'%</span></div>';
+  h+='<div class="row"><span class="lab">cpu.idle</span><label class="sw"><input type="checkbox" data-act="setbool" data-key="DEX_IDLE"'+(S.dex.cfg_idle==1?" checked":"")+'><span></span></label><span class="note" style="margin:0">仅空闲时运行编译</span></div>';
+  h+='<div class="stats">'+stat("实际 shares",S.dex.shares)+stat("实际 idle",S.dex.idle)+stat("实际 uclamp",S.dex.uclamp)+stat("top-app 对照","5120")+'</div>';
+  h+='<div class="note">cpu.idle=1 时内核把权重显示为 3（idle 专用权重），比 shares 更严格，属正常现象；前台 top-app 不受影响。</div></section>';
+
+  /* 8 logs */
+  h+='<section class="card'+(f.logs?"":" off")+'">'+cardHead(8,"高频调试日志降噪","persist.log.tag 静默高频 tag + 缩小 logd 环形缓冲","F_LOGS",f.logs);
+  h+='<textarea id="tagsTa" spellcheck="false">'+esc(S.logs.tags.map(function(t){return t.tag;}).join(" "))+'</textarea>';
+  h+='<div class="row"><span class="lab">logd 缓冲</span><select id="logdSel">'+["256K","512K","1M","2M","4M"].map(function(s){return '<option'+(S.logs.cfg_size===s?" selected":"")+'>'+s+'</option>';}).join("")+'</select><button class="btn small" data-act="logsapply">应用日志策略</button></div>';
+  h+='<div class="stats">'+stat("已静默 tag",S.logs.tags.filter(function(t){return t.level==="S";}).length+" / "+S.logs.tags.length)+stat("当前缓冲",S.logs.cur_size)+stat("persist",S.logs.persist||"未设")+'</div>';
+  h+='<div class="note">静默仅影响日志输出，不影响功能；还原后 tag 级别恢复原值。</div></section>';
+
+  /* disclaimer */
+  h+='<section class="card"><div class="chead"><div class="t"><b>关于与免责声明</b><span>作者：酷安ID陈神 · 仅供学习交流</span></div></div>';
+  h+='<div class="note">本模块涉及刷新率/调频/组件禁用等系统级修改，刷入即视为已知晓并自愿承担全部风险；不同机型/ROM 兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。温控保护(mi_thermald)始终优先。异常时卸载本模块即自动还原全部改动。</div></section>';
+
+  /* daemon */
+  h+='<section class="card"><div class="chead"><div class="t"><b>守护进程</b><span>30s 巡检漂移：刷新率 / WALT / dex2oat / 保活 / 禁用状态</span></div><span class="badge '+(S.daemon.running?"ok":"err")+'">'+(S.daemon.running?"运行中":"停止")+'</span></div>';
+  h+='<div class="row"><button class="btn small ghost" data-act="daemonrestart">重启守护</button><button class="btn small ghost" data-act="logtail">'+(logOpen?"收起日志":"查看日志")+'</button></div>';
+  h+='<pre class="log" id="logPre" style="display:'+(logOpen?"block":"none")+'">加载中…</pre></section>';
+
+  document.getElementById("cards").innerHTML=h;
+  if(logOpen)loadLog();
+}
+function loadLog(){
+  exec(CLI+"logtail").then(function(o){var p=document.getElementById("logPre");if(p)p.textContent=o||"(空)";}).catch(function(){});
+}
+document.addEventListener("click",function(e){
+  var el=e.target.closest("[data-act]");if(!el)return;
+  var act=el.getAttribute("data-act"),pkg=el.getAttribute("data-pkg"),f=el.getAttribute("data-f");
+  if(act==="refresh"){refresh();toast("已刷新");}
+  else if(act==="profile"){
+    if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("当前已是该模式");
+    else run(CLI+"profile "+el.getAttribute("data-p"),"已切换模式");
+  }
+  else if(act==="apply"){run(CLI+"apply "+f,"已重新应用");}
+  else if(act==="applyall"){run(CLI+"apply all","8 项已全部应用");}
+  else if(act==="restoreall"){
+    if(el._armed){el._armed=false;el.textContent="一键还原";run(CLI+"restore all","已还原全部改动");}
+    else{el._armed=true;el.textContent="再次点击确认还原";setTimeout(function(){el._armed=false;el.textContent="一键还原";},3000);}
+  }
+  else if(act==="detectcommon"){run(CLI+"detectcommon","已重新识别常用应用");}
+  else if(act==="keepadd"){run(CLI+"keep add "+pkg,"已加入保活");}
+  else if(act==="keepdel"){run(CLI+"keep remove "+pkg,"已移除并还原");}
+  else if(act==="keepadd-btn"){var v=document.getElementById("keepIn").value.trim();if(v)run(CLI+"keep add "+v,"已加入保活");}
+  else if(act==="svcadd"){run(CLI+"svc add "+pkg,"已禁用服务");}
+  else if(act==="svcdel"){run(CLI+"svc remove "+pkg,"已恢复服务");}
+  else if(act==="svcadd-btn"){var v2=document.getElementById("svcIn").value.trim();if(v2)run(CLI+"svc add "+v2,"已禁用服务");}
+  else if(act==="debdel"){run(CLI+"deb remove "+pkg,"已恢复组件");}
+  else if(act==="debadd-btn"){var v3=document.getElementById("debIn").value.trim();if(v3)run(CLI+"deb add "+v3,"已禁用组件");}
+  else if(act==="gamedel"){run(CLI+"game remove "+pkg,"已移出监听");}
+  else if(act==="gameadd-btn"){var v4=document.getElementById("gameIn").value.trim();if(v4)run(CLI+"game add "+v4,"已加入游戏监听");}
+  else if(act==="logsapply"){
+    var tags=document.getElementById("tagsTa").value.trim().replace(/\s+/g," ");
+    var size=document.getElementById("logdSel").value;
+    run(CLI+'set LOG_TAGS "'+tags+'" && '+CLI+"set LOGD_SIZE "+size,"日志策略已应用");
+  }
+  else if(act==="daemonrestart"){run(CLI+"daemon restart","守护已重启");}
+  else if(act==="logtail"){logOpen=!logOpen;render();}
+});
+document.addEventListener("change",function(e){
+  var el=e.target;
+  if(el.type==="checkbox"&&el.getAttribute("data-act")==="toggle"){
+    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),el.checked?"已启用":"已关闭并还原");
+  }else if(el.type==="checkbox"&&el.getAttribute("data-act")==="setbool"){
+    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),"已更新");
+  }else if(el.type==="range"){
+    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,"已应用");
+  }else if(el.tagName==="SELECT"&&el.getAttribute("data-act")==="set"){
+    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,"温控档位已应用");
+  }
+});
+document.addEventListener("input",function(e){
+  var el=e.target;
+  if(el.type==="range"){
+    var out=document.getElementById(el.getAttribute("data-out"));
+    if(out){var k=el.getAttribute("data-key");out.textContent=el.value+(k==="WALT_UP"||k==="WALT_DOWN"?" µs":(k==="DEX_UCLAMP"?"%":""));}
+  }
+});
+try{ if(window.ksu&&ksu.fullScreen)ksu.fullScreen(true); }catch(e){}
+refresh();
+setInterval(function(){
+  if(document.visibilityState!=="visible")return;
+  var a=document.activeElement;
+  if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return;
+  if(!busy)refresh();
+},10000);
+</script>
+</body>
+</html>
