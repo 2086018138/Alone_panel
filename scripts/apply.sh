@@ -270,7 +270,8 @@ apply_feature(){
   case "$1" in
     sf) apply_sf;; smart) apply_smart;; debloat) apply_debloat;; walt) apply_walt;;
     services) apply_services;; keep) apply_keep;; dex) apply_dex;; logs) apply_logs;; game) apply_game;; cool) apply_cool;;
-    all) apply_sf; apply_smart; apply_debloat; apply_walt; apply_services; apply_keep; apply_dex; apply_logs; apply_game; apply_cool;;
+    cpufreq) sh "$MODDIR/scripts/cpufreq.sh" apply;;
+    all) apply_sf; apply_smart; apply_debloat; apply_walt; apply_services; apply_keep; apply_dex; apply_logs; apply_game; apply_cool; sh "$MODDIR/scripts/cpufreq.sh" apply;;
     *) echo "unknown feature: $1" >&2; return 2;;
   esac
 }

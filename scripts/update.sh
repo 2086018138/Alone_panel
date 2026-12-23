@@ -158,7 +158,7 @@ case "${1:-info}" in
   install|bginstall)
     if [ -f "$BASE/update.install-blocked" ]; then
       printf '{"state":"failed","err":"install blocked"}\n' > "$DLSTATE.tmp.$$" && mv "$DLSTATE.tmp.$$" "$DLSTATE"
-      echo 'install blocked (local testing)' >&2
+      echo 'install blocked (update.install-blocked)' >&2
       exit 3
     fi
     printf '{"state":"installing"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"

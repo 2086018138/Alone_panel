@@ -55,9 +55,25 @@ daemon_detach_groups(){
   done
   log "$dt cgroup: $(tr '\n' ' ' < /proc/$$/cgroup)"
 }
+daemon_lock_busy(){
+  [ -x /data/adb/ksu/bin/busybox ] || return 1
+  /data/adb/ksu/bin/busybox flock -n "$BASE/daemon.lock" true 2>/dev/null && return 1
+  return 0
+}
 daemon_launch(){
   local dl_i
   if daemon_alive; then echo 'already running'; return 0; fi
+  # 锁仍被占用说明已有守护存活（可能只是 pid 文件被外部清理）：
+  # 绝不能删它的状态文件，等它自愈补写 pid 后再确认。
+  if daemon_lock_busy; then
+    dl_i=0
+    while [ "$dl_i" -lt 4 ]; do
+      sleep 1
+      if daemon_alive; then echo 'already running'; return 0; fi
+      dl_i=$((dl_i + 1))
+    done
+    if daemon_lock_busy; then echo 'already running (lock held)'; return 0; fi
+  fi
   mkdir -p "$BASE"
   rm -f "$PIDF" "$BASE/daemon.start" "$BASE/daemon.heartbeat" "$BASE/daemon.userstop"
   # Ignore HUP before exec; keep stderr for post-mortem analysis.

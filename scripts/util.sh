@@ -26,6 +26,11 @@ F_DEX2OAT=1
 F_LOGS=1
 F_GAME=1
 F_COOL=1
+F_CPUFREQ=0
+F_CPULOCK=0
+F_CPULOCK_AGGR=0
+CPUFREQ_SHOW=0
+TEMP_ALERT=80
 PROFILE=daily
 COOL_MAX=3513600
 COOL_MID=2745600
@@ -63,6 +68,11 @@ load_conf(){
   [ -n "$KEEP_DAILY" ] || KEEP_DAILY="com.tencent.mm dev.mapleai.code"
   [ -n "$KEEP_BALANCED" ] || KEEP_BALANCED="com.tencent.mm com.tencent.mobileqq com.eg.android.AlipayGphone"
   [ -n "$KEEP_ECO" ] || KEEP_ECO="com.tencent.mm dev.mapleai.code"
+  [ -n "$F_CPUFREQ" ] || F_CPUFREQ=0
+  [ -n "$F_CPULOCK" ] || F_CPULOCK=0
+  [ -n "$F_CPULOCK_AGGR" ] || F_CPULOCK_AGGR=0
+  [ -n "$CPUFREQ_SHOW" ] || CPUFREQ_SHOW=0
+  [ -n "$TEMP_ALERT" ] || TEMP_ALERT=80
 }
 
 conf_set(){ # key value(raw line value, lists must be pre-quoted)
@@ -72,6 +82,21 @@ conf_set(){ # key value(raw line value, lists must be pre-quoted)
   else
     printf '%s=%s\n' "$k" "$v" >> "$CONF"
   fi
+}
+
+# 稳定读取 settings：系统服务繁忙时 `settings get` 会把错误文本打到 stdout
+# （cmd: Failure calling service settings...），不能把它当成真实设置值，
+# 否则漂移检测会误判并反复重写 SF。失败自动重试，最终失败返回空串 + 非 0。
+sget(){ # namespace key
+  local sv si=0
+  while [ "$si" -lt 3 ]; do
+    sv=$(settings get "$1" "$2" 2>/dev/null)
+    case "$sv" in
+      ''|cmd:*|*Failure*|*"Failed transaction"*) si=$((si + 1)); sleep 0.2;;
+      *) printf '%s' "$sv"; return 0;;
+    esac
+  done
+  return 1
 }
 
 # ---- snapshot: lines "feature<TAB>kind<TAB>key<TAB>original_value" ----

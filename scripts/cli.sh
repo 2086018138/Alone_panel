@@ -2,15 +2,25 @@
 # Alone_panel - CLI dispatcher (used by WebUI via ksu.exec and by service.sh)
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 export MODDIR
+# 高频只读命令短路：直接 exec 对应脚本，避免每次 source apply/restore（降低轮询开销）
+case "${1:-}" in
+  cpupage)
+    shift; exec sh "$MODDIR/scripts/cpupage.sh" "$@";;
+  cpufreq)
+    case "${2:-list}" in
+      live|json) shift; exec sh "$MODDIR/scripts/cpufreq.sh" "$@";;
+    esac;;
+esac
 . "$MODDIR/scripts/util.sh"
 . "$MODDIR/scripts/apply.sh"
 . "$MODDIR/scripts/restore.sh"
 load_conf
 
-feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; esac; }
+feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; F_CPUFREQ) echo cpufreq;; esac; }
 
 daemon_start(){ daemon_launch; watchdog_launch >/dev/null 2>&1 || true; }
 daemon_stop(){ daemon_halt; }
+cache_refresh(){ sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"; }
 watchdog_start(){ watchdog_launch; }
 watchdog_stop(){ watchdog_halt; }
 
@@ -21,15 +31,28 @@ case "$cmd" in
   boot-apply) apply_feature all; daemon_start;;
   apply) apply_feature "${1:-all}"; echo ok;;
   restore)
-    if [ "${1:-all}" = "all" ]; then restore_all; else restore_feature "$1"; fi; echo ok;;
+    if [ "${1:-all}" = "all" ]; then
+      restore_all
+      sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
+      conf_set F_CPULOCK 0
+      sh "$MODDIR/scripts/thermal.sh" thermald resume >/dev/null 2>&1
+    else
+      restore_feature "$1"
+      if [ "$1" = "cpufreq" ]; then
+        sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
+        conf_set F_CPULOCK 0
+      fi
+    fi
+    echo ok;;
   set)
     k="$1"; v="$2"
     case "$k" in
-      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|COOL_AUTO)
+      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|COOL_AUTO)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"
         f=$(feat_of "$k")
-        if [ "$v" = 1 ]; then apply_feature "$f"; else restore_feature "$f"; fi;;
+        if [ "$v" = 1 ]; then apply_feature "$f"; else restore_feature "$f"; fi
+        [ "$k" = F_CPUFREQ ] && cache_refresh;;
       WALT_UP|WALT_DOWN)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -le 100000 ] || { echo "out of range"; exit 2; }
@@ -56,6 +79,26 @@ case "$cmd" in
       DEX_UCLAMP)
         case "$v" in max) ;; ''|*[!0-9]*) echo "bad value"; exit 2;; *) [ "$v" -ge 10 ] && [ "$v" -le 100 ] || { echo "out of range"; exit 2; };; esac
         conf_set "$k" "$v"; apply_feature dex;;
+      CPUFREQ_SHOW)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf; cache_refresh;;
+      F_CPULOCK)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf
+        if [ "$v" = 1 ]; then
+          sh "$MODDIR/scripts/cpulock.sh" start
+        else
+          sh "$MODDIR/scripts/cpulock.sh" stop
+        fi
+        cache_refresh;;
+      F_CPULOCK_AGGR)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf
+        cache_refresh;;
+      TEMP_ALERT)
+        case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
+        [ "$v" -ge 30 ] && [ "$v" -le 110 ] || { echo "out of range"; exit 2; }
+        conf_set "$k" "$v"; load_conf; cache_refresh;;
       LOGD_SIZE)
         case "$v" in 256K|512K|1M|2M|4M) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"; apply_feature logs;;
@@ -181,6 +224,23 @@ case "$cmd" in
       bginstall) sh "$MODDIR/scripts/update.sh" bginstall;;
       *) echo "bad sub"; exit 2;;
     esac;;
+  cpufreq)
+    sh "$MODDIR/scripts/cpufreq.sh" "$@"
+    _cfrc=$?
+    case "${1:-list}" in live|json) ;; *) cache_refresh;; esac
+    exit $_cfrc;;
+  cpulock)
+    sh "$MODDIR/scripts/cpulock.sh" "$@"
+    _clrc=$?
+    cache_refresh
+    exit $_clrc;;
+  thermal)
+    sh "$MODDIR/scripts/thermal.sh" "$@"
+    _thrc=$?
+    cache_refresh
+    exit $_thrc;;
+  cpupage)
+    sh "$MODDIR/scripts/cpupage.sh";;
   daemon)
     case "${1:-status}" in
       start) daemon_start;; stop) daemon_stop;;

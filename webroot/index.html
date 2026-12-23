@@ -29,6 +29,7 @@ h1 small{display:block;font-size:11px;font-weight:400;color:var(--text3)}
 .badge.ok{background:var(--green-soft);color:var(--green)}
 .badge.warn{background:var(--orange-soft);color:var(--orange)}
 .badge.err{background:var(--red-soft);color:var(--red)}
+.badge.wrap{white-space:normal;line-height:1.35;text-align:center;max-width:58%}
 .psi{display:flex;gap:6px;flex-wrap:wrap;width:100%}
 .psi .badge b{font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
@@ -80,6 +81,18 @@ select{background:var(--gray-soft);border:1px solid var(--line);border-radius:8p
 pre.log{margin-top:10px;background:var(--gray-soft);border-radius:10px;padding:8px 10px;font:10.5px/1.5 ui-monospace,monospace;color:var(--text2);max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;z-index:9}
 footer .btn{flex:1;max-width:220px}
+.tlist{max-height:300px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.trow{display:grid;grid-template-columns:1fr auto auto;gap:8px;padding:5px 9px;font-size:12px;border-bottom:1px solid var(--line);align-items:center}
+.trow:last-child{border-bottom:none}
+.trow.hot{background:var(--red-soft)}
+.tname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tcat{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--gray-soft);color:var(--text2)}
+.tcat.cpu{background:var(--accent-soft);color:var(--accent)}
+.tcat.gpu{background:var(--orange-soft);color:var(--orange)}
+.tcat.battery{background:var(--green-soft);color:var(--green)}
+.tval{font-weight:600;font-variant-numeric:tabular-nums}
+.alertbox{background:var(--red-soft);color:var(--red);border:1px solid var(--red);border-radius:10px;padding:9px 11px;font-size:12.5px;font-weight:600;margin-top:8px;line-height:1.6}
+.redbox{background:var(--red-soft);color:var(--red);border:1px solid var(--red);border-radius:10px;padding:9px 11px;font-size:11.5px;line-height:1.7;margin-top:8px}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
 #toast.show{opacity:.94}
 #busy{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:160;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.82);border-radius:999px;padding:9px 16px;pointer-events:none;max-width:88vw}
@@ -125,10 +138,12 @@ footer .btn{flex:1;max-width:220px}
 </div>
 <div class="wrap">
   <header>
-    <h1>系统调度面板<small>Alone_panel v1.5.2 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <h1>系统调度面板<small>Alone_panel v1.5.3 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
     <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
     <span class="badge" id="daemonBadge">守护 …</span>
     <button class="btn ghost small" data-act="refresh">刷新</button>
+    <button class="btn ghost small" data-act="cpufreqopen" id="cpBtn">CPU频率调试</button>
+    <button class="btn ghost small" data-act="cpback" id="cpBack" style="display:none">← 返回首页</button>
     <div class="psi" id="psi"></div>
   </header>
   <div id="banner">未检测到 KernelSU WebUI 接口：请在 KernelSU 管理器 → 模块 → 本模块 → WebUI 中打开本页面。</div>
@@ -143,6 +158,7 @@ footer .btn{flex:1;max-width:220px}
 <script>
 "use strict";
 var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
+var view="home", CP=null, cpTimer=null, lockBusy=0, tmBusy=0;
 var S=null, busy=false, logOpen=false, welcomed=false, UPD=null;
 var UPOL={installBlocked:true,trustedVersions:[],checksumPolicy:"local-sha256"};
 var UDL={state:"idle"}, policyError="", updateAction="", updFresh=false, selectedUpdateVersion="";
@@ -254,7 +270,7 @@ function confirmUpdateInstall(){
   if(updateAction)return Promise.resolve();
   updateAction="install";
   return readUpdateControls().then(function(){
-    if(UPOL.installBlocked){toast("本机测试 · 安装已锁定 · 不会发布");return;}
+    if(UPOL.installBlocked){toast("安装已锁定（存在 update.install-blocked 锁文件）");return;}
     if(!canInstallUpdate()){toast("此包尚未通过本地 SHA-256 白名单校验，不能安装");return;}
     updateVersionArg(UDL.ver);
     if(!window.confirm("确认安装已校验的版本 "+UDL.ver+"？安装后需重启。"))return;
@@ -283,7 +299,7 @@ function renderUpdateCard(){
   if(validUpdateVersion(up.latest)&&versions.indexOf(up.latest)===-1)versions.unshift(up.latest);
   if(versions.indexOf(selectedUpdateVersion)===-1)selectedUpdateVersion=versions[0]||"";
   h+='<div class="row"><select id="updateVersion" data-act="upversion" aria-label="下载版本"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(v)+(UPOL.trustedVersions.indexOf(v)===-1?'（未信任）':'（本地白名单）')+'</option>';}).join("")+'</select><button class="btn small" data-act="updl"'+(updateAction||!validUpdateVersion(selectedUpdateVersion)?' disabled':'')+'>仅下载并校验</button><button class="btn small" data-act="upinstall"'+(updateAction||!canInstallUpdate()?' disabled':'')+'>确认安装</button></div>';
-  h+='<div class="note">'+esc(UPOL.installBlocked?"本机测试 · 安装已锁定 · 不会发布":"安装需要单独确认")+'</div>';
+  h+='<div class="note">'+esc(UPOL.installBlocked?"安装已锁定（存在 update.install-blocked 锁文件）":"安装需要单独确认")+'</div>';
   if(policyError)h+='<div class="note">策略读取失败，安装保持锁定：'+esc(policyError)+'</div>';
   h+='<div class="note">校验策略：本地 SHA-256 白名单（local-sha256）。只有预先独立核实并登记在本机白名单中的版本可通过校验；下载文件自身的散列不能证明其可信。未信任版本可仅下载并查看拒绝原因。</div>';
   h+='<div class="note">'+esc(downloadMessage(UDL))+'</div>';
@@ -388,12 +404,19 @@ function psiBadge(name,v){
 }
 function render(){
   if(!S)return;
+  var inCpu=(view==="cpu");
+  var _cb=document.getElementById("cpBtn"),_bk=document.getElementById("cpBack"),_ps=document.getElementById("psi"),_ft=document.querySelector("footer");
+  if(_cb)_cb.style.display=inCpu?"none":"";
+  if(_bk)_bk.style.display=inCpu?"":"none";
+  if(_ps)_ps.style.display=inCpu?"none":"";
+  if(_ft)_ft.style.display=inCpu?"none":"";
+  if(inCpu){renderCpuView();return;}
   var f=S.features,h="";
   document.getElementById("daemonBadge").className="badge "+(S.daemon.running?"ok":"err");
   document.getElementById("daemonBadge").textContent=S.daemon.running?("守护运行中 · "+S.daemon.pid):"守护未运行";
   document.getElementById("psi").innerHTML=
     psiBadge("CPU压力",S.psi.cpu_some)+psiBadge("内存压力",S.psi.mem_some)+psiBadge("IO压力",S.psi.io_some)+
-    '<span class="badge">CPU full '+parseFloat(S.psi.cpu_full||0).toFixed(1)+'%</span>';
+    '<span class="badge">CPU满载 '+parseFloat(S.psi.cpu_full||0).toFixed(1)+'%</span>';
 
   /* 0 profiles */
   var prof=S.profile||"daily";
@@ -492,6 +515,377 @@ function render(){
   document.getElementById("cards").innerHTML=h;
   if(logOpen)loadLog();
 }
+function ghz(v){v=parseInt(v,10);return isFinite(v)&&v>0?(v/1000000).toFixed(2)+" GHz":"—";}
+function cfOpts(avail,sel){
+  var h='<option value="">不设置</option>';
+  (avail||[]).forEach(function(f){h+='<option value="'+f+'"'+(String(sel)===String(f)?" selected":"")+'>'+ghz(f)+'</option>';});
+  return h;
+}
+function cfLiveStat(p){
+  var L=S.cpulive||{};
+  return '<div class="stat"><span class="label">当前频率（实时）</span><span class="value good" data-cflive="'+esc(p)+'">'+ghz(L[p])+'</span></div>';
+}
+function cfStateText(st){
+  if(st==="preempt")return "写入成功但被性能锁抢占回滚";
+  if(st==="ok")return "写入成功";
+  if(st==="rolledback")return "被回滚";
+  if(st==="noperm")return "无权限";
+  if(st==="missing")return "节点不存在";
+  if(st==="invalid")return "参数无效";
+  if(st==="unset")return "未设置";
+  return "未设置";
+}
+function cfStateCls(st){
+  if(st==="ok")return "ok";
+  if(st==="unset"||!st)return "";
+  return "err";
+}
+function lockStatsHtml(L){
+  L=L||{};
+  var run=!!L.running,h="";
+  h+='<div class="stats">'+
+    stat("重写锁定状态",run?"运行中":"已停止",run?"good":"")+
+    stat("进程 PID",run?(L.pid||"—"):"—")+
+    stat("重写次数",L.writes!=null?L.writes:"0")+
+    stat("回滚次数",L.rollbacks!=null?L.rollbacks:"0")+'</div>';
+  if(L.last||L.msg)h+='<div class="note">['+esc(L.last||"")+'] '+esc(L.msg||"")+'</div>';
+  return h;
+}
+function tempRowsHtml(temps,alert){
+  temps=temps||[];
+  if(!temps.length)return '<div class="note">未读取到 thermal zone（设备不支持或节点不可读）</div>';
+  var lim=parseInt((alert||{}).limit||0,10);
+  var h="";
+  temps.forEach(function(t){
+    var c=parseFloat(t.c);
+    var hot=isFinite(c)&&lim>0&&c>=lim;
+    h+='<div class="trow'+(hot?" hot":"")+'"><span class="tname">'+esc(t.type)+'</span><span class="tcat '+esc(t.cat)+'">'+esc(t.catName||t.cat)+'</span><span class="tval">'+esc(t.c)+'°C</span></div>';
+  });
+  return h;
+}
+function alertHtml(alert){
+  alert=alert||{};
+  var h="";
+  if(alert.hit){
+    var hot=(alert.hot||[]).map(function(x){return esc(x.type)+" "+esc(x.c)+"°C";}).join("、");
+    h+='<div class="alertbox">⚠ 温度告警！'+(hot?hot+" 超过阈值 "+esc(alert.limit)+"°C":"有传感器超过阈值 "+esc(alert.limit)+"°C")+'。仅提示，请手动处理（不会自动修改频率或恢复温控）。</div>';
+  }else{
+    h+='<div class="note">当前所有有效传感器均低于告警阈值 '+esc(alert.limit)+'°C'+(alert.maxType?"（最高 "+esc(alert.maxType)+" "+esc(alert.maxC)+"°C）":"")+'</div>';
+  }
+  return h;
+}
+function thermaldHtml(tm){
+  tm=tm||{};
+  var h="";
+  if(!tm.supported){
+    h+='<div class="row"><span class="lab">暂停厂商温控</span><label class="sw" style="opacity:.4"><input type="checkbox" disabled><span></span></label><span class="note" style="margin:0">当前设备不支持该温控控制</span></div>';
+    return h;
+  }
+  var paused=tm.paused?1:0;
+  h+='<div class="row"><span class="lab">暂停 mi_thermald</span><label class="sw"><input type="checkbox" data-act="thermald"'+(paused?" checked":"")+'><span></span></label><span class="badge '+(paused?"err":"ok")+'">'+(paused?"已暂停":(tm.running?"运行中":"未运行"))+'</span></div>';
+  h+='<div class="redbox">⚠ 风险提示：仅暂停上层厂商温控策略（mi_thermald），内核硬件高温保护不会被删除；发热会明显升高，存在烫手、不稳定风险；系统可能自动复活该服务，届时开关状态会随之变化。</div>';
+  return h;
+}
+function clusterCardsHtml(clusters){
+  var h="";
+  (clusters||[]).forEach(function(c){
+    h+='<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">';
+    h+='<div class="chead"><div class="t"><b>'+esc(c.label)+' <span class="num">policy'+esc(c.p)+'</span></b><span>CPU '+esc(c.cpus)+' · 可用 '+(c.avail||[]).length+' 档 · '+ghz(c.hw_min)+' ~ '+ghz(c.hw_max)+'</span></div><span class="badge '+(c.state==="preempt"?"wrap ":"")+cfStateCls(c.state)+'" data-cfstate="'+esc(c.p)+'">'+cfStateText(c.state)+'</span></div>';
+    h+='<div class="stats"><div class="stat"><span class="label">当前频率（实时）</span><span class="value good" data-cflive="'+esc(c.p)+'">'+ghz((CP&&CP.live||{})[c.p])+'</span></div><div class="stat"><span class="label">实际 min</span><span class="value" data-cfmin="'+esc(c.p)+'">'+ghz(c.cur_min)+'</span></div><div class="stat"><span class="label">实际 max</span><span class="value" data-cfmax="'+esc(c.p)+'">'+ghz(c.cur_max)+'</span></div></div>';
+    h+='<div class="row"><span class="lab">最小频率</span><select id="cfMin'+esc(c.p)+'" aria-label="最小频率">'+cfOpts(c.avail,c.cfg_min)+'</select><span class="lab" style="width:auto">最大频率</span><select id="cfMax'+esc(c.p)+'" aria-label="最大频率">'+cfOpts(c.avail,c.cfg_max)+'</select></div>';
+    h+='<div class="row"><button class="btn small" data-act="cfapply" data-p="'+esc(c.p)+'">应用本簇并校验</button></div>';
+    h+='</div>';
+  });
+  return h;
+}
+function cpuClusters(){return (CP&&CP.frame&&CP.frame.clusters)||((S&&S.cpufreq&&S.cpufreq.clusters)||[]);}
+function cpFuncOn(){return !!(CP&&CP.lock&&CP.lock.running);}
+function cpMetaHtml(n){
+  var en=cpFuncOn()?1:0;
+  return '<div class="stat"><span class="label">功能开关</span><span class="value'+(en?" good":"")+'" id="cpFuncVal">'+(en?"已启用":"未启用")+'</span></div>'+stat("识别集群",(n!=null?n:0)+" 个");
+}
+function cpUpdateFuncState(){
+  var e=document.getElementById("cpFuncVal");if(!e)return;
+  var en=cpFuncOn()?1:0,tx=en?"已启用":"未启用",cl="value"+(en?" good":"");
+  if(e.textContent!==tx)e.textContent=tx;
+  if(e.className!==cl)e.className=cl;
+}
+function renderCpuView(){
+  var C=cpuClusters();
+  var lock=CP&&CP.lock,tm=CP&&CP.tm,limit=(CP&&CP.limit)||80,h="";
+  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 频率调试<\/b><span>独立二级页面 · 频率设置 \/ 温度监控 \/ 温控告警 \/ 厂商温控<\/span><\/div><\/div>';
+  h+='<div id="cpMeta" class="stats">'+cpMetaHtml(C.length)+'<\/div>';
+  h+='<div class="note" style="line-height:1.9">· 依赖 KernelSU \/ APatch root 权限<br>· 受温控、perflock、厂商电源策略限制，设置可能被系统回滚<br>· 不做超频，只使用内核暴露出来的合法频率档位<br>· 临时 root 环境重启后设置失效<\/div><\/section>';
+  h+='<div class="redbox" style="margin-top:8px">本工具仅为安卓玩机调试用途。原版小米澎湃OS存在 perflock 性能锁，调频大概率会被系统回滚；暂停厂商温控会提升发热，存在设备不稳定、过热风险。使用本工具带来的发热、重启、硬件损坏、失去保修等全部风险，由使用者自行承担。<\/div>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 集群频率<\/b><span>按簇设置 scaling_min_freq \/ scaling_max_freq<\/span><\/div><\/div>';
+  h+='<div id="cpClusters">'+clusterCardsHtml(C)+'<\/div>';
+  h+='<div class="note" id="cpLast">'+((CP&&CP.last&&CP.last.msg)?("最近结果 ["+esc(CP.last.t)+"] "+esc(cfStateText(CP.last.state))+"："+esc(CP.last.msg)):"")+'<\/div>';
+  h+='<div class="row"><button class="btn small ghost" data-act="cfverify">校验全部<\/button><button class="btn small ghost" data-act="cfreset">恢复默认<\/button><\/div>';
+  h+='<div class="note">写入后会立即回读 scaling_min_freq \/ scaling_max_freq 校验：写入成功 \/ 被回滚 \/ 无权限 \/ 节点不存在 都会给出对应提示。修改 min\/max 后点「应用本簇并校验」。<\/div><\/section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>持续重写锁定<\/b><span>后台每 300ms 轮询比对设定频率，被回滚就重新写入<\/span><\/div><label class="sw"><input type="checkbox" data-act="locktoggle"'+((lock&&lock.running)?" checked":"")+'><span><\/span><\/label><\/div>';
+  h+='<div id="lockStats">'+(lock?lockStatsHtml(lock):'<div class="note">读取中…<\/div>')+'<\/div>';
+  var aggrOn=(lock&&lock.aggr)?1:0;
+  var ivNow=(lock&&lock.interval)?lock.interval:300;
+  h+='<div class="row"><span class="lab">激进抢占模式<\/span><label class="sw"><input type="checkbox" data-act="aggtoggle"'+(aggrOn?" checked":"")+'><span><\/span><\/label><span class="note" style="margin:0">当前轮询间隔 '+esc(ivNow)+'ms（开启后 150ms + 写入重试 3 次）<\/span><\/div>';
+  h+='<div class="note">激进抢占模式：CPU、IO 开销明显变大、耗电上升，依然不能保证锁住，只是提高抢到锁的机会；默认关闭，维持 300ms。<\/div>';
+  h+='<div class="note">原版澎湃 OS 小米旗舰上，perflock（高通性能锁）优先级高于直接修改 scaling_min\/max_freq，持续重写只能短暂抢到写入窗口，很难稳定锁住；需要长期锁定请使用定制解除 perflock 的内核。<\/div>';
+  h+='<div class="note">仅临时对抗 perflock，耗电增加，温控触发依然可能失效；原版小米内核很难长期锁住，稳定锁定需要定制解除 perflock 内核。<\/div><\/section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>温度监控 · 温度告警设置<\/b><span>所有 thermal zone 实时温度，按传感器分类（同步刷新）；超过阈值页面醒目告警<\/span><\/div><span class="badge" id="thCount">'+((CP&&CP.temps&&CP.temps.length)?(CP.temps.length+" 个传感器"):"—")+'<\/span><\/div>';
+  h+='<div id="tempAlert">'+((CP&&CP.alert)?alertHtml(CP.alert):'<div class="note">读取中…<\/div>')+'<\/div>';
+  h+='<div class="row"><span class="lab">告警阈值<\/span><input type="number" id="alertT" min="30" max="110" step="1" value="'+limit+'" style="width:78px;background:var(--gray-soft);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:6px 8px;font-size:13px;outline:none"><span class="lab" style="width:auto">°C<\/span><button class="btn small" data-act="alertsave">保存阈值<\/button><\/div>';
+  h+='<div class="row"><span class="lab">当前最高<\/span><span id="thMax" class="note" style="margin:0">'+((CP&&CP.alert&&CP.alert.maxType)?esc(CP.alert.maxType)+"  "+esc(CP.alert.maxC)+"°C":"—")+'<\/span><\/div>';
+  h+='<div class="tlist" id="tempList"><div class="note" id="tempEmpty">读取中…<\/div><\/div>';
+  h+='<div class="note">告警只做提示，不会自动修改频率\/恢复温控，交由用户手动处理。温度按内核 thermal zone 毫摄氏度换算（vbat\/ibat 等非温度节点读数偏小，属正常）。<\/div><\/section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>暂停厂商温控守护 mi_thermald<\/b><span>冻结 mi_thermald，关闭开关时恢复启动<\/span><\/div><\/div>';
+  h+='<div id="thermaldBox">'+(tm?thermaldHtml(tm):'<div class="note">读取中…<\/div>')+'<\/div>';
+  h+='<div class="note">该功能为小米机型专属，其他机型检测不到此服务时自动置灰并提示「当前设备不支持该温控控制」。<\/div><\/section>';
+  document.getElementById("cards").innerHTML=h;
+  cpAfterRender();
+}
+function setText(sel,v){var e=document.querySelector(sel);if(e&&e.textContent!==v)e.textContent=v;}
+function cpAfterRender(){
+  if(view!=="cpu"||!CP)return;
+  if(CP.temps&&CP.temps.length){cpRebuildTempList();cpUpdateVisibleTemps(true);cpComputeAlert();cpUpdateAlertDom();}
+  if(CP.lock&&!lockBusy){var lk=document.querySelector('input[data-act="locktoggle"]');if(lk)lk.checked=!!CP.lock.running;CP.lockKey=JSON.stringify(CP.lock);}
+  if(CP.tm&&!tmBusy){CP.tmKey=JSON.stringify(CP.tm);}
+}
+function cpEnsureTempRow(t){
+  var m=CP.tempMap;
+  if(m[t.type])return m[t.type];
+  var row=document.createElement("div");row.className="trow";
+  var n=document.createElement("span");n.className="tname";n.textContent=t.type;
+  var c=document.createElement("span");c.className="tcat "+(t.cat||"");c.textContent=t.catName||t.cat||"";
+  var v=document.createElement("span");v.className="tval";v.textContent=t.c+"°C";
+  row.appendChild(n);row.appendChild(c);row.appendChild(v);
+  m[t.type]={row:row,val:v,last:t.c,hot:false};
+  return m[t.type];
+}
+function cpRebuildTempList(){
+  var list=document.getElementById("tempList");
+  if(!list||!CP)return;
+  list.innerHTML="";CP.tempMap={};
+  var frag=document.createDocumentFragment();
+  (CP.temps||[]).forEach(function(t){frag.appendChild(cpEnsureTempRow(t).row);});
+  if((CP.temps||[]).length)list.appendChild(frag);
+  else list.innerHTML='<div class="note" id="tempEmpty">读取中…<\/div>';
+}
+function cpSyncTempRows(){
+  var list=document.getElementById("tempList");
+  if(!list||!CP)return;
+  var frag=null;
+  (CP.temps||[]).forEach(function(t){
+    if(CP.tempMap[t.type])return;
+    if(!frag)frag=document.createDocumentFragment();
+    frag.appendChild(cpEnsureTempRow(t).row);
+  });
+  if(frag){
+    var empty=document.getElementById("tempEmpty");
+    if(empty&&empty.parentNode)empty.parentNode.removeChild(empty);
+    list.appendChild(frag);
+  }
+}
+function cpAddTempBatch(arr){
+  if(!CP||!arr||!arr.length)return;
+  var list=document.getElementById("tempList");
+  if(!list)return;
+  var seen={};
+  (CP.temps||[]).forEach(function(t){seen[t.type]=1;});
+  var frag=null,added=0;
+  arr.forEach(function(t){
+    if(!t||seen[t.type])return;
+    seen[t.type]=1;
+    CP.temps.push(t);
+    if(!frag)frag=document.createDocumentFragment();
+    frag.appendChild(cpEnsureTempRow(t).row);
+    added++;
+  });
+  if(frag){
+    var empty=document.getElementById("tempEmpty");
+    if(empty&&empty.parentNode)empty.parentNode.removeChild(empty);
+    list.appendChild(frag);
+  }
+  if(added||CP.alert===null){cpComputeAlert();cpUpdateAlertDom();cpUpdateVisibleTemps(true);}
+}
+function cpComputeAlert(){
+  if(!CP)return;
+  var lim=+CP.limit||80,hot=[],maxC=null,maxType="";
+  (CP.temps||[]).forEach(function(t){
+    var c=parseFloat(t.c);
+    if(!isFinite(c))return;
+    if(t.raw!==undefined&&t.raw!==""&&+t.raw<10000)return;
+    if(maxC===null||c>maxC){maxC=c;maxType=t.type;}
+    if(c>=lim)hot.push({type:t.type,c:t.c});
+  });
+  CP.alert={limit:lim,hit:hot.length?1:0,hot:hot,maxC:maxC===null?null:maxC.toFixed(1),maxType:maxType};
+}
+function cpUpdateAlertDom(){
+  if(!CP||!CP.alert)return;
+  var ta=document.getElementById("tempAlert");if(ta)ta.innerHTML=alertHtml(CP.alert);
+  var tc=document.getElementById("thCount");if(tc)tc.textContent=(CP.temps||[]).length+" 个传感器";
+  var tm=document.getElementById("thMax");
+  if(tm)tm.textContent=CP.alert.maxType?(CP.alert.maxType+"  "+CP.alert.maxC+"°C"):"—";
+}
+function cpRowVisible(row){
+  var list=document.getElementById("tempList");
+  if(!list)return false;
+  var lr=list.getBoundingClientRect();
+  if(lr.bottom<=0||lr.top>=window.innerHeight)return false;
+  var r=row.getBoundingClientRect();
+  return r.bottom>lr.top&&r.top<lr.bottom;
+}
+function cpUpdateVisibleTemps(force){
+  if(!CP||view!=="cpu")return;
+  var lim=+CP.limit||80;
+  (CP.temps||[]).forEach(function(t){
+    var rec=CP.tempMap[t.type];
+    if(!rec)return;
+    if(!force&&!cpRowVisible(rec.row))return;
+    if(rec.last!==t.c){rec.last=t.c;rec.val.textContent=t.c+"°C";}
+    var c=parseFloat(t.c),hot=isFinite(c)&&c>=lim;
+    if(rec.hot!==hot){rec.hot=hot;rec.row.className="trow"+(hot?" hot":"");}
+  });
+}
+function cpUpdateLastDom(last){
+  var e=document.getElementById("cpLast");
+  if(!e||!last)return;
+  var tx=last.msg?("最近结果 ["+last.t+"] "+cfStateText(last.state)+"："+last.msg):"";
+  if(e.textContent!==tx)e.textContent=tx;
+}
+function cpRenderClusters(){
+  if(!CP||!CP.frame)return;
+  var box=document.getElementById("cpClusters");
+  if(box)box.innerHTML=clusterCardsHtml(CP.frame.clusters||[]);
+  var meta=document.getElementById("cpMeta");
+  if(meta){
+    meta.innerHTML=cpMetaHtml((CP.frame.clusters||[]).length);
+  }
+  if(CP.frame.last)cpUpdateLastDom(CP.frame.last);
+}
+function cpUpdateFastDom(){
+  if(!CP)return;
+  (CP.clusters||[]).forEach(function(c){
+    var live=CP.live?CP.live[c.p]:undefined;
+    if(live!==undefined)setText('[data-cflive="'+c.p+'"]',ghz(live));
+    if(c.cur_min!==undefined)setText('[data-cfmin="'+c.p+'"]',ghz(c.cur_min));
+    if(c.cur_max!==undefined)setText('[data-cfmax="'+c.p+'"]',ghz(c.cur_max));
+    var b=document.querySelector('[data-cfstate="'+c.p+'"]');
+    if(b){
+      var cls="badge "+(c.state==="preempt"?"wrap ":"")+cfStateCls(c.state);
+      if(b.className!==cls)b.className=cls;
+      var tx=cfStateText(c.state);
+      if(b.textContent!==tx)b.textContent=tx;
+    }
+  });
+  cpUpdateLastDom(CP.last);
+  cpUpdateVisibleTemps(false);
+  cpComputeAlert();
+  cpUpdateAlertDom();
+}
+var cpFastTimer=null,cpLockTimer=null,cpTmTimer=null,cpTimers=[],cpInFlight={},cpPauseUntil=0,cpLastApply=0,cpScrollTimer=null;
+function cpCanPoll(){
+  return view==="cpu"&&document.visibilityState==="visible"&&Date.now()>=cpPauseUntil;
+}
+function cpPause(ms){
+  var t=Date.now()+ms;
+  if(t>cpPauseUntil)cpPauseUntil=t;
+}
+function cpClearTimers(){
+  for(var i=0;i<cpTimers.length;i++)clearTimeout(cpTimers[i]);
+  cpTimers=[];
+}
+function cpFetch(kind,cmd,timeout){
+  if(view!=="cpu"||cpInFlight[kind])return;
+  cpInFlight[kind]=1;
+  exec(cmd,timeout||6000).then(function(o){
+    cpInFlight[kind]=0;
+    if(view!=="cpu"||!CP)return;
+    var j;
+    try{j=JSON.parse(o);}catch(e){return;}
+    cpOnData(kind,j);
+  }).catch(function(){cpInFlight[kind]=0;});
+}
+function cpOnData(kind,j){
+  if(!CP||view!=="cpu"||!j)return;
+  if(kind==="frame"){
+    CP.frame=j;
+    if(j.alertLimit)CP.limit=+j.alertLimit;
+    cpRenderClusters();
+    var ai=document.getElementById("alertT");
+    if(ai&&document.activeElement!==ai)ai.value=CP.limit;
+  }else if(kind==="fast"){
+    if(j.live)CP.live=j.live;
+    if(j.clusters)CP.clusters=j.clusters;
+    if(j.last)CP.last=j.last;
+    if(j.temps){CP.temps=j.temps;cpSyncTempRows();}
+    cpUpdateFastDom();
+  }else if(kind.indexOf("temps")===0){
+    cpAddTempBatch(j.temps||j);
+  }else if(kind==="lock"){
+    CP.lock=j;
+    cpUpdateFuncState();
+    var key=JSON.stringify(j);
+    if(key!==CP.lockKey){
+      CP.lockKey=key;
+      var ls=document.getElementById("lockStats");
+      if(ls)ls.innerHTML=lockStatsHtml(j);
+      var lk=document.querySelector('input[data-act="locktoggle"]');
+      if(lk&&!lockBusy)lk.checked=!!j.running;
+      var ag=document.querySelector('input[data-act="aggtoggle"]');
+      if(ag&&!lockBusy)ag.checked=!!j.aggr;
+    }
+  }else if(kind==="thermald"){
+    CP.tm=j;
+    var key2=JSON.stringify(j);
+    if(key2!==CP.tmKey&&!tmBusy){
+      CP.tmKey=key2;
+      var tb=document.getElementById("thermaldBox");
+      if(tb)tb.innerHTML=thermaldHtml(j);
+    }
+  }
+}
+function stopCpuPoll(){
+  if(cpFastTimer){clearInterval(cpFastTimer);cpFastTimer=null;}
+  if(cpLockTimer){clearInterval(cpLockTimer);cpLockTimer=null;}
+  if(cpTmTimer){clearInterval(cpTmTimer);cpTmTimer=null;}
+}
+function startCpuPoll(){
+  stopCpuPoll();
+  cpFastTimer=setInterval(function(){
+    if(!cpCanPoll())return;
+    cpFetch("fast",CLI+"cpupage fast",5000);
+  },500);
+  cpLockTimer=setInterval(function(){
+    if(!cpCanPoll())return;
+    cpFetch("lock",CLI+"cpupage lock",5000);
+  },1000);
+  cpTmTimer=setInterval(function(){
+    if(!cpCanPoll())return;
+    cpFetch("thermald",CLI+"cpupage thermald",5000);
+  },2000);
+}
+function cpRefreshNow(){
+  cpFetch("frame",CLI+"cpupage frame",6000);
+  cpFetch("fast",CLI+"cpupage fast",5000);
+}
+function cpuPageInit(){
+  cpClearTimers();stopCpuPoll();
+  CP={temps:[],tempMap:{},frame:null,live:null,clusters:null,lock:null,tm:null,last:null,alert:null,limit:80,lockKey:"",tmKey:""};
+  if(S&&S.cpufreq){
+    CP.limit=S.cpufreq.alertLimit||80;
+    CP.clusters=S.cpufreq.clusters||[];
+    CP.last=S.cpufreq.last||null;
+  }
+  var seq=[
+    [30,function(){cpFetch("frame",CLI+"cpupage frame",6000);}],
+    [120,function(){cpFetch("temps0",CLI+"cpupage temps 0 30",6000);}],
+    [230,function(){cpFetch("temps1",CLI+"cpupage temps 30 30",6000);}],
+    [350,function(){cpFetch("temps2",CLI+"cpupage temps 60 60",6000);}],
+    [470,function(){cpFetch("lock",CLI+"cpupage lock",6000);}],
+    [580,function(){cpFetch("thermald",CLI+"cpupage thermald",6000);}]
+  ];
+  for(var i=0;i<seq.length;i++)cpTimers.push(setTimeout(seq[i][1],seq[i][0]));
+  cpTimers.push(setTimeout(function(){startCpuPoll();},650));
+}
 function loadLog(){
   exec(CLI+"logtail").then(function(o){var p=document.getElementById("logPre");if(p)p.textContent=o||"(空)";}).catch(function(){});
 }
@@ -544,6 +938,65 @@ document.addEventListener("click",function(e){
     var size=document.getElementById("logdSel").value;
     run(CLI+'set LOG_TAGS "'+tags+'" && '+CLI+"set LOGD_SIZE "+size,"日志策略已应用");
   }
+  else if(act==="cpufreqopen"){
+    view="cpu";CP=null;
+    render();                 /* 先渲染静态 UI 框架 */
+    cpuPageInit();            /* 再异步分批延迟加载数据 */
+    try{window.scrollTo(0,0);}catch(e){}
+  }
+  else if(act==="cpback"){
+    view="home";stopCpuPoll();cpClearTimers();CP=null;render();
+    try{window.scrollTo(0,0);}catch(e){}
+  }
+  else if(act==="alertsave"){
+    var ai=document.getElementById("alertT");
+    var av=ai?String(ai.value).trim():"";
+    if(!/^[0-9]+$/.test(av)||+av<30||+av>110){toast("阈值需为 30~110 的整数");return;}
+    var nowA=Date.now();
+    if(nowA-cpLastApply<700){toast("操作过快，请稍候");return;}
+    cpLastApply=nowA;cpPause(800);
+    busyOn("保存阈值…");
+    exec(CLI+"set TEMP_ALERT "+av,15000).then(function(){
+      if(CP){CP.limit=+av;cpComputeAlert();cpUpdateAlertDom();cpUpdateVisibleTemps(false);}
+      toast("温度告警阈值已设为 "+av+"°C");
+    }).catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
+      .then(function(){busyOff();});
+  }
+  else if(act==="cfapply"){
+    if(busy)return;
+    var nowC=Date.now();
+    if(nowC-cpLastApply<700){toast("操作过快，请稍候");return;}   /* 防抖：短时间连续点击只提交一次 */
+    var cp=String(el.getAttribute("data-p")||"");
+    var nm=document.getElementById("cfMin"+cp),nx=document.getElementById("cfMax"+cp);
+    var mn=(nm&&nm.value)||"-",mx=(nx&&nx.value)||"-";
+    if(!/^[0-9]+$/.test(cp)||!(mn==="-"||/^[0-9]+$/.test(mn))||!(mx==="-"||/^[0-9]+$/.test(mx))){toast("参数无效");return;}
+    cpLastApply=nowC;cpPause(700);
+    busyOn("写入并校验中…");
+    exec(CLI+"cpufreq applyset "+cp+" "+mn+" "+mx,30000).then(function(o){
+      var t=String(o||"").trim().split("\n");toast(t[t.length-1]||"完成");
+    }).catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
+      .then(function(){busyOff();cpRefreshNow();});
+  }
+  else if(act==="cfverify"){
+    if(busy)return;
+    var nowV=Date.now();
+    if(nowV-cpLastApply<700){toast("操作过快，请稍候");return;}
+    cpLastApply=nowV;cpPause(700);
+    busyOn("校验中…");
+    exec(CLI+"cpufreq verify",30000).then(function(o){
+      var t=String(o||"").trim().split("\n");toast(t[t.length-1]||"校验完成");
+    }).catch(function(e){toast("校验失败："+(e&&e.message?e.message:"未知错误"));})
+      .then(function(){busyOff();cpRefreshNow();});
+  }
+  else if(act==="cfreset"){
+    var nowR=Date.now();
+    if(nowR-cpLastApply<700){toast("操作过快，请稍候");return;}
+    cpLastApply=nowR;cpPause(800);
+    busyOn("还原中…");
+    exec(CLI+"cpufreq reset",20000).then(function(){toast("已恢复 CPU 频率默认值");})
+      .catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
+      .then(function(){busyOff();cpRefreshNow();});
+  }
   else if(act==="daemonrestart"){run(CLI+"daemon restart","守护已重启");}
   else if(act==="watchdogrestart"){run(CLI+"watchdog restart","看门狗已重启");}
   else if(act==="logtail"){logOpen=!logOpen;render();}
@@ -551,6 +1004,38 @@ document.addEventListener("click",function(e){
 document.addEventListener("change",function(e){
   var el=e.target;
   if(el.getAttribute("data-act")==="upversion"){selectedUpdateVersion=el.value;}
+  else if(el.type==="checkbox"&&el.getAttribute("data-act")==="locktoggle"){
+    if(lockBusy){el.checked=!el.checked;return;}
+    var lkOn=el.checked;lockBusy=1;cpPause(900);
+    busyOn(lkOn?"启动持续重写锁定…":"停止持续重写锁定…");
+    exec(CLI+"set F_CPULOCK "+(lkOn?1:0),20000).then(function(){
+      toast(lkOn?"已开启持续重写锁定（300ms）":"已关闭持续重写锁定");
+    }).catch(function(er){
+      el.checked=!lkOn;
+      toast("失败："+(er&&er.message?er.message:"未知错误"));
+    }).then(function(){lockBusy=0;busyOff();cpRefreshNow();});
+  }
+  else if(el.type==="checkbox"&&el.getAttribute("data-act")==="aggtoggle"){
+    if(lockBusy){el.checked=!el.checked;return;}
+    var agOn=el.checked;lockBusy=1;cpPause(700);
+    busyOn(agOn?"开启激进抢占模式…":"关闭激进抢占模式…");
+    exec(CLI+"set F_CPULOCK_AGGR "+(agOn?1:0),15000).then(function(){
+      toast(agOn?"已开启激进抢占模式（150ms 轮询 + 重试 3 次）":"已关闭激进抢占模式（恢复 300ms）");
+    }).catch(function(er){
+      el.checked=!agOn;
+      toast("失败："+(er&&er.message?er.message:"未知错误"));
+    }).then(function(){lockBusy=0;busyOff();cpRefreshNow();});
+  }
+  else if(el.type==="checkbox"&&el.getAttribute("data-act")==="thermald"){
+    if(tmBusy){el.checked=!el.checked;return;}
+    var tmOn=el.checked;tmBusy=1;cpPause(900);
+    busyOn(tmOn?"正在暂停 mi_thermald…":"正在恢复 mi_thermald…");
+    exec(CLI+"thermal thermald "+(tmOn?"pause":"resume"),15000).then(function(o){
+      var t=String(o||"").trim().split("\n");toast(t[t.length-1]||"完成");
+    }).catch(function(er){
+      toast("失败："+(er&&er.message?er.message:"未知错误"));
+    }).then(function(){tmBusy=0;busyOff();cpRefreshNow();});
+  }
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="toggle"){
     run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),el.checked?"已启用":"已关闭并还原");
   }else if(el.type==="checkbox"&&el.getAttribute("data-act")==="setbool"){
@@ -560,6 +1045,17 @@ document.addEventListener("change",function(e){
   }else if(el.tagName==="SELECT"&&el.getAttribute("data-act")==="set"){
     run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,"温控档位已应用");
   }
+});
+document.addEventListener("scroll",function(){
+  if(view!=="cpu")return;
+  cpPause(450);
+  clearTimeout(cpScrollTimer);
+  cpScrollTimer=setTimeout(function(){if(view==="cpu"&&CP)cpUpdateVisibleTemps(false);},120);
+},true);
+document.addEventListener("focusin",function(e){
+  if(view!=="cpu")return;
+  var t=e.target;
+  if(t&&(t.tagName==="SELECT"||t.tagName==="INPUT"||t.tagName==="TEXTAREA"))cpPause(1500);
 });
 document.addEventListener("input",function(e){
   var el=e.target;
@@ -574,6 +1070,7 @@ refresh();
 setTimeout(function(){ if(!busy) Promise.all([readUpdateInfo(),readUpdateControls()]).then(function(){ render(); }); },800);
 setInterval(function(){
   if(document.visibilityState!=="visible")return;
+  if(view==="cpu")return;
   var a=document.activeElement;
   if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return;
   if(!busy)refresh();

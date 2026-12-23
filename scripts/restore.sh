@@ -62,7 +62,7 @@ restore_pkg(){ # feature pkg
 
 restore_all(){
   local f
-  for f in game cool logs dex keep services walt debloat smart sf; do restore_feature "$f"; done
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf; do restore_feature "$f"; done
 }
 
 case "${0##*/}" in

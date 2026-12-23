@@ -3,6 +3,7 @@
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 . "$MODDIR/scripts/util.sh"
 load_conf
+. "$MODDIR/scripts/cpufreq.sh"
 
 jstr(){ printf '"%s"' "$1"; }
 
@@ -84,32 +85,33 @@ fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then
   # Keep expensive metrics cached, but always read process identity/heartbeat live.
   _dj=$(daemon_json)
-  sed "s/\"daemon\":{[^}]*}/\"daemon\":$_dj/" "$CACHE"
+  _cj=$(cf_live_json)
+  sed -e "s/\"daemon\":{[^}]*}/\"daemon\":$_dj/" -e "s/\"cpulive\":{[^}]*}/\"cpulive\":$_cj/" "$CACHE"
   exit 0
 fi
 batch_load
 
 printf '{'
-printf '"ver":"1.5.2","daemon":%s,' "$(daemon_json)"
+printf '"ver":"1.5.3","daemon":%s,' "$(daemon_json)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"
-printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s},' \
-  "$F_SF" "$F_SMART" "$F_DEBLOAT" "$F_WALT" "$F_SERVICES" "$F_KEEPALIVE" "$F_DEX2OAT" "$F_LOGS" "$F_GAME" "$F_COOL"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s},' \
+  "$F_SF" "$F_SMART" "$F_DEBLOAT" "$F_WALT" "$F_SERVICES" "$F_KEEPALIVE" "$F_DEX2OAT" "$F_LOGS" "$F_GAME" "$F_COOL" "$F_CPUFREQ"
 printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
   "$COOL_MAX" "$COOL_MID" "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
   "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)" \
   "$([ "$(in_game)" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" = "$(cool_big_now)" ] && echo 1 || echo 0)" \
   "${COOL_AUTO:-1}" "$(cool_step)" "${COOL_HOT_MAX:-2841600}" "${COOL_HOT_MID:-2227200}" "${COOL_HOT_TEMP:-88000}" "${COOL_COOL_TEMP:-82000}" "$(cpu_temp_max)"
 printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s"},' \
-  "$(settings get system peak_refresh_rate)" "$(settings get system min_refresh_rate)" "$(settings get system plugin_refresh_rate)" \
-  "$(settings get secure user_refresh_rate)" "$(settings get secure miui_refresh_rate)" \
+  "$(sget system peak_refresh_rate)" "$(sget system min_refresh_rate)" "$(sget system plugin_refresh_rate)" \
+  "$(sget secure user_refresh_rate)" "$(sget secure miui_refresh_rate)" \
   "$(sf_fps)" "$(sf_res)" "$(pref_norm)" "$(match_pref)"
 printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s"},' \
   "$(pm_json "$GAME_PKGS")" "$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')" \
   "$(getprop ro.surface_flinger.game_default_frame_rate_override)" "$(getprop debug.graphics.game_default_frame_rate.disabled)"
 printf '"smart":{"is_smart_fps":"%s","content_detect":"%s","idle_hint":"%s","optimal":"%s","dpps":"%s","fps_switch":"%s","idle_fps":"%s"},' \
-  "$(settings get system is_smart_fps)" "$(getprop ro.surface_flinger.use_content_detection_for_refresh_rate)" \
+  "$(sget system is_smart_fps)" "$(getprop ro.surface_flinger.use_content_detection_for_refresh_rate)" \
   "$(getprop vendor.display.enable_idle_content_fps_hint)" "$(getprop vendor.display.enable_optimal_refresh_rate)" \
   "$(getprop vendor.display.enable_dpps_dynamic_fps)" "$(getprop ro.vendor.fps.switch.default)" "$(getprop persist.vendor.disable_idle_fps)"
 printf '"walt":{"cfg_up":%s,"cfg_down":%s,"p0":{"up":%s,"down":%s},"p6":{"up":%s,"down":%s}},' \
@@ -117,6 +119,8 @@ printf '"walt":{"cfg_up":%s,"cfg_down":%s,"p0":{"up":%s,"down":%s},"p6":{"up":%s
   "$(cat $W6/up_rate_limit_us 2>/dev/null || echo -1)" "$(cat $W6/down_rate_limit_us 2>/dev/null || echo -1)"
 printf '"dex":{"cfg_shares":%s,"cfg_idle":%s,"cfg_uclamp":"%s","shares":"%s","idle":"%s","uclamp":"%s"},' \
   "$DEX_SHARES" "$DEX_IDLE" "$DEX_UCLAMP" "$(cat $D/cpu.shares 2>/dev/null)" "$(cat $D/cpu.idle 2>/dev/null)" "$(cat $D/cpu.uclamp.max 2>/dev/null)"
+printf '"cpufreq":%s,' "$(cf_json)"
+printf '"cpulive":%s,' "$(cf_live_json)"
 printf '"keep":%s,' "$(keep_json)"
 printf '"debloat":%s,' "$(pm_json "$DEBLOAT_PKGS")"
 printf '"services":%s,' "$(pm_json "$SERVICES_PKGS")"

@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.5.2 (versionCode 21) |
+| 当前版本 | v1.5.3 (versionCode 22) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.5.2.zip](release/Alone_panel-v1.5.2.zip) |
+| 安装包 | [release/Alone_panel-v1.5.3.zip](release/Alone_panel-v1.5.3.zip) |
 
 ---
 
@@ -120,7 +120,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.5.2.zip](release/Alone_panel-v1.5.2.zip)
+2. 下载 [release/Alone_panel-v1.5.3.zip](release/Alone_panel-v1.5.3.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -167,7 +167,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.5.2.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.5.3.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -189,7 +189,11 @@ Alone_panel/
 │   ├── daemon_lib.sh      # 守护/看门狗生命周期校验（PID/心跳/单例锁）
 │   ├── watchdog.sh        # 看门狗：守护退出或心跳卡死时自动拉起
 │   ├── bgjob.sh           # 更新后台任务（下载/校验/安装，含白名单同步）
-│   └── update.sh          # 更新检查/下载/信任白名单
+│   ├── update.sh          # 更新检查/下载/信任白名单
+│   ├── cpufreq.sh         # CPU 集群频率列表/设置/回读校验
+│   ├── cpulock.sh         # 持续重写锁定（可选激进抢占模式）
+│   ├── thermal.sh         # thermal zone 温度读取/告警 + mi_thermald 控制
+│   └── cpupage.sh         # CPU 频率调试二级页数据源
 ├── webroot/index.html     # KernelSU WebUI 可视化面板
 ├── screenshots/           # 8 张功能卡片 + 海报
 ├── tools/                 # 加密工具 stdec.c、卡片生成脚本
@@ -199,6 +203,18 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.5.3
+- **新增 CPU 频率调试二级页面**（首页「CPU频率调试」进入，返回即回首页）：
+  - 按簇设置 `scaling_min_freq` / `scaling_max_freq`，只用内核暴露的合法档位（不超频），写入后立即回读校验
+  - **持续重写锁定**：后台轮询比对并重写被回滚的频率，可切换「激进抢占模式」（150ms + 写入重试 3 次，默认关闭维持 300ms）
+  - 状态明确区分「写入成功但被性能锁抢占回滚」，并说明原版澎湃 OS perflock 优先级高于直接改写频率
+  - **温度监控与告警**：读取全部 thermal zone，按 CPU/GPU/电池/主板分类，超阈值页面醒目告警
+  - **暂停厂商温控 mi_thermald**：小米机型专属，非小米设备自动置灰并提示不支持
+  - 页面顶部加入免责声明；功能开关状态跟随持续重写锁定运行状态
+  - 异步读取、分批渲染、防抖防卡顿优化
+- 移除「本机测试」措辞，作为通用发布版本打包分发
+- 修复守护进程状态文件丢失导致的误判与 `settings get` 失败误触发漂移重写
 
 ### v1.5.2
 - **修复白名单同步在 CDN 缓存旧文件时提前停止的问题**：逐个源解析 `trusted.sha256`，直到某个源确实包含目标版本才采用（旧逻辑拿到空版本也 break）

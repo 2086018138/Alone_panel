@@ -225,7 +225,7 @@ job_download(){
 job_install(){
   if [ -f "$BASE/update.install-blocked" ]; then
     printf '{"state":"failed","err":"install blocked"}' > "$DLSTATE"
-    ulog 'bginstall: blocked for local testing'
+    ulog 'bginstall: blocked by update.install-blocked'
     return 3
   fi
   _ilz=$(ls -t "$DL"/*.zip 2>/dev/null | head -1)

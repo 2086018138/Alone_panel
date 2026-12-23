@@ -17,7 +17,13 @@ daemon_detach_groups
 umask 077
 echo $$ > "$PIDF"
 awk '{print $22}' /proc/$$/stat > "$BASE/daemon.start"
-daemon_heartbeat(){ date +%s > "$BASE/daemon.heartbeat.tmp.$$" && mv "$BASE/daemon.heartbeat.tmp.$$" "$BASE/daemon.heartbeat"; }
+daemon_heartbeat(){
+  date +%s > "$BASE/daemon.heartbeat.tmp.$$" && mv "$BASE/daemon.heartbeat.tmp.$$" "$BASE/daemon.heartbeat"
+  # pid/start 文件可能被外部清理或丢失：守护每轮自愈补写，
+  # 避免 status 显示"未运行"、看门狗误判后反复拉起失败。
+  [ "$(cat "$PIDF" 2>/dev/null)" = "$$" ] || echo $$ > "$PIDF"
+  [ -s "$BASE/daemon.start" ] || awk '{print $22}' /proc/$$/stat > "$BASE/daemon.start"
+}
 daemon_cleanup(){
   local dc_rc=$?
   trap - 0
@@ -64,7 +70,8 @@ while :; do
       fi
       # 保持 120：MIUI 游戏场景可能把场景 fps 降到 60（dumpsys display: SceneFps fps=60），
       # 此时重新写 plugin_refresh_rate=120 把它拉回 120（不触发 relaunch）
-      if [ "$(sf_fps_int)" != "120" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; then
+      pl=$(sget system plugin_refresh_rate); tl=$(sget system thermal_limit_refresh_rate)
+      if [ "$(sf_fps_int)" != "120" ] || { [ -n "$pl" ] && [ "$pl" != "120" ]; } || { [ -n "$tl" ] && [ "$tl" != "0" ]; }; then
         apply_sf
         log "game relock: $fg now $(sf_fps) Hz"
       fi
@@ -97,10 +104,12 @@ while :; do
     # 预热 WebUI 状态缓存（TTL 90s，每 15s 刷新，确保打开面板秒开无等待）
     /system/bin/timeout 12 /system/bin/sh "$MODDIR/scripts/status.sh" --emit 9>&- > "$BASE/status.cache.daemon.$$" 2>>"$BASE/daemon.stderr.log" && mv "$BASE/status.cache.daemon.$$" "$BASE/status.cache"
     if [ "$F_SF" = 1 ]; then
+      _pl=$(sget system plugin_refresh_rate); _tl=$(sget system thermal_limit_refresh_rate)
       if [ "$(in_game)" = 1 ]; then
-        { [ "$(sf_fps_int)" != "120" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; } && apply_sf
+        { [ "$(sf_fps_int)" != "120" ] || { [ -n "$_pl" ] && [ "$_pl" != "120" ]; } || { [ -n "$_tl" ] && [ "$_tl" != "0" ]; }; } && apply_sf
       else
-        { [ -z "$last_game" ] && { [ "$(settings get system min_refresh_rate)" != "null" ] || [ "$(settings get system plugin_refresh_rate)" != "-1" ]; }; } && apply_sf
+        _mn=$(sget system min_refresh_rate)
+        { [ -z "$last_game" ] && { { [ -n "$_mn" ] && [ "$_mn" != "null" ]; } || { [ -n "$_pl" ] && [ "$_pl" != "-1" ]; }; }; } && apply_sf
       fi
     fi
     if [ "$F_WALT" = 1 ]; then
