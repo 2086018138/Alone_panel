@@ -98,8 +98,8 @@ case "$cmd" in
     esac
     case "$p" in
       daily)
-        # 日用：微信固定 + 自动识别机主常用软件（近 24h 启动最多）+ Maple Code
-        common=$(detect_common 4)
+        # 日用：微信固定 + 自动识别机主常用软件（用缓存立即返回，后台重新识别）
+        common=$(common_cached)
         target="com.tencent.mm dev.mapleai.code $common"
         target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
         conf_set KEEP_DAILY "\"$target\""
@@ -108,41 +108,76 @@ case "$cmd" in
       eco)      target="$KEEP_ECO";      up=10000; cool=2246400; uclamp=30;;
     esac
     load_conf
-    # 处理离开保活名单的应用：把各档名单 + 快照中出现过的包都纳入判断
-    allpkgs=$( { printf '%s\n' $KEEP_DAILY $KEEP_BALANCED $KEEP_ECO $KEEP_PKGS; snap_keep_pkgs; } | sort -u | tr '\n' ' ')
-    if [ "$p" = eco ]; then
-      for kp in $allpkgs; do
-        list_has "$target" "$kp" || restrict_keep_pkg "$kp"
-      done
-    else
-      for kp in $allpkgs; do
-        list_has "$target" "$kp" || restore_pkg keep "$kp"
-      done
-    fi
     conf_set KEEP_PKGS "\"$target\""
     conf_set PROFILE "$p"
     conf_set WALT_UP "$up"
     conf_set COOL_MAX "$cool"
     conf_set DEX_UCLAMP "$uclamp"
-    load_conf
-    apply_feature walt
-    [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
-    apply_feature dex
-    log "profile -> $p (keep=$target walt_up=$up cool=$cool uclamp=$uclamp)"
+    # 耗时的还原/应用放到后台执行，WebUI 立即返回，避免界面卡住
+    (
+      sleep 1
+      # 后台重新识别常用应用（usagestats 扫描较慢，放后台）
+      common=$(common_refresh)
+      target="com.tencent.mm dev.mapleai.code $common"
+      target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
+      conf_set KEEP_DAILY "\"$target\""
+      load_conf
+      allpkgs=$( { printf '%s\n' $KEEP_DAILY $KEEP_BALANCED $KEEP_ECO $KEEP_PKGS; snap_keep_pkgs; } | sort -u | tr '\n' ' ')
+      if [ "$p" = eco ]; then
+        for kp in $allpkgs; do
+          list_has "$target" "$kp" || restrict_keep_pkg "$kp"
+        done
+      else
+        for kp in $allpkgs; do
+          list_has "$target" "$kp" || restore_pkg keep "$kp"
+        done
+      fi
+      load_conf
+      apply_feature walt
+      [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
+      apply_feature dex
+      sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
+      log "profile applied -> $p (keep=$target walt_up=$up cool=$cool uclamp=$uclamp)"
+    ) &
+    if command -v setsid >/dev/null 2>&1; then
+      : # setsid 已在子 shell 内部使用
+    fi
+    log "profile -> $p (pending apply, keep=$target)"
     echo ok;;
   detectcommon)
-    common=$(detect_common 4)
-    target="com.tencent.mm dev.mapleai.code $common"
+    # 立即返回当前名单，实际识别在后台进行
+    target="com.tencent.mm dev.mapleai.code $(common_cached)"
     target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-    if [ "$PROFILE" = daily ]; then
-      for kp in $KEEP_PKGS; do list_has "$target" "$kp" || restore_pkg keep "$kp"; done
-      conf_set KEEP_PKGS "\"$target\""
-    fi
-    conf_set KEEP_DAILY "\"$target\""
-    load_conf
-    [ "$PROFILE" = daily ] && [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
-    log "detectcommon: $target"
+    (
+      sleep 1
+      common=$(common_refresh)
+      target="com.tencent.mm dev.mapleai.code $common"
+      target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
+      if [ "$PROFILE" = daily ]; then
+        for kp in $KEEP_PKGS; do list_has "$target" "$kp" || restore_pkg keep "$kp"; done
+        conf_set KEEP_PKGS "\"$target\""
+        load_conf
+        [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
+      fi
+      conf_set KEEP_DAILY "\"$target\""
+      load_conf
+      sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
+      log "detectcommon applied: $target"
+    ) &
+    log "detectcommon -> $target (pending)"
     echo "$target";;
+  update)
+    case "${1:-check}" in
+      check) sh "$MODDIR/scripts/update.sh" check;;
+      notify) sh "$MODDIR/scripts/update.sh" notify; echo ok;;
+      download)
+        r=$(sh "$MODDIR/scripts/update.sh" check)
+        url=$(printf '%s' "$r" | sed -n 's/.*"download":"\([^"]*\)".*/\1/p')
+        ver=$(printf '%s' "$r" | sed -n 's/.*"latest":"\([^"]*\)".*/\1/p')
+        sh "$MODDIR/scripts/update.sh" download "$url" "$ver";;
+      install) sh "$MODDIR/scripts/update.sh" install;;
+      *) echo "bad sub"; exit 2;;
+    esac;;
   daemon)
     case "${1:-status}" in
       start) daemon_start;; stop) daemon_stop;;

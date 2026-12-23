@@ -33,6 +33,7 @@ h1 small{display:block;font-size:11px;font-weight:400;color:var(--text3)}
 .psi .badge b{font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
 .card.off{opacity:.62}
+.card.hot{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
 .chead{display:flex;align-items:center;gap:10px}
 .chead .t{flex:1;min-width:0}
 .chead .t b{font-size:15px;font-weight:600;display:block}
@@ -81,6 +82,10 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 footer .btn{flex:1;max-width:220px}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--text);color:var(--bg);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
 #toast.show{opacity:.94}
+#busy{position:fixed;inset:0;z-index:150;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
+#busy.on{display:flex}
+#busy .spin{width:38px;height:38px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:wSpin .9s linear infinite}
+#busy .txt{font-size:13px;color:#fff;opacity:.92}
 #welcome{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 90% at 50% 10%,var(--accent-soft) 0%,var(--bg) 55%,var(--bg) 100%);overflow:hidden;cursor:pointer;transition:opacity .55s ease,visibility .55s}
 #welcome.hide{opacity:0;visibility:hidden;pointer-events:none}
 #welcome .halo{position:absolute;width:78vw;height:78vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,var(--accent) 0%,transparent 62%);opacity:.16;filter:blur(6px);animation:wPulse 2.6s ease-in-out infinite}
@@ -120,7 +125,7 @@ footer .btn{flex:1;max-width:220px}
 </div>
 <div class="wrap">
   <header>
-    <h1>系统调度面板<small>Alone_panel v1.3.1 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
+    <h1>系统调度面板<small>Alone_panel v1.4.0 · 作者：酷安ID陈神 · 改动均带快照，可一键还原</small></h1>
     <span class="badge ok" id="devBadge" style="max-width:46vw;overflow:hidden;text-overflow:ellipsis">📱 …</span>
     <span class="badge" id="daemonBadge">守护 …</span>
     <button class="btn ghost small" data-act="refresh">刷新</button>
@@ -134,10 +139,18 @@ footer .btn{flex:1;max-width:220px}
   <button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原</button>
 </footer>
 <div id="toast"></div>
+<div id="busy"><div class="spin"></div><div class="txt" id="busyTxt">处理中…</div></div>
 <script>
 "use strict";
 var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
-var S=null, busy=false, logOpen=false, welcomed=false;
+var S=null, busy=false, logOpen=false, welcomed=false, UPD=null;
+function checkUpdate(silent){
+  return exec(CLI+"update check",15000).then(function(o){
+    try{ UPD=JSON.parse(o); }catch(e){ UPD={update:0,current:"?"}; }
+    if(!silent) toast(UPD.update?("发现新版本 "+UPD.latest):"已是最新版本");
+    render();
+  }).catch(function(e){ if(!silent) toast("检查失败: "+e.message); });
+}
 function showWelcome(){
   var w=document.getElementById("welcome");if(!w)return;
   var name=(S&&S.device&&S.device.name)||"Android";
@@ -157,20 +170,24 @@ function showWelcome(){
   setTimeout(dismiss,3600);
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function exec(cmd){
+function exec(cmd,timeoutMs){
   return new Promise(function(res,rej){
     if(!window.ksu||typeof ksu.exec!=="function"){rej(new Error("no-ksu"));return;}
-    function done(v){ if(v&&v.errno===0){res(v.stdout||"");}else{rej(new Error((v&&v.stderr)||("exit "+(v&&v.errno))));} }
+    var cb="_ecb"+Math.random().toString(36).slice(2), settled=false;
+    var timer=setTimeout(function(){
+      if(settled)return; settled=true; delete window[cb];
+      rej(new Error("timeout"));
+    }, timeoutMs||20000);
+    function done(errno,stdout,stderr){
+      if(settled)return; settled=true; clearTimeout(timer); delete window[cb];
+      if(errno===0||errno==="0")res(stdout||"");
+      else rej(new Error(stderr||("exit "+errno)));
+    }
     try{
-      var r=ksu.exec(cmd);
-      if(r&&typeof r.then==="function"){r.then(done,rej);}
-      else if(r&&typeof r==="object"&&"errno" in r){done(r);}
-      else{
-        var cb="_ecb"+Math.random().toString(36).slice(2);
-        window[cb]=function(errno,stdout,stderr){delete window[cb];done({errno:errno,stdout:stdout,stderr:stderr});};
-        ksu.exec(cmd,"{}",cb);
-      }
-    }catch(e){rej(e);}
+      // 只用回调形式：ksu.exec(cmd) 单参数是同步的，会阻塞 WebView 造成卡屏
+      window[cb]=done;
+      ksu.exec(cmd,"{}",cb);
+    }catch(e){settled=true;clearTimeout(timer);delete window[cb];rej(e);}
   });
 }
 function toast(m){
@@ -178,15 +195,24 @@ function toast(m){
   var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");
   clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},2200);
 }
-function run(cmd,msg){
-  if(busy)return Promise.resolve();
+function busyOn(txt){
   busy=true;
-  return exec(cmd).then(function(o){ if(msg)toast(msg); return refresh(); })
+  var b=document.getElementById("busy"); if(b)b.classList.add("on");
+  var t=document.getElementById("busyTxt"); if(t&&txt)t.textContent=txt;
+}
+function busyOff(){ busy=false; var b=document.getElementById("busy"); if(b)b.classList.remove("on"); }
+function run(cmd,msg,opt){
+  opt=opt||{};
+  if(busy)return Promise.resolve();
+  busyOn(opt.label||"处理中…");
+  return exec(cmd,opt.timeout||45000)
+    .then(function(o){ if(msg)toast(msg); return opt.delay?new Promise(function(r){setTimeout(r,opt.delay);}):null; })
+    .then(function(){ return refresh(); })
     .catch(function(e){ toast(e.message==="no-ksu"?"请在 KSU 管理器 WebUI 中打开":("失败: "+e.message)); })
-    .then(function(){busy=false;});
+    .then(function(){ busyOff(); });
 }
 function refresh(){
-  return exec(CLI+"status").then(function(o){
+  return exec(CLI+"status",15000).then(function(o){
     S=JSON.parse(o);
     document.getElementById("banner").style.display="none";
     showWelcome();
@@ -194,7 +220,7 @@ function refresh(){
   }).catch(function(e){
     if(e.message==="no-ksu"){document.getElementById("banner").style.display="block";}
     else{toast("状态读取失败: "+e.message);}
-  });
+  }).then(function(){ busyOff(); });
 }
 function sw(key,on){return '<label class="sw"><input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span></label>';}
 function stat(l,v,cls){return '<div class="stat"><span class="label">'+esc(l)+'</span><span class="value '+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</span></div>';}
@@ -296,6 +322,19 @@ function render(){
   h+='<div class="stats">'+stat("已静默 tag",S.logs.tags.filter(function(t){return t.level==="S";}).length+" / "+S.logs.tags.length)+stat("当前缓冲",S.logs.cur_size)+stat("persist",S.logs.persist||"未设")+'</div>';
   h+='<div class="note">静默仅影响日志输出，不影响功能；还原后 tag 级别恢复原值。</div></section>';
 
+  /* update card */
+  var up=UPD||{update:0,current:"?"};
+  h+='<section class="card'+(up.update?" hot":"")+'"><div class="chead"><div class="t"><b>版本更新</b><span>检测新版本并推送更新公告</span></div>'+(up.update?'<span class="badge err">有新版</span>':'<span class="badge ok">已是最新</span>')+'</div>';
+  if(up.update){
+    h+='<div class="stats">'+stat("当前版本",up.current)+stat("最新版本",up.latest,"good")+'</div>';
+    if(up.notes)h+='<div class="hl mint">'+esc(up.notes)+'</div>';
+    h+='<div class="row"><button class="btn small" data-act="updl">下载更新</button><button class="btn small ghost" data-act="upweb">查看发布页</button></div>';
+    if(up.mandatory)h+='<div class="note">该版本标记为重要更新，建议尽快升级。</div>';
+  }else{
+    h+='<div class="stats">'+stat("当前版本",up.current)+stat("最新版本",up.latest||up.current)+'</div>';
+  }
+  h+='<div class="row"><button class="btn small ghost" data-act="upcheck">检查更新</button><span class="note" style="margin:0">守护每 5 分钟自动检查，新版会推送通知</span></div></section>';
+
   /* disclaimer */
   h+='<section class="card"><div class="chead"><div class="t"><b>关于与免责声明</b><span>作者：酷安ID陈神 · 仅供学习交流</span></div></div>';
   h+='<div class="note">本模块涉及刷新率/调频/组件禁用等系统级修改，刷入即视为已知晓并自愿承担全部风险；不同机型/ROM 兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。温控保护(mi_thermald)始终优先。异常时卸载本模块即自动还原全部改动。</div></section>';
@@ -317,15 +356,31 @@ document.addEventListener("click",function(e){
   if(act==="refresh"){refresh();toast("已刷新");}
   else if(act==="profile"){
     if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("当前已是该模式");
-    else run(CLI+"profile "+el.getAttribute("data-p"),"已切换模式");
+    else run(CLI+"profile "+el.getAttribute("data-p"),"已切换模式，正在后台生效…",{label:"切换模式中…",delay:2500});
   }
-  else if(act==="apply"){run(CLI+"apply "+f,"已重新应用");}
-  else if(act==="applyall"){run(CLI+"apply all","8 项已全部应用");}
+  else if(act==="apply"){run(CLI+"apply "+f,"已重新应用",{label:"应用中…"});}
+  else if(act==="applyall"){run(CLI+"apply all","8 项已全部应用",{label:"应用中…"});}
   else if(act==="restoreall"){
     if(el._armed){el._armed=false;el.textContent="一键还原";run(CLI+"restore all","已还原全部改动");}
     else{el._armed=true;el.textContent="再次点击确认还原";setTimeout(function(){el._armed=false;el.textContent="一键还原";},3000);}
   }
-  else if(act==="detectcommon"){run(CLI+"detectcommon","已重新识别常用应用");}
+  else if(act==="upcheck"){ busyOn("检查更新中…"); checkUpdate(false).then(function(){busyOff();}); }
+  else if(act==="updl"){
+    busyOn("下载更新中…");
+    exec(CLI+"update download",150000).then(function(o){
+      var p=String(o||"").trim();
+      if(p && p.indexOf("/")>=0){ toast("已下载，正在安装…"); busyOff();
+        return exec(CLI+"update install",60000).then(function(){ toast("更新已安装，重启生效"); return refresh(); })
+          .catch(function(e){ toast("请到 KSU 模块页手动刷入"); });
+      }
+      toast("下载失败"); busyOff();
+    }).catch(function(e){ toast("下载失败: "+e.message); busyOff(); });
+  }
+  else if(act==="upweb"){
+    var u=(UPD&&UPD.url)||"https://github.com/2086018138/Alone_panel/releases";
+    try{ if(window.ksu&&ksu.openUrl) ksu.openUrl(u); else window.open(u,"_blank"); }catch(e){ toast(u); }
+  }
+  else if(act==="detectcommon"){run(CLI+"detectcommon","已重新识别常用应用，正在后台生效…",{label:"识别常用应用中…",delay:2500});}
   else if(act==="keepadd"){run(CLI+"keep add "+pkg,"已加入保活");}
   else if(act==="keepdel"){run(CLI+"keep remove "+pkg,"已移除并还原");}
   else if(act==="keepadd-btn"){var v=document.getElementById("keepIn").value.trim();if(v)run(CLI+"keep add "+v,"已加入保活");}
@@ -365,12 +420,19 @@ document.addEventListener("input",function(e){
 });
 try{ if(window.ksu&&ksu.fullScreen)ksu.fullScreen(true); }catch(e){}
 refresh();
+// 打开面板时静默检查一次更新（不阻塞界面）
+setTimeout(function(){ if(!busy) checkUpdate(true); },1200);
 setInterval(function(){
   if(document.visibilityState!=="visible")return;
   var a=document.activeElement;
   if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return;
   if(!busy)refresh();
 },10000);
+// 每 10 分钟检查一次更新
+setInterval(function(){
+  if(document.visibilityState!=="visible"||busy)return;
+  checkUpdate(true);
+},600000);
 </script>
 </body>
 </html>

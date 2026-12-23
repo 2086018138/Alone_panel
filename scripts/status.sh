@@ -6,11 +6,26 @@ load_conf
 
 jstr(){ printf '"%s"' "$1"; }
 
+# 一次性抓取批量数据，避免每包多次 fork（WebUI 卡顿主因）
+BATCH_WL=""
+BATCH_PKGS=""
+BATCH_PM=""
+batch_load(){
+  [ -n "$BATCH_WL" ] && return 0
+  BATCH_WL=$(cmd deviceidle whitelist 2>/dev/null)
+  BATCH_PKGS=$(pm list packages 2>/dev/null | sed 's/^package://' | tr '\n' ' ')
+  BATCH_PM=$(pm list packages -d 2>/dev/null | sed 's/^package://' | tr '\n' ' ')
+}
+b_has(){ case " $BATCH_PKGS " in *" $1 "*) return 0;; *) return 1;; esac; }
+b_enabled(){ case " $BATCH_PM " in *" $1 "*) echo 0;; *) echo 1;; esac; }
+b_wl(){ case "$BATCH_WL" in *",$1,"*) echo 1;; *) echo 0;; esac; }
+
 keep_json(){
-  local out='[' first=1 p
+  local out='[' first=1 p all
   for p in $KEEP_PKGS; do
     [ $first = 1 ] || out="$out,"; first=0
-    out="$out{\"pkg\":\"$p\",\"installed\":$(pkg_installed "$p" && echo 1 || echo 0),\"wl\":$(wl_has "$p"),\"bucket\":\"$(bucket_of "$p")\",\"runbg\":\"$(appops_mode "$p" RUN_IN_BACKGROUND)\",\"anybg\":\"$(appops_mode "$p" RUN_ANY_IN_BACKGROUND)\",\"hib\":\"$(appops_mode "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED)\"}"
+    all=$(appops_all "$p")
+    out="$out{\"pkg\":\"$p\",\"installed\":$(b_has "$p" && echo 1 || echo 0),\"wl\":$(b_wl "$p"),\"bucket\":\"$(bucket_of "$p")\",\"runbg\":\"$(appops_get "$all" RUN_IN_BACKGROUND)\",\"anybg\":\"$(appops_get "$all" RUN_ANY_IN_BACKGROUND)\",\"hib\":\"$(appops_get "$all" AUTO_REVOKE_PERMISSIONS_IF_UNUSED)\"}"
   done
   printf '%s]' "$out"
 }
@@ -18,24 +33,27 @@ pm_json(){ # pkgs
   local out='[' first=1 p
   for p in $1; do
     [ $first = 1 ] || out="$out,"; first=0
-    out="$out{\"pkg\":\"$p\",\"enabled\":$(pkg_enabled "$p")}"
+    out="$out{\"pkg\":\"$p\",\"enabled\":$(b_enabled "$p")}"
   done
   printf '%s]' "$out"
 }
 tags_json(){
   local out='[' first=1 t
+  # 一次性 getprop，避免每个 tag 单独 fork
+  ALLPROPS=$(getprop 2>/dev/null)
   for t in $LOG_TAGS; do
     [ $first = 1 ] || out="$out,"; first=0
-    out="$out{\"tag\":\"$t\",\"level\":\"$(getprop "persist.log.tag.$t")\"}"
+    lv=$(printf '%s\n' "$ALLPROPS" | sed -n "s/^\[persist\.log\.tag\.$t\]: \[\(.*\)\]$/\1/p" | head -1)
+    out="$out{\"tag\":\"$t\",\"level\":\"$lv\"}"
   done
   printf '%s]' "$out"
 }
 suggest_json(){ # candidates exclude_list
   local out='[' first=1 p
   for p in $1; do
-    pkg_installed "$p" || continue
+    b_has "$p" || continue
     list_has "$2" "$p" && continue
-    [ "$(pkg_enabled "$p")" = 1 ] || continue
+    [ "$(b_enabled "$p")" = 1 ] || continue
     [ $first = 1 ] || out="$out,"; first=0
     out="$out\"$p\""
   done
@@ -48,8 +66,27 @@ W0=/sys/devices/system/cpu/cpufreq/policy0/walt
 W6=/sys/devices/system/cpu/cpufreq/policy6/walt
 D=/dev/cpuctl/dex2oat
 
+batch_load
+
+# ---- 缓存：WebUI 打开时直接读缓存，避免 1s 同步等待 ----
+CACHE=$BASE/status.cache
+CACHE_TTL=20
+cache_valid(){
+  [ -f "$CACHE" ] || return 1
+  local age now mt
+  now=$(date +%s); mt=$(stat -c %Y "$CACHE" 2>/dev/null || echo 0)
+  age=$((now - mt))
+  [ "$age" -ge 0 ] && [ "$age" -lt "$CACHE_TTL" ]
+}
+if [ "${1:-}" = "--emit" ]; then
+  : # 直接生成，不走缓存
+elif [ "${FORCE_FRESH:-0}" = 1 ] || ! cache_valid; then
+  "$0" --emit > "$CACHE.tmp" 2>/dev/null && mv "$CACHE.tmp" "$CACHE"
+fi
+if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
+
 printf '{'
-printf '"ver":"1.3.1","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.4.0","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"

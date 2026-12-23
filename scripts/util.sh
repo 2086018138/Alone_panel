@@ -90,6 +90,25 @@ appops_mode(){
     *) printf '%s\n' "$out" | head -1 | sed 's/.*: //' | awk '{print $1}';;
   esac
 }
+# 一次拿到整包 appops，解析出多个操作（避免每个 op 单独 fork）
+appops_all(){ # pkg -> "OP=mode OP=mode"
+  local out o m
+  out=$(cmd appops get "$1" 2>/dev/null)
+  printf '%s' "$out" | awk -F': ' '
+    /^ *No operations/ {next}
+    /^ *Default mode:/ {print "DEFAULT=" $2; next}
+    NF>=2 && /^[A-Z_]+:/ {
+      op=$1; mode=$2; gsub(/^[ \t]+|[ \t]+$/,"",op); gsub(/^[ \t]+|[ \t]+$/,"",mode);
+      if(op!=""&&mode!="") print op"="mode;
+    }' | tr '\n' ' '
+}
+appops_get(){ # pkg op -> mode
+  local all="$1" o
+  for o in $all; do
+    case "$o" in "$2="*) printf '%s' "${o#*=}"; return 0;; esac
+  done
+  printf 'default'
+}
 sf_active_line(){ dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'activeMode='; }
 sf_fps(){ sf_active_line | grep -oE 'vsyncRate=[0-9.]+' | head -1 | cut -d= -f2; }
 sf_res(){ sf_active_line | grep -oE 'resolution=[0-9]+x[0-9]+' | head -1 | cut -d= -f2; }
@@ -116,6 +135,15 @@ detect_common(){ # N
 }
 # 所有曾进入保活快照的包名（用于切换档位时判断谁该还原/限制）
 snap_keep_pkgs(){ [ -f "$SNAP/keep.kv" ] && awk -F'\t' '{split($3,a,"/"); print a[1]}' "$SNAP/keep.kv" | sort -u; }
+# 常用应用缓存：后台刷新，前台立即读（避免 usagestats 扫描阻塞 UI）
+COMMON_CACHE=$BASE/common.cache
+common_cached(){ [ -f "$COMMON_CACHE" ] && cat "$COMMON_CACHE" || printf ''; }
+common_refresh(){
+  local c
+  c=$(detect_common 4)
+  printf '%s' "$c" > "$COMMON_CACHE.tmp" 2>/dev/null && mv "$COMMON_CACHE.tmp" "$COMMON_CACHE"
+  printf '%s' "$c"
+}
 fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | awk '{print $3}' | cut -d/ -f1; }
 device_name(){
   local n

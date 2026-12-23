@@ -1,0 +1,9 @@
+{
+  "version": "v1.4.0",
+  "title": "系统调度面板 v1.4.0",
+  "notes": "新增版本更新推送：守护自动检测新版本并发通知，面板可一键下载安装；同时修复 WebUI 卡屏（异步执行+状态缓存），切换模式从 7.6s 降到 30ms。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.0",
+  "download": "https://github.com/2086018138/Alone_panel/releases/download/v1.4.0/Alone_panel-v1.4.0.zip",
+  "mandatory": false,
+  "published": "2026-12-23"
+}

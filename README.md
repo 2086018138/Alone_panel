@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.3.1 (versionCode 8) |
+| 当前版本 | v1.4.0 (versionCode 9) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.3.1.zip](release/Alone_panel-v1.3.1.zip) |
+| 安装包 | [release/Alone_panel-v1.4.0.zip](release/Alone_panel-v1.4.0.zip) |
 
 ---
 
@@ -119,7 +119,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.3.1.zip](release/Alone_panel-v1.3.1.zip)
+2. 下载 [release/Alone_panel-v1.4.0.zip](release/Alone_panel-v1.4.0.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +166,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.3.1.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.4.0.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -194,6 +194,13 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.4.0
+- **新增版本更新推送**：守护每 5 分钟检查 GitHub Release，发现新版本自动发系统通知
+- 面板新增「版本更新」卡片：版本对比、公告展示、一键下载并安装
+- 更新源 `update.json`（可自定义公告文案与下载地址）
+- 修复 WebUI 卡屏：`ksu.exec` 改用异步回调 + 状态缓存 + 批量查询
+- 性能优化：切换模式 7.6s → 30ms，状态读取 1.8s → 64ms
 
 ### v1.3.1
 - 日用档改为「微信固定 + 自动识别常用软件（近 24h 启动 Top4）+ Maple Code」
