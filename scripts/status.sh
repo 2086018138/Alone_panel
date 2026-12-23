@@ -38,12 +38,12 @@ pm_json(){ # pkgs
   printf '%s]' "$out"
 }
 tags_json(){
-  local out='[' first=1 t
-  # 一次性 getprop，避免每个 tag 单独 fork
-  ALLPROPS=$(getprop 2>/dev/null)
+  local out='[' first=1 t lv
+  # 直接用 getprop 取每个 tag：mksh(/system/bin/sh) 下那段 sed 转义解析会失败，
+  # 逐次 getprop 最稳（13 个约 60ms，且结果有缓存）
   for t in $LOG_TAGS; do
     [ $first = 1 ] || out="$out,"; first=0
-    lv=$(printf '%s\n' "$ALLPROPS" | sed -n "s/^\[persist\.log\.tag\.$t\]: \[\(.*\)\]$/\1/p" | head -1)
+    lv=$(getprop "persist.log.tag.$t" 2>/dev/null)
     out="$out{\"tag\":\"$t\",\"level\":\"$lv\"}"
   done
   printf '%s]' "$out"
@@ -86,7 +86,7 @@ fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
 
 printf '{'
-printf '"ver":"1.4.4","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.4.5","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"
