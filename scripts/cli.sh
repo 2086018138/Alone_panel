@@ -36,7 +36,7 @@ case "$cmd" in
   set)
     k="$1"; v="$2"
     case "$k" in
-      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL)
+      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|COOL_AUTO)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"
         f=$(feat_of "$k")
@@ -109,7 +109,7 @@ case "$cmd" in
         target="com.tencent.mm dev.mapleai.code $common"
         target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
         conf_set KEEP_DAILY "\"$target\""
-        up=4000;  cool=2841600; mid=2227200; uclamp=50;;
+        up=4000;  cool=3513600; mid=2745600; uclamp=50;;
       balanced) target="$KEEP_BALANCED"; up=6000;  cool=2649600; mid=1996800; uclamp=50;;
       eco)      target="$KEEP_ECO";      up=10000; cool=2246400; mid=1555200; uclamp=30;;
     esac

@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.8",
-  "title": "系统调度面板 v1.4.8",
-  "notes": "修复游戏锁 120 帧不生效：MIUI 的场景 fps 通道（SceneFps）会把游戏压到 60。现在游戏内写 plugin_refresh_rate=120 把场景 fps 拉到 120，退出自动还原 -1。不改 min_refresh_rate、不调 set-user-preferred-display-mode，不触发 relaunch/闪退。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.8",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.8/release/Alone_panel-v1.4.8.zip",
+  "version": "v1.4.9",
+  "title": "系统调度面板 v1.4.9",
+  "notes": "游戏 120 帧长时间不掉的修复：MIUI 温控约 8 分钟后写 thermal_limit_refresh_rate=60 把刷新率压死，游戏内自动清除、退出还原；新增温度自适应（CPU≥88°C 自动降护档，≤82°C 且保持 60 秒升回宽档）；宽档调为大核 3.51GHz / 中核 2.75GHz。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.9",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.9/release/Alone_panel-v1.4.9.zip",
   "mandatory": false,
   "published": "2026-12-23"
 }

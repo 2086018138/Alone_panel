@@ -13,12 +13,20 @@ apply_sf(){
   snap_add sf setting_sec user_refresh_rate "$(settings get secure user_refresh_rate)"
   snap_add sf setting_sec miui_refresh_rate "$(settings get secure miui_refresh_rate)"
   snap_add sf displaymode pref "$(pref_norm)"
+  snap_add sf setting_sys thermal_limit_refresh_rate "$(settings get system thermal_limit_refresh_rate)"
   if [ "$(in_game)" = 1 ]; then
     # 游戏内只写 MIUI 的「场景 fps 通道」plugin_refresh_rate=120 → SceneFps 120，
     # 实测 sgamece 不闪退、不 relaunch。绝不写 min_refresh_rate，也不调
     # set-user-preferred-display-mode：那会触发显示模式/密度切换 → Activity
     # relaunch → Unity 的 onDestroy killProcess 闪退。
     settings put system plugin_refresh_rate 120
+    # MIUI 温控会写 thermal_limit_refresh_rate=60（约 8 分钟后），把刷新率死死压到 60，
+    # plugin_refresh_rate=120 压不过它 → 游戏内清掉，退出后还原（见下）
+    tl=$(settings get system thermal_limit_refresh_rate)
+    if [ "$tl" != "0" ] && [ -n "$tl" ]; then
+      settings put system thermal_limit_refresh_rate 0
+      log "apply sf: GAME cleared thermal_limit_refresh_rate (was $tl)"
+    fi
     log "apply sf: GAME scene-fps 120 (plugin_refresh_rate=120)"
     return 0
   fi
@@ -27,6 +35,15 @@ apply_sf(){
   settings put secure user_refresh_rate 120
   settings put secure miui_refresh_rate 120
   settings delete system min_refresh_rate >/dev/null 2>&1
+  # 退出游戏后把温控刷新率限制还原成原值（出厂为 0；若 MIUI 温控自己设了就保持它的值）
+  snapv=$(grep -F "$(printf 'sf\tsetting_sys\tthermal_limit_refresh_rate\t')" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
+  if [ -n "$snapv" ]; then
+    cur=$(settings get system thermal_limit_refresh_rate)
+    if [ "$cur" != "$snapv" ] && [ "$cur" = "0" ]; then
+      settings put system thermal_limit_refresh_rate "$snapv"
+      log "apply sf: restored thermal_limit_refresh_rate -> $snapv"
+    fi
+  fi
   if [ -n "$(pref_norm)" ]; then
     cmd display clear-user-preferred-display-mode >/dev/null 2>&1
   fi
@@ -181,19 +198,64 @@ cool_uncap_one(){ # policy dir, cap值
     log "cool: cap released $d -> $cm kHz"
   fi
 }
+
+# 把某簇上限设到指定值（可升可降；不高于硬件上限）
+cool_force_one(){
+  local d="$1" cap="$2" cur hw
+  [ -d "$d" ] || return 0
+  cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
+  hw=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
+  [ -n "$cap" ] && [ -n "$cur" ] && [ -n "$hw" ] || return 0
+  [ "$cap" -gt "$hw" ] && cap="$hw"
+  [ "$cur" = "$cap" ] && return 0
+  echo "$cap" > "$d/scaling_max_freq" 2>/dev/null && log "cool: force $d -> $cap kHz (was $cur)"
+}
 apply_cool(){
   if [ "$(in_game)" = 1 ]; then
-    # 大核簇 (cpu6-7)
-    cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX" "big-core"
-    # 中核簇 (cpu0-5)：不压的话 6 核能冲到 3.53GHz，SoC 照样上 100°C
-    cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID" "mid-core"
+    snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)"
+    snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)"
+    # 大核簇 (cpu6-7) + 中核簇 (cpu0-5)
+    cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$(cool_big_now)" "big-core"
+    cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$(cool_mid_now)" "mid-core"
   else
     cool_uncap
   fi
 }
 cool_uncap(){
-  cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX"
-  cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID"
+  local b m
+  b=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
+  m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+  # 只解除我们自己设过的上限（宽档或护档），温控压得更低时不抬高
+  case "$b" in "$COOL_MAX"|"$COOL_HOT_MAX") cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$b";; esac
+  case "$m" in "$COOL_MID"|"$COOL_HOT_MID") cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$m";; esac
+  cool_set_step wide
+}
+
+# 温度自适应：热了降到护档，凉了（且护档已保持 >=60s）升回宽档
+cool_adapt(){
+  local tm step now last
+  [ "$COOL_AUTO" = 1 ] || return 0
+  [ "$(in_game)" = 1 ] || return 0
+  tm=$(cpu_temp_max)
+  [ -n "$tm" ] && [ "$tm" -gt 0 ] || return 0
+  step=$(cool_step)
+  now=$(date +%s)
+  if [ "$step" != guard ] && [ "$tm" -ge "$COOL_HOT_TEMP" ]; then
+    cool_set_step guard
+    cool_force_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_HOT_MAX"
+    cool_force_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_HOT_MID"
+    printf '%s\n' "$now" > "$BASE/cool.last_down" 2>/dev/null
+    log "cool: CPU $((tm / 1000)).$((tm % 1000 / 100))C >= HOT($COOL_HOT_TEMP) -> guard (big=$COOL_HOT_MAX mid=$COOL_HOT_MID)"
+  elif [ "$step" = guard ] && [ "$tm" -le "$COOL_COOL_TEMP" ]; then
+    last=$(cat "$BASE/cool.last_down" 2>/dev/null || echo 0)
+    case "$last" in ''|*[!0-9]*) last=0;; esac
+    if [ $((now - last)) -ge 60 ]; then
+      cool_set_step wide
+      cool_force_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX"
+      cool_force_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID"
+      log "cool: CPU $((tm / 1000)).$((tm % 1000 / 100))C <= COOL($COOL_COOL_TEMP) -> wide (big=$COOL_MAX mid=$COOL_MID)"
+    fi
+  fi
 }
 
 apply_game(){

@@ -26,8 +26,13 @@ F_LOGS=1
 F_GAME=1
 F_COOL=1
 PROFILE=daily
-COOL_MAX=2841600
-COOL_MID=2227200
+COOL_MAX=3513600
+COOL_MID=2745600
+COOL_AUTO=1
+COOL_HOT_MAX=2841600
+COOL_HOT_MID=2227200
+COOL_HOT_TEMP=88000
+COOL_COOL_TEMP=82000
 WALT_UP=4000
 WALT_DOWN=20000
 DEX_SHARES=256
@@ -49,6 +54,11 @@ load_conf(){
   . "$CONF"
   [ -n "$PROFILE" ] || PROFILE=daily
   [ -n "$COOL_MID" ] || COOL_MID=2227200
+  [ -n "$COOL_AUTO" ] || COOL_AUTO=1
+  [ -n "$COOL_HOT_MAX" ] || COOL_HOT_MAX=2841600
+  [ -n "$COOL_HOT_MID" ] || COOL_HOT_MID=2227200
+  [ -n "$COOL_HOT_TEMP" ] || COOL_HOT_TEMP=88000
+  [ -n "$COOL_COOL_TEMP" ] || COOL_COOL_TEMP=82000
   [ -n "$KEEP_DAILY" ] || KEEP_DAILY="com.tencent.mm dev.mapleai.code"
   [ -n "$KEEP_BALANCED" ] || KEEP_BALANCED="com.tencent.mm com.tencent.mobileqq com.eg.android.AlipayGphone"
   [ -n "$KEEP_ECO" ] || KEEP_ECO="com.tencent.mm dev.mapleai.code"
@@ -151,6 +161,28 @@ common_refresh(){
   printf '%s' "$c"
 }
 fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | awk '{print $3}' | cut -d/ -f1; }
+# 温控档位：wide（配置的宽档）/ guard（温度护档）
+cool_step(){ cat "$BASE/cool.step" 2>/dev/null || echo wide; }
+# 护档不得高于宽档（例如均衡/省电档的宽档本来就比护档低）
+cool_big_now(){
+  if [ "$(cool_step)" = guard ] && [ "$COOL_HOT_MAX" -lt "$COOL_MAX" ]; then echo "$COOL_HOT_MAX"; else echo "$COOL_MAX"; fi
+}
+cool_mid_now(){
+  if [ "$(cool_step)" = guard ] && [ "$COOL_HOT_MID" -lt "$COOL_MID" ]; then echo "$COOL_HOT_MID"; else echo "$COOL_MID"; fi
+}
+cool_set_step(){ printf '%s\n' "$1" > "$BASE/cool.step.tmp" 2>/dev/null && mv "$BASE/cool.step.tmp" "$BASE/cool.step"; }
+# CPU 各热区最高温度（毫摄氏度，如 96000）
+cpu_temp_max(){
+  local f t v m=0
+  for f in /sys/class/thermal/thermal_zone*; do
+    t=$(cat "$f/type" 2>/dev/null)
+    case "$t" in cpu-*) ;; *) continue;; esac
+    v=$(cat "$f/temp" 2>/dev/null)
+    case "$v" in ''|*[!0-9]*) continue;; esac
+    [ "$v" -gt "$m" ] && m=$v
+  done
+  printf '%s' "$m"
+}
 device_name(){
   local n
   for p in ro.product.marketname ro.product.odm.marketname ro.product.vendor.marketname ro.config.marketing_name ro.product.model; do

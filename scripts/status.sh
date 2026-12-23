@@ -86,16 +86,17 @@ fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
 
 printf '{'
-printf '"ver":"1.4.8","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.4.9","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"
 printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s},' \
   "$F_SF" "$F_SMART" "$F_DEBLOAT" "$F_WALT" "$F_SERVICES" "$F_KEEPALIVE" "$F_DEX2OAT" "$F_LOGS" "$F_GAME" "$F_COOL"
-printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s},' \
+printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
   "$COOL_MAX" "$COOL_MID" "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
   "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)" \
-  "$([ "$(in_game)" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" = "$COOL_MAX" ] && echo 1 || echo 0)"
+  "$([ "$(in_game)" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" = "$(cool_big_now)" ] && echo 1 || echo 0)" \
+  "${COOL_AUTO:-1}" "$(cool_step)" "${COOL_HOT_MAX:-2841600}" "${COOL_HOT_MID:-2227200}" "${COOL_HOT_TEMP:-88000}" "${COOL_COOL_TEMP:-82000}" "$(cpu_temp_max)"
 printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s"},' \
   "$(settings get system peak_refresh_rate)" "$(settings get system min_refresh_rate)" "$(settings get system plugin_refresh_rate)" \
   "$(settings get secure user_refresh_rate)" "$(settings get secure miui_refresh_rate)" \

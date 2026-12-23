@@ -40,17 +40,20 @@ while :; do
       fi
       # 保持 120：MIUI 游戏场景可能把场景 fps 降到 60（dumpsys display: SceneFps fps=60），
       # 此时重新写 plugin_refresh_rate=120 把它拉回 120（不触发 relaunch）
-      if [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ]; then
+      if [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; then
         apply_sf
         log "game relock: $fg now $(sf_fps) Hz"
       fi
       if [ "$F_COOL" = 1 ]; then
+        bg=$(cool_big_now); mg=$(cool_mid_now)
         c=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
         m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
         need=0
-        case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$COOL_MAX" ] && need=1;; esac
-        case "$m" in ''|*[!0-9]*) ;; *) [ "$m" -gt "$COOL_MID" ] && need=1;; esac
+        case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$bg" ] && need=1;; esac
+        case "$m" in ''|*[!0-9]*) ;; *) [ "$m" -gt "$mg" ] && need=1;; esac
         [ "$need" = 1 ] && apply_cool
+        # 温度自适应：每 5 轮(15s)检查一次，热了降护档、凉了升宽档
+        [ $((n % 5)) = 0 ] && cool_adapt
       fi
     else
       miss=$((miss + 1))
@@ -71,7 +74,7 @@ while :; do
     sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
     if [ "$F_SF" = 1 ]; then
       if [ "$(in_game)" = 1 ]; then
-        { [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ]; } && apply_sf
+        { [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; } && apply_sf
       else
         { [ -z "$last_game" ] && { [ "$(settings get system min_refresh_rate)" != "null" ] || [ "$(settings get system plugin_refresh_rate)" != "-1" ]; }; } && apply_sf
       fi
