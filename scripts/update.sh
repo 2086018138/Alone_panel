@@ -22,6 +22,7 @@ PROXY_RAW="https://gh-proxy.com/https://raw.githubusercontent.com/$REPO/$BRANCH"
 PROXY_REL="https://gh-proxy.com/https://github.com/$REPO/releases/download"
 GH_REL="https://github.com/$REPO/releases/download"
 
+TRUST=$BASE/trusted.sha256
 STATE=$BASE/update.state
 LOGU=$BASE/update.log
 INFO=$BASE/update.info
@@ -31,6 +32,10 @@ BGJOB="$MODDIR/scripts/bgjob.sh"
 mkdir -p "$DL"
 
 ulog(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOGU"; }
+valid_ver(){
+  [ "${#1}" -le 64 ] || return 1
+  case "$1" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) return 1;; *) return 0;; esac
+}
 cur_ver(){ sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1; }
 
 ver_gt(){
@@ -54,9 +59,9 @@ ver_gt(){
 # 用独立会话启动后台任务（避免被调用方会话回收）
 spawn(){
   if command -v setsid >/dev/null 2>&1; then
-    setsid sh "$BGJOB" "$@" >/dev/null 2>&1 &
+    setsid sh "$BGJOB" "$@" </dev/null >>"$BASE/update.worker.log" 2>&1 &
   else
-    nohup sh "$BGJOB" "$@" >/dev/null 2>&1 &
+    nohup sh "$BGJOB" "$@" </dev/null >>"$BASE/update.worker.log" 2>&1 &
   fi
 }
 
@@ -103,6 +108,13 @@ fetch_notes_quick(){
 }
 
 case "${1:-info}" in
+  policy)
+    _blocked=false; [ ! -f "$BASE/update.install-blocked" ] || _blocked=true
+    printf '{"installBlocked":%s,"trustedVersions":[' "$_blocked"
+    if [ -f "$TRUST" ]; then
+      awk 'NF>=2 && $1 ~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ && length($1)<=64 && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64 {if(n++)printf ","; printf "\"%s\"", $1}' "$TRUST"
+    fi
+    printf '],"checksumPolicy":"local-sha256"}\n';;
   info)
     [ -f "$INFO" ] && cat "$INFO" || printf '{"ok":true,"update":0,"pending":1}\n';;
   bgcheck)
@@ -111,6 +123,7 @@ case "${1:-info}" in
       echo already
     else
       touch "$_ckl"
+      printf '{"ok":true,"update":0,"pending":1}\n' > "$INFO.tmp.$$" && mv "$INFO.tmp.$$" "$INFO"
       spawn check
       echo started
     fi;;
@@ -132,6 +145,7 @@ case "${1:-info}" in
       printf '{"state":"idle"}\n'
     fi;;
   bgdownload)
+    valid_ver "$2" || { echo badver; exit 2; }
     _dll="$BASE/update.dl.lock"
     if [ -f "$_dll" ] && [ $(( $(date +%s) - $(stat -c %Y "$_dll" 2>/dev/null || echo 0) )) -lt 120 ]; then
       echo already
@@ -141,10 +155,33 @@ case "${1:-info}" in
     printf '{"state":"downloading","ver":"%s"}' "$2" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
     spawn download "$2"
     echo started;;
-  bginstall)
+  install|bginstall)
+    if [ -f "$BASE/update.install-blocked" ]; then
+      printf '{"state":"failed","err":"install blocked"}\n' > "$DLSTATE.tmp.$$" && mv "$DLSTATE.tmp.$$" "$DLSTATE"
+      echo 'install blocked (local testing)' >&2
+      exit 3
+    fi
     printf '{"state":"installing"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
     spawn install
     echo started;;
   notify) notify;;
+  trust)
+    # 手工信任某版本的 sha256：update.sh trust <ver> <sha256>
+    valid_ver "$2" || { echo badver; exit 2; }
+    case "$3" in ''|*[!0-9a-fA-F]*) echo badhash; exit 2;; esac
+    [ ${#3} -eq 64 ] || { echo badhash; exit 2; }
+    mkdir -p "$BASE"
+    _tv=$(printf '%s' "$2" | sed 's/^v//')
+    if [ -f "$TRUST" ]; then
+      awk -v v="$_tv" 'BEGIN{OFS=" "} /^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); if(k==v) next; print}' "$TRUST" > "$TRUST.tmp" && mv "$TRUST.tmp" "$TRUST"
+    fi
+    _th=$(printf '%s' "$3" | tr 'A-F' 'a-f')
+    printf '%s %s\n' "$2" "$_th" >> "$TRUST"
+    chmod 600 "$TRUST"
+    ulog "trust: $2 = $3"
+    echo ok;;
+  download)
+    valid_ver "$2" || { echo badver; exit 2; }
+    exec sh "$0" bgdownload "$2";;
   *) [ -f "$INFO" ] && cat "$INFO" || printf '{"ok":true,"update":0}\n';;
 esac

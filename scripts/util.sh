@@ -6,6 +6,7 @@ CONF=$BASE/config.conf
 SNAP=$BASE/snap
 LOG=$BASE/daemon.log
 PIDF=$BASE/daemon.pid
+WPIDF=$BASE/watchdog.pid
 RP=/data/adb/ksu/bin/resetprop
 TAB=$(printf '\t')
 export PATH=/data/adb/ksu/bin:/system/bin:/system/xbin:/vendor/bin:$PATH
@@ -124,6 +125,13 @@ appops_get(){ # pkg op -> mode
 sf_active_line(){ dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'activeMode='; }
 sf_fps(){ sf_active_line | grep -oE 'vsyncRate=[0-9.]+' | head -1 | cut -d= -f2; }
 sf_res(){ sf_active_line | grep -oE 'resolution=[0-9]+x[0-9]+' | head -1 | cut -d= -f2; }
+# 帧率转整数（兼容 120 / 120.0 / 120.00），解析失败返回 1
+sf_fps_int(){
+  local v
+  v=$(sf_fps); v=${v%%.*}
+  case "$v" in ''|*[!0-9]*) return 1;; esac
+  printf '%s' "$v"
+}
 pref_norm(){ local v; v=$(cmd display get-user-preferred-display-mode 2>/dev/null | head -1 | awk '/null/{exit} NF>=3{printf "%sx%s@%s", $(NF-2), $(NF-1), $NF}'); printf '%s' "${v%.*}"; }
 match_pref(){ cmd display get-match-content-frame-rate-pref 2>/dev/null | grep -oE '[0-9]+' | head -1; }
 logd_cur(){ logcat -g 2>/dev/null | head -1 | sed -n 's/.*ring buffer is \([0-9]*\) \([KM]\)iB.*/\1\2/p'; }
@@ -196,3 +204,5 @@ valid_list(){ local t; for t in $1; do valid_token "$t" || return 1; done; retur
 list_has(){ case " $1 " in *" $2 "*) return 0;; *) return 1;; esac; }
 list_add(){ list_has "$1" "$2" && printf '%s' "$1" || printf '%s %s' "$1" "$2"; }
 list_del(){ local t out=''; for t in $1; do [ "$t" = "$2" ] || out="$out $t"; done; printf '%s' "${out# }"; }
+# Lifecycle helpers are shared by CLI, status and daemon.
+. "$MODDIR/scripts/daemon_lib.sh"

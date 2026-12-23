@@ -8,6 +8,7 @@ DLSTATE=$BASE/update.dl
 DL=$BASE/download
 LOGU=$BASE/update.log
 mkdir -p "$DL"
+TRUST=$BASE/trusted.sha256
 
 REPO=2086018138/Alone_panel
 BRANCH=main
@@ -20,6 +21,11 @@ PROXY_REL="https://gh-proxy.com/https://github.com/$REPO/releases/download"
 GH_REL="https://github.com/$REPO/releases/download"
 
 ulog(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOGU"; }
+valid_ver(){
+  [ "${#1}" -le 64 ] || return 1
+  case "$1" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) return 1;; *) return 0;; esac
+}
+json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n\r' '  '; }
 cur_ver(){ sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1; }
 
 ver_gt(){
@@ -39,6 +45,36 @@ ver_gt(){
   return 1
 }
 
+
+# ---- 信任链：本地 sha256 白名单（/data/adb/Alone_panel/trusted.sha256）----
+sha_file(){
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"
+  elif [ -x /data/adb/ksu/bin/busybox ]; then /data/adb/ksu/bin/busybox sha256sum "$1"
+  else busybox sha256sum "$1"; fi 2>/dev/null | awk '{print $1}'
+}
+trusted_of(){ # ver -> sha256
+  [ -f "$TRUST" ] || return 1
+  awk -v v="$1" '!/^[[:space:]]*#/ && NF>=2 {k=$1; sub(/^v/,"",k); vv=v; sub(/^v/,"",vv); if(k==vv) h=$2} END{if(h!="") print h}' "$TRUST"
+}
+# Sync the official release whitelist from the repository over GitHub HTTPS
+# when a local entry for the target version is missing (e.g. fresh install).
+sync_trust(){ # ver
+  _stv="$1"
+  [ -n "$_stv" ] || return 1
+  [ -n "$(trusted_of "$_stv")" ] && return 0
+  _str=$(curl -fsSL --max-time 8 "$RAW/trusted.sha256" 2>/dev/null)
+  [ -n "$_str" ] || return 1
+  _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
+  [ -n "$_sth" ] || return 1
+  _sth=$(printf '%s' "$_sth" | tr 'A-F' 'a-f')
+  [ -f "$TRUST" ] || printf '# Version SHA256; only independently verified packages may be trusted.\n' > "$TRUST"
+  awk -v v="$_stv" '/^[[:space:]]*#/ {print; next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)!=tolower(w)) print}' "$TRUST" > "$TRUST.tmp" 2>/dev/null && mv "$TRUST.tmp" "$TRUST"
+  printf '%s %s\n' "$_stv" "$_sth" >> "$TRUST"
+  chmod 600 "$TRUST"
+  ulog "trust: synced $_stv from repo whitelist"
+  return 0
+}
+
 # 并发探测：多个源同时 curl（总耗时=最慢一个，而非 5 个相加）
 probe_latest(){
   _plbest=""
@@ -53,7 +89,7 @@ probe_latest(){
   for _plf in "$_pld"/*; do
     [ -f "$_plf" ] || continue
     _plv=$(sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$_plf" | head -1)
-    [ -n "$_plv" ] && { ver_gt "$_plv" "$_plbest" && _plbest="$_plv"; }
+    valid_ver "$_plv" && { ver_gt "$_plv" "$_plbest" && _plbest="$_plv"; }
   done
   rm -rf "$_pld"
   printf '%s' "$_plbest"
@@ -108,13 +144,16 @@ job_check(){
   [ -z "$title" ] && title="新版本 $new"
   [ -z "$notes" ] && notes=""
   [ -z "$url" ] && url="https://github.com/$REPO/releases"
+  valid_ver "$new" || { printf '{"ok":false,"error":"invalid version"}' > "$INFO"; rm -f "$BASE/update.check.lock"; return 2; }
+  title=$(json_escape "$title"); notes=$(json_escape "$notes"); url=$(json_escape "$url")
   dl=$(dl_candidates "$new" | head -1)
   if ver_gt "$new" "$cv"; then
-    printf '{"ok":true,"update":1,"current":"%s","latest":"%s","title":"%s","notes":"%s","url":"%s","download":"%s","mandatory":%s}' \
-      "$cv" "$new" "$title" "$notes" "$url" "$dl" "$mand" > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
+    sync_trust "$new" >/dev/null 2>&1
+    printf '{"ok":true,"update":1,"current":"%s","latest":"%s","title":"%s","notes":"%s","url":"%s","download":"%s","mandatory":%s,"checkedAt":%s}' \
+      "$cv" "$new" "$title" "$notes" "$url" "$dl" "$mand" "$(date +%s)" > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
     ulog "bgcheck: found $new (current $cv)"
   else
-    printf '{"ok":true,"update":0,"current":"%s","latest":"%s"}' "$cv" "$new" > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
+    printf '{"ok":true,"update":0,"current":"%s","latest":"%s","checkedAt":%s}' "$cv" "$new" "$(date +%s)" > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
     ulog "bgcheck: up to date ($cv)"
   fi
   rm -f "$BASE/update.check.lock"
@@ -122,8 +161,18 @@ job_check(){
 
 job_download(){
   _dlver="$1"
+  valid_ver "$_dlver" || { echo badver >&2; return 2; }
+  # Refuse an untrusted version before touching the network or a local package.
+  sync_trust "$_dlver" >/dev/null 2>&1
+  if [ -z "$(trusted_of "$_dlver")" ]; then
+    printf '{"state":"failed","ver":"%s","err":"untrusted"}' "$_dlver" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+    ulog "bgdownload: REFUSED $_dlver (no local trust record)"
+    rm -f "$BASE/update.dl.lock"
+    return 0
+  fi
   _dltag=$(printf '%s' "$_dlver" | sed 's/^v//')
-  _dlout="$DL/Alone_panel-$_dltag.zip"
+  _dlout="$DL/Alone_panel-$_dltag.zip.part"
+  _dlfinal="$DL/Alone_panel-$_dltag.zip"
   rm -f "$_dlout"
   for _dlurl in $(dl_candidates "$_dlver"); do
     _dltry=1
@@ -133,9 +182,26 @@ job_download(){
       curl -fL --max-time 25 --connect-timeout 6 -o "$_dlout" "$_dlurl" 2>>"$LOGU.dl"
       _dlrc=$?
       ulog "dl try: rc=$_dlrc url=$_dlurl size=$(wc -c <"$_dlout" 2>/dev/null)"
-      if [ "$(head -c 2 "$_dlout" 2>/dev/null)" = "PK" ]; then
-        printf '{"state":"done","ver":"%s","path":"%s"}' "$_dlver" "$_dlout" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
-        ulog "bgdownload: done $_dlout"
+      if [ "$_dlrc" -eq 0 ] && [ "$(head -c 2 "$_dlout" 2>/dev/null)" = "PK" ]; then
+        _dlhash=$(sha_file "$_dlout")
+        _dltrust=$(trusted_of "$_dlver")
+        if [ -z "$_dltrust" ]; then
+          rm -f "$_dlout"
+          printf '{"state":"failed","ver":"%s","err":"untrusted"}' "$_dlver" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+          ulog "bgdownload: REFUSED $_dlver (no sha256 in $TRUST; got $_dlhash)"
+          rm -f "$BASE/update.dl.lock"
+          return 0
+        fi
+        if [ "$_dlhash" != "$_dltrust" ]; then
+          rm -f "$_dlout"
+          printf '{"state":"failed","ver":"%s","err":"sha256 mismatch"}' "$_dlver" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+          ulog "bgdownload: sha256 mismatch $_dlver got=$_dlhash want=$_dltrust"
+          rm -f "$BASE/update.dl.lock"
+          return 0
+        fi
+        mv "$_dlout" "$_dlfinal" || return 1
+        printf '{"state":"done","ver":"%s","path":"%s","sha256":"%s"}' "$_dlver" "$_dlfinal" "$_dlhash" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+        ulog "bgdownload: done $_dlout (sha256 verified)"
         rm -f "$BASE/update.dl.lock"
         return 0
       fi
@@ -152,10 +218,23 @@ job_download(){
 }
 
 job_install(){
+  if [ -f "$BASE/update.install-blocked" ]; then
+    printf '{"state":"failed","err":"install blocked"}' > "$DLSTATE"
+    ulog 'bginstall: blocked for local testing'
+    return 3
+  fi
   _ilz=$(ls -t "$DL"/*.zip 2>/dev/null | head -1)
   z="$_ilz"
   if [ -z "$z" ]; then
     printf '{"state":"failed","err":"no package"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+    return 0
+  fi
+  # 安装前二次校验（防止下载后被替换 / 手工放入的包）
+  _ivn=$(basename "$z" .zip); _ivn=${_ivn#Alone_panel-}
+  _ih=$(sha_file "$z"); _it=$(trusted_of "$_ivn")
+  if [ -z "$_it" ] || [ "$_ih" != "$_it" ]; then
+    printf '{"state":"failed","err":"untrusted package"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+    ulog "bginstall: REFUSED $z (hash=${_ih:-none} trusted=${_it:-none})"
     return 0
   fi
   printf '{"state":"installing"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"

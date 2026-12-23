@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板 v1.4.9"
+ui_print " 系统调度面板 v1.5.0"
 ui_print " 作者：酷安ID陈神"
 ui_print "********************************"
 ui_print "- 功能：游戏自动识别锁120帧 / 温控优先限频"
@@ -24,6 +24,26 @@ ui_print " 无法开机请用救砖模块/ recovery 删除模块目录。"
 ui_print "--------------------------------"
 mkdir -p /data/adb/Alone_panel/snap
 sh "$MODPATH/scripts/cli.sh" init >/dev/null 2>&1
+# seed the local trust whitelist with this package's SHA-256 (KernelSU exports ZIPFILE)
+if [ -n "${ZIPFILE:-}" ] && [ -r "$ZIPFILE" ]; then
+  H=$(sha256sum "$ZIPFILE" 2>/dev/null | awk '{print $1}')
+  [ -n "$H" ] || H=$(busybox sha256sum "$ZIPFILE" 2>/dev/null | awk '{print $1}')
+  case "$H" in *[!0-9a-fA-F]*|'') H="";; esac
+  if [ ${#H} -eq 64 ]; then
+    H=$(printf '%s' "$H" | tr 'A-F' 'a-f')
+    VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null | head -1)
+    case "$VER" in ''|*[!A-Za-z0-9._-]*) VER="";; esac
+    if [ -n "$VER" ]; then
+      T=/data/adb/Alone_panel/trusted.sha256
+      mkdir -p /data/adb/Alone_panel
+      [ -f "$T" ] || printf '# Version SHA256; only independently verified packages may be trusted.\n' > "$T"
+      awk -v v="$VER" '/^[[:space:]]*#/ {print; next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)!=tolower(w)) print}' "$T" > "$T.tmp" 2>/dev/null && mv "$T.tmp" "$T"
+      printf '%s %s\n' "$VER" "$H" >> "$T"
+      chmod 600 "$T"
+      ui_print "- 已登记本安装包 SHA-256 到本地信任白名单（$VER）"
+    fi
+  fi
+fi
 set_perm_recursive "$MODPATH/scripts" 0 0 0755 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755

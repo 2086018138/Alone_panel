@@ -60,13 +60,11 @@ suggest_json(){ # candidates exclude_list
   printf '%s]' "$out"
 }
 
-daemon_running(){ [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null && echo 1 || echo 0; }
+daemon_running(){ daemon_alive && echo 1 || echo 0; }
 
 W0=/sys/devices/system/cpu/cpufreq/policy0/walt
 W6=/sys/devices/system/cpu/cpufreq/policy6/walt
 D=/dev/cpuctl/dex2oat
-
-batch_load
 
 # ---- 缓存：WebUI 打开时直接读缓存，避免 1s 同步等待 ----
 CACHE=$BASE/status.cache
@@ -81,12 +79,18 @@ cache_valid(){
 if [ "${1:-}" = "--emit" ]; then
   : # 直接生成，不走缓存
 elif [ "${FORCE_FRESH:-0}" = 1 ] || ! cache_valid; then
-  "$0" --emit > "$CACHE.tmp" 2>/dev/null && mv "$CACHE.tmp" "$CACHE"
+  sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
 fi
-if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
+if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then
+  # Keep expensive metrics cached, but always read process identity/heartbeat live.
+  _dj=$(daemon_json)
+  sed "s/\"daemon\":{[^}]*}/\"daemon\":$_dj/" "$CACHE"
+  exit 0
+fi
+batch_load
 
 printf '{'
-printf '"ver":"1.4.9","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.5.0","daemon":%s,' "$(daemon_json)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"

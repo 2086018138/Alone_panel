@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | v1.4.9 (versionCode 18) |
+| 当前版本 | v1.5.0 (versionCode 19) |
 | 作者 | **酷安ID陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-v1.4.9.zip](release/Alone_panel-v1.4.9.zip) |
+| 安装包 | [release/Alone_panel-v1.5.0.zip](release/Alone_panel-v1.5.0.zip) |
 
 ---
 
@@ -100,6 +100,7 @@
 - 打开面板有专属欢迎动画（自动识别设备商品名）
 - 首次应用自动快照原值；一键还原 / 卸载模块全量恢复
 - 守护进程 30 秒巡检漂移，重启自动恢复
+- 看门狗（watchdog）：守护进程异常退出或心跳卡死（>120 秒）时 30 秒内自动拉起；面板可一键「重启看门狗」
 
 ---
 
@@ -119,7 +120,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-v1.4.9.zip](release/Alone_panel-v1.4.9.zip)
+2. 下载 [release/Alone_panel-v1.5.0.zip](release/Alone_panel-v1.5.0.zip)
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -166,7 +167,7 @@
 zip -r Alone_panel.zip module.prop customize.sh service.sh uninstall.sh scripts webroot
 ```
 
-`release/Alone_panel-v1.4.9.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
+`release/Alone_panel-v1.5.0.zip` 为加密分发版（AES-256-CBC，密钥内嵌于安装器自动解密；详见 `tools/stdec.c`）。
 
 ---
 
@@ -184,7 +185,11 @@ Alone_panel/
 │   ├── restore.sh         # 从快照还原
 │   ├── status.sh          # 输出 WebUI 状态 JSON
 │   ├── cli.sh             # 命令分发（WebUI 通过它操作）
-│   └── daemon.sh          # 守护进程（3s 游戏检测 + 30s 漂移巡检）
+│   ├── daemon.sh          # 守护进程（3s 游戏检测 + 30s 漂移巡检）
+│   ├── daemon_lib.sh      # 守护/看门狗生命周期校验（PID/心跳/单例锁）
+│   ├── watchdog.sh        # 看门狗：守护退出或心跳卡死时自动拉起
+│   ├── bgjob.sh           # 更新后台任务（下载/校验/安装，含白名单同步）
+│   └── update.sh          # 更新检查/下载/信任白名单
 ├── webroot/index.html     # KernelSU WebUI 可视化面板
 ├── screenshots/           # 8 张功能卡片 + 海报
 ├── tools/                 # 加密工具 stdec.c、卡片生成脚本
@@ -194,6 +199,13 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### v1.5.0
+- **更新白名单开箱即用**：安装器在刷入时把本安装包的 SHA-256 登记到本地 `trusted.sha256`；面板内下载更新时若本地没有该版本记录，会从仓库 `trusted.sha256`（GitHub 官方 HTTPS）同步对应版本的 SHA-256 后再校验，校验通过才允许安装
+- **新增看门狗自动拉起**：守护进程异常退出或心跳卡死（心跳超过 120 秒未更新，进程无响应）时，看门狗会在 30 秒内强制清理并重新拉起守护；面板守护卡片显示看门狗状态并可「重启看门狗」
+- **守护生命周期加固**：`flock` 单例锁防止并发双开、心跳文件、PID 启动时间校验、`dumpsys -t 2` 超时、退出清理与 `daemon.userstop` 标记（手动停止不会被看门狗误拉起）
+- **更新安全加固**：下载/安装前按本地 `trusted.sha256` 白名单校验包 SHA-256；版本号字符集校验；安装前二次校验；未信任版本直接拒绝
+- **稳定性/兼容性**：帧率解析兼容 `120` / `120.0` / `120.00`；WebUI 状态缓存与更新检查互斥锁；`update.state` 通知去重
 
 ### v1.4.4
 - **修复加密安装包安装后只剩空壳（WebUI 入口消失）**：v1.4.0~v1.4.3 的发布包误用了明文版 customize.sh，缺少解密 payload 步骤

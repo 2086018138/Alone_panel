@@ -1,19 +1,43 @@
 #!/system/bin/sh
 # Alone_panel - guard daemon: game auto-detect (3s) + drift re-assert (30s)
+# Android mksh closes manually opened descriptors for external commands.
+if [ -n "${KSH_VERSION:-}" ] && [ -x /data/adb/ksu/bin/busybox ]; then
+  exec /data/adb/ksu/bin/busybox ash "$0" "$@"
+fi
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 . "$MODDIR/scripts/util.sh"
 . "$MODDIR/scripts/apply.sh"
 load_conf
 
-if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then exit 0; fi
+# A lock prevents two concurrent WebUI start requests from creating two loops.
+exec 9>"$BASE/daemon.lock"
+/data/adb/ksu/bin/busybox flock -n 9 || exit 0
+if daemon_alive; then exit 0; fi
+daemon_detach_groups
+umask 077
 echo $$ > "$PIDF"
+awk '{print $22}' /proc/$$/stat > "$BASE/daemon.start"
+daemon_heartbeat(){ date +%s > "$BASE/daemon.heartbeat.tmp.$$" && mv "$BASE/daemon.heartbeat.tmp.$$" "$BASE/daemon.heartbeat"; }
+daemon_cleanup(){
+  local dc_rc=$?
+  trap - 0
+  log "daemon exit pid=$$ rc=$dc_rc"
+  if [ "$(cat "$PIDF" 2>/dev/null)" = "$$" ]; then rm -f "$PIDF" "$BASE/daemon.start" "$BASE/daemon.heartbeat"; fi
+  exit "$dc_rc"
+}
+trap daemon_cleanup 0
+trap 'log "daemon signal TERM pid=$$"; exit 143' TERM
+trap 'log "daemon signal INT pid=$$"; exit 130' INT
+trap '' HUP
+daemon_heartbeat
 log "daemon started pid=$$"
 
-fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p'; }
-screen_awake(){ dumpsys power 2>/dev/null | grep -m1 'mWakefulness=' | grep -q 'Awake' && echo 1 || echo 0; }
+fg_pkg(){ dumpsys -t 2 window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p'; }
+screen_awake(){ dumpsys -t 2 power 2>/dev/null | grep -m1 'mWakefulness=' | grep -q 'Awake' && echo 1 || echo 0; }
 
 n=0; last_game=''; miss=0
 while :; do
+  daemon_heartbeat
   load_conf
   # 熄屏省电：不做任何 dumpsys 轮询，只在每 10 秒检查一次是否亮屏
   if [ "$(screen_awake)" != 1 ]; then
@@ -40,7 +64,7 @@ while :; do
       fi
       # 保持 120：MIUI 游戏场景可能把场景 fps 降到 60（dumpsys display: SceneFps fps=60），
       # 此时重新写 plugin_refresh_rate=120 把它拉回 120（不触发 relaunch）
-      if [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; then
+      if [ "$(sf_fps_int)" != "120" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; then
         apply_sf
         log "game relock: $fg now $(sf_fps) Hz"
       fi
@@ -69,12 +93,12 @@ while :; do
   # --- slow path: drift checks every 30s ---
   if [ $((n % 5)) = 0 ]; then
     # 后台预热常用应用缓存（usagestats 扫描较慢，不能放前台）
-    ( common_refresh >/dev/null 2>&1 ) &
+    ( exec 9>&-; common_refresh >/dev/null 2>&1 ) &
     # 预热 WebUI 状态缓存（TTL 90s，每 15s 刷新，确保打开面板秒开无等待）
-    sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
+    /system/bin/timeout 12 /system/bin/sh "$MODDIR/scripts/status.sh" --emit 9>&- > "$BASE/status.cache.daemon.$$" 2>>"$BASE/daemon.stderr.log" && mv "$BASE/status.cache.daemon.$$" "$BASE/status.cache"
     if [ "$F_SF" = 1 ]; then
       if [ "$(in_game)" = 1 ]; then
-        { [ "$(sf_fps)" != "120.00" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; } && apply_sf
+        { [ "$(sf_fps_int)" != "120" ] || [ "$(settings get system plugin_refresh_rate)" != "120" ] || [ "$(settings get system thermal_limit_refresh_rate)" != "0" ]; } && apply_sf
       else
         { [ -z "$last_game" ] && { [ "$(settings get system min_refresh_rate)" != "null" ] || [ "$(settings get system plugin_refresh_rate)" != "-1" ]; }; } && apply_sf
       fi
@@ -91,7 +115,7 @@ while :; do
   # --- keepalive / disable re-assert every 5min ---
   if [ $((n % 100)) = 0 ]; then
     # 每 5 分钟检查一次更新（放后台，避免拖慢守护巡检）
-    ( sh "$MODDIR/scripts/update.sh" notify >/dev/null 2>&1 ) &
+    ( exec 9>&-; sh "$MODDIR/scripts/update.sh" notify >/dev/null 2>&1 ) &
     if [ "$F_KEEPALIVE" = 1 ]; then
       for p in $KEEP_PKGS; do
         pkg_installed "$p" || continue

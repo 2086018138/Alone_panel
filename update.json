@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.9",
-  "title": "系统调度面板 v1.4.9",
-  "notes": "游戏 120 帧长时间不掉的修复：MIUI 温控约 8 分钟后写 thermal_limit_refresh_rate=60 把刷新率压死，游戏内自动清除、退出还原；新增温度自适应（CPU≥88°C 自动降护档，≤82°C 且保持 60 秒升回宽档）；宽档调为大核 3.51GHz / 中核 2.75GHz。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.9",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.9/release/Alone_panel-v1.4.9.zip",
+  "version": "v1.5.0",
+  "title": "系统调度面板 v1.5.0",
+  "notes": "新增看门狗：守护进程异常退出或心跳卡死 30 秒内自动拉起；守护生命周期加固：flock 单例锁、心跳与 PID 启动时间校验、dumpsys 超时、退出清理；更新下载新增本地 sha256 白名单校验（update trust）、版本号校验与安装前二次校验；帧率解析兼容 120.0 格式；状态缓存与更新页面分步确认。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.5.0",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.5.0/release/Alone_panel-v1.5.0.zip",
   "mandatory": false,
-  "published": "2026-12-23"
+  "published": "2026-12-24"
 }

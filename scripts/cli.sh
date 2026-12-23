@@ -9,21 +9,10 @@ load_conf
 
 feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; esac; }
 
-daemon_start(){
-  if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then echo "already running"; return 0; fi
-  rm -f "$PIDF"
-  if command -v setsid >/dev/null 2>&1; then
-    setsid sh "$MODDIR/scripts/daemon.sh" </dev/null >/dev/null 2>&1 &
-  else
-    nohup sh "$MODDIR/scripts/daemon.sh" </dev/null >/dev/null 2>&1 &
-  fi
-  sleep 1
-  echo "started"
-}
-daemon_stop(){
-  if [ -f "$PIDF" ]; then kill "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; rm -f "$PIDF"; fi
-  echo "stopped"
-}
+daemon_start(){ daemon_launch; watchdog_launch >/dev/null 2>&1 || true; }
+daemon_stop(){ daemon_halt; }
+watchdog_start(){ watchdog_launch; }
+watchdog_stop(){ watchdog_halt; }
 
 cmd="${1:-status}"; shift 2>/dev/null
 case "$cmd" in
@@ -180,12 +169,14 @@ case "$cmd" in
   update)
     case "${1:-info}" in
       info) sh "$MODDIR/scripts/update.sh" info;;
+      policy) sh "$MODDIR/scripts/update.sh" policy;;
       bgcheck) sh "$MODDIR/scripts/update.sh" bgcheck;;
       dlstate) sh "$MODDIR/scripts/update.sh" dlstate;;
-      bgdownload) sh "$MODDIR/scripts/update.sh" bgdownload "$2";;
+      bgdownload) case "$2" in ''|*[!A-Za-z0-9._-]*) echo badver; exit 2;; esac; sh "$MODDIR/scripts/update.sh" bgdownload "$2";;
       check) sh "$MODDIR/scripts/update.sh" check;;
       notify) sh "$MODDIR/scripts/update.sh" notify; echo ok;;
-      download) sh "$MODDIR/scripts/update.sh" download "$2";;
+      download) case "$2" in ''|*[!A-Za-z0-9._-]*) echo badver; exit 2;; esac; sh "$MODDIR/scripts/update.sh" download "$2";;
+      trust) sh "$MODDIR/scripts/update.sh" trust "$2" "$3";;
       install) sh "$MODDIR/scripts/update.sh" install;;
       bginstall) sh "$MODDIR/scripts/update.sh" bginstall;;
       *) echo "bad sub"; exit 2;;
@@ -193,8 +184,14 @@ case "$cmd" in
   daemon)
     case "${1:-status}" in
       start) daemon_start;; stop) daemon_stop;;
-      restart) daemon_stop; sleep 1; daemon_start;;
-      status) if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then echo running; else echo stopped; fi;;
+      restart) daemon_stop && daemon_start;;
+      status) if daemon_alive; then echo running; else echo stopped; fi;;
+    esac;;
+  watchdog)
+    case "${1:-status}" in
+      start) watchdog_start;; stop) watchdog_stop;;
+      restart) watchdog_stop && watchdog_start;;
+      status) if watchdog_alive; then echo running; else echo stopped; fi;;
     esac;;
   logtail) tail -n 30 "$LOG" 2>/dev/null;;
   *) echo "unknown cmd"; exit 2;;
