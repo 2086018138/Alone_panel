@@ -62,12 +62,7 @@ sync_trust(){ # ver
   _stv="$1"
   [ -n "$_stv" ] || return 1
   [ -n "$(trusted_of "$_stv")" ] && return 0
-  _str=""
-  # 国内镜像优先（jsDelivr），再官方 raw，再代理，避免单一源被墙/缓存
-  for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$RAW" "$PROXY_RAW"; do
-    _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256" 2>/dev/null)
-    [ -n "$_str" ] && break
-  done
+  _str=$(curl -fsSL --max-time 8 "$RAW/trusted.sha256" 2>/dev/null)
   [ -n "$_str" ] || return 1
   _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
   [ -n "$_sth" ] || return 1
