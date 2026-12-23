@@ -1,9 +1,9 @@
 {
-  "version": "v1.4.5",
-  "title": "系统调度面板 v1.4.5",
-  "notes": "修复加密安装包安装后只剩空壳（WebUI 入口消失，v1.4.0~v1.4.3 受影响，请务必更新）；修复日志 tag 静默数显示为 0/13 的 bug（mksh 下解析失败）。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.5",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.5/release/Alone_panel-v1.4.5.zip",
-  "mandatory": true,
+  "version": "v1.4.6",
+  "title": "系统调度面板 v1.4.6",
+  "notes": "修复省电档切档 bug：后台任务误用日用档名单导致部分应用没被限制；新增历史保活包名单，切档时准确识别该限制/还原的应用。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.4.6",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.4.6/release/Alone_panel-v1.4.6.zip",
+  "mandatory": false,
   "published": "2026-12-23"
 }

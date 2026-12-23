@@ -86,7 +86,7 @@ fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ]; then cat "$CACHE"; exit 0; fi
 
 printf '{'
-printf '"ver":"1.4.5","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
+printf '"ver":"1.4.6","daemon":{"running":%s,"pid":"%s"},' "$(daemon_running)" "$(cat "$PIDF" 2>/dev/null)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"

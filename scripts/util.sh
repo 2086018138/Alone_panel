@@ -135,6 +135,10 @@ detect_common(){ # N
 }
 # 所有曾进入保活快照的包名（用于切换档位时判断谁该还原/限制）
 snap_keep_pkgs(){ [ -f "$SNAP/keep.kv" ] && awk -F'\t' '{split($3,a,"/"); print a[1]}' "$SNAP/keep.kv" | sort -u; }
+# 历史保活包（曾经出现过在任一名单里的应用），切档时用来判断谁该限制/还原
+KEEP_ALL=$BASE/keep_all
+keep_all_add(){ local p="$1"; [ -n "$p" ] || return 0; grep -qxF "$p" "$KEEP_ALL" 2>/dev/null || printf '%s\n' "$p" >> "$KEEP_ALL"; }
+keep_all_list(){ [ -f "$KEEP_ALL" ] && tr '\n' ' ' < "$KEEP_ALL"; }
 # 常用应用缓存：后台刷新，前台立即读（避免 usagestats 扫描阻塞 UI）
 COMMON_CACHE=$BASE/common.cache
 common_cached(){ [ -f "$COMMON_CACHE" ] && cat "$COMMON_CACHE" || printf ''; }

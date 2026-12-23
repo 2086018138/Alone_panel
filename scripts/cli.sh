@@ -116,13 +116,17 @@ case "$cmd" in
     # 耗时的还原/应用放到后台执行，WebUI 立即返回，避免界面卡住
     (
       sleep 1
-      # 后台重新识别常用应用（usagestats 扫描较慢，放后台）
-      common=$(common_refresh)
-      target="com.tencent.mm dev.mapleai.code $common"
-      target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-      conf_set KEEP_DAILY "\"$target\""
+      # 只有日用档才重新识别常用应用（usagestats 扫描较慢，放后台）
+      # 其它档位沿用各自固定的 target，不能重算成日用档名单
+      if [ "$p" = daily ]; then
+        common=$(common_refresh)
+        target="com.tencent.mm dev.mapleai.code $common"
+        target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
+        conf_set KEEP_DAILY "\"$target\""
+        conf_set KEEP_PKGS "\"$target\""
+      fi
       load_conf
-      allpkgs=$( { printf '%s\n' $KEEP_DAILY $KEEP_BALANCED $KEEP_ECO $KEEP_PKGS; snap_keep_pkgs; } | sort -u | tr '\n' ' ')
+      allpkgs=$( { printf '%s\n' $KEEP_DAILY $KEEP_BALANCED $KEEP_ECO $KEEP_PKGS; snap_keep_pkgs; keep_all_list; } | sort -u | tr '\n' ' ')
       if [ "$p" = eco ]; then
         for kp in $allpkgs; do
           list_has "$target" "$kp" || restrict_keep_pkg "$kp"

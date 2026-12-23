@@ -97,6 +97,7 @@ apply_walt(){
 restrict_keep_pkg(){ # eco 档：把不在保活名单里的应用真正限制住（撤销白名单+禁止后台）
   local p="$1" b
   pkg_installed "$p" || return 0
+  keep_all_add "$p"
   snap_add keep wl "$p" "$(wl_has "$p")"
   snap_add keep bucket "$p" "$(bucket_of "$p")"
   snap_add keep appops "$p/RUN_IN_BACKGROUND" "$(appops_mode "$p" RUN_IN_BACKGROUND)"
@@ -115,6 +116,7 @@ apply_keep(){
   local p b
   for p in $KEEP_PKGS; do
     pkg_installed "$p" || continue
+    keep_all_add "$p"
     snap_add keep wl "$p" "$(wl_has "$p")"
     snap_add keep bucket "$p" "$(bucket_of "$p")"
     snap_add keep appops "$p/RUN_IN_BACKGROUND" "$(appops_mode "$p" RUN_IN_BACKGROUND)"
