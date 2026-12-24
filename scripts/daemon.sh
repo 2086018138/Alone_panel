@@ -30,6 +30,8 @@ daemon_cleanup(){
   local dc_rc=$?
   trap - 0
   log "daemon exit pid=$$ rc=$dc_rc"
+  RST_OK=; RST_SKIP=; RST_FAIL=
+  module_status_write exit
   if [ "$(cat "$PIDF" 2>/dev/null)" = "$$" ]; then rm -f "$PIDF" "$BASE/daemon.start" "$BASE/daemon.heartbeat"; fi
   exit "$dc_rc"
 }
@@ -39,6 +41,7 @@ trap 'log "daemon signal INT pid=$$"; exit 130' INT
 trap '' HUP
 daemon_heartbeat
 log "daemon started pid=$$"
+module_status_write start
 
 # 息屏检测（只在息屏/前台为空/低频校验时调用）
 screen_awake(){ dumpsys -t 2 power 2>/dev/null | grep -m1 'mWakefulness=' | grep -q 'Awake' && echo 1 || echo 0; }
@@ -142,6 +145,9 @@ while :; do
   fi
   # --- message whitelist / disable re-assert every 5min ---
   if [ $((n % 100)) = 0 ]; then
+    # 每 5 分钟刷新一次运行状态文件（很轻：只写一个小文件）
+    RST_OK=; RST_SKIP=; RST_FAIL=
+    module_status_write periodic
     # 每 5 分钟检查一次更新（放后台，避免拖慢守护巡检）
     ( exec 9>&-; sh "$MODDIR/scripts/update.sh" notify >/dev/null 2>&1 ) &
     if [ "$F_KEEPALIVE" = 1 ]; then

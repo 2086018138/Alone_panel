@@ -16,6 +16,36 @@ export PATH=/data/adb/ksu/bin:/system/bin:/system/xbin:/vendor/bin:$PATH
 
 log(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
 # 中文操作日志：只在用户点击按钮或配置实际变化时写入；心跳/轮询/刷新不写
+# 模块运行状态文件（心跳/巡检不写；启动、退出、状态变化、每 5 分钟写一次）
+MODSTATUS=$BASE/module_status
+module_status_write(){ # [label]
+  local lbl="${1:-update}" dp wp don=0 wdon=0 on=0 f ver
+  if [ -n "$(cat "$PIDF" 2>/dev/null)" ] && daemon_alive; then don=1; dp=$(cat "$PIDF" 2>/dev/null); fi
+  if [ -n "$(cat "$WPIDF" 2>/dev/null)" ] && watchdog_alive; then wdon=1; wp=$(cat "$WPIDF" 2>/dev/null); fi
+  for f in ${F_SF:-0} ${F_SMART:-0} ${F_DEBLOAT:-0} ${F_WALT:-0} ${F_SERVICES:-0} ${F_KEEPALIVE:-0} ${F_DEX2OAT:-0} ${F_LOGS:-0} ${F_GAME:-0} ${F_COOL:-0} ${F_CPUFREQ:-0}; do
+    [ "$f" = 1 ] && on=$((on + 1))
+  done
+  ver=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1)
+  mkdir -p "$BASE" 2>/dev/null
+  {
+    printf 'module=Alone_panel\n'
+    printf 'ver=%s\n' "${ver:-unknown}"
+    printf 'module_dir=%s\n' "$MODDIR"
+    printf 'state_dir=%s\n' "$BASE"
+    if [ "$don" = 1 ]; then printf 'daemon=running pid=%s\n' "$dp"; else printf 'daemon=stopped\n'; fi
+    if [ "$wdon" = 1 ]; then printf 'watchdog=running pid=%s\n' "$wp"; else printf 'watchdog=stopped\n'; fi
+    printf 'features_on=%s\n' "$on"
+    printf 'profile=%s\n' "${PROFILE:-}"
+    printf 'last=%s\n' "$lbl"
+    printf 'updated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    if [ -n "${RST_OK:-}" ]; then
+      printf 'restore_ok=%s\nrestore_skip=%s\nrestore_unsure=%s\nrestore_fail=%s\n' "$RST_OK" "${RST_SKIP:-0}" "${RST_UNSURE:-0}" "${RST_FAIL:-0}"
+    fi
+    true
+  } > "$MODSTATUS.tmp" 2>/dev/null && mv "$MODSTATUS.tmp" "$MODSTATUS" 2>/dev/null
+  return 0
+}
+
 oplog(){
   [ -n "${1:-}" ] || return 0
   mkdir -p "$BASE" 2>/dev/null

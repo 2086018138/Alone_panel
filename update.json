@@ -1,9 +1,9 @@
 {
-  "version": "v2.0.2",
-  "title": "系统调度面板 V2.0.2",
-  "notes": "V2.0.2 修复版：修复「一键还原」不彻底的问题——还原时先停看门狗与守护、把全部功能开关复位为关闭，还原后守护/开机不再重放策略；快照采集改用带重试校验的读取，失败输出（cmd: Failure...）不再写入快照；还原时跳过非法原值不再写进 settings；开机自启（boot-apply）只应用开关为 1 的项。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.2",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v2.0.2/release/Alone_panel-v2.0.2.zip",
+  "version": "v2.0.3",
+  "title": "系统调度面板 V2.0.3",
+  "notes": "V2.0.3 修复版：修复卸载时「一键还原」被打断导致系统改动残留的问题——uninstall.sh 改为先停看门狗/守护、直接逐项还原（不重启守护、不受重启抢占），并逐条回读校验（ok/fail/skip）；只有全部校验通过才清理状态目录，失败则保留快照可重试；还原结果另写到 /data/adb/Alone_panel_uninstall.log；新增 module_status 运行状态文件（启动/退出/每 5 分钟更新，不含心跳刷屏）。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.3",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v2.0.3/release/Alone_panel-v2.0.3.zip",
   "mandatory": false,
   "published": "2026-12-24"
 }

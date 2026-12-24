@@ -131,11 +131,13 @@ case "$cmd" in
     fi
     echo ok;;
   restore)
+    _nod=0
+    [ "${2:-}" = "--no-daemon" ] && _nod=1
     if [ "${1:-all}" = "all" ]; then
       # 一键还原：先停看门狗与守护，避免还原过程中/还原后被守护重新下发策略
       watchdog_halt >/dev/null 2>&1
       daemon_halt >/dev/null 2>&1
-      restore_all
+      restore_all_verified
       sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
       sh "$MODDIR/scripts/thermal.sh" thermald resume >/dev/null 2>&1
       # 所有功能开关复位为关闭，确保守护/开机都不会再重放策略
@@ -147,8 +149,14 @@ case "$cmd" in
       load_conf
       rm -f "$BASE/status.cache"
       # 守护仅保留心跳（所有开关为 0，不会重放任何策略），面板状态仍可正常查看
-      daemon_start >/dev/null 2>&1
-      oplog "一键还原：全部改动已还原为系统原值，所有开关已关闭，守护不再重放策略"
+      [ "$_nod" = 1 ] || daemon_start >/dev/null 2>&1
+      module_status_write restore >/dev/null 2>&1
+      if [ "${RST_FAIL:-0}" -gt 0 ]; then
+        oplog "一键还原：已写回 ${RST_OK} 项，跳过 ${RST_SKIP} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL} 项（失败项已保留快照）"
+        printf '部分失败：已写回 %s 项，跳过 %s 项，未确认 %s 项，失败 %s 项\n' "$RST_OK" "$RST_SKIP" "${RST_UNSURE:-0}" "$RST_FAIL" >&2
+        exit 1
+      fi
+      oplog "一键还原：已写回 ${RST_OK} 项，跳过 ${RST_SKIP} 项，未确认 ${RST_UNSURE:-0} 项，失败 0 项；所有开关已关闭，守护不再重放策略"
       echo ok
       exit 0
     else
