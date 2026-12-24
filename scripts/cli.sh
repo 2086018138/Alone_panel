@@ -4,6 +4,8 @@ MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules
 export MODDIR
 # 高频只读命令短路：直接 exec 对应脚本，避免每次 source apply/restore（降低轮询开销）
 case "${1:-}" in
+  applist)
+    exec sh "$MODDIR/scripts/applist.sh";;
   cpupage)
     shift; exec sh "$MODDIR/scripts/cpupage.sh" "$@";;
   cpufreq)
@@ -20,16 +22,114 @@ feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo de
 
 daemon_start(){ daemon_launch; watchdog_launch >/dev/null 2>&1 || true; }
 daemon_stop(){ daemon_halt; }
-cache_refresh(){ sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"; }
+# 只标记缓存过期，等面板打开/手动刷新时再按需生成完整状态
+cache_refresh(){ rm -f "$BASE/status.cache"; }
 watchdog_start(){ watchdog_launch; }
 watchdog_stop(){ watchdog_halt; }
+migrate_apply(){
+  [ -f "$BASE/msgwl.migrate.need" ] || return 0
+  local p
+  for p in $(snap_keep_pkgs); do
+    list_has "$MSG_WHITELIST" "$p" || wl_revoke_pkg "$p"
+  done
+  rm -f "$BASE/msgwl.migrate.need" "$BASE/common.cache" "$BASE/keep_all" "$BASE/status.cache"
+  [ "$F_KEEPALIVE" = 1 ] && { [ -n "$MSG_WHITELIST" ] && apply_keep; }
+  log "migrate applied: msgwl=$MSG_WHITELIST"
+}
+migrate_apply
 
 cmd="${1:-status}"; shift 2>/dev/null
 case "$cmd" in
-  status) sh "$MODDIR/scripts/status.sh";;
+  status)
+    if [ "${1:-}" = fresh ]; then FORCE_FRESH=1; export FORCE_FRESH; fi
+    sh "$MODDIR/scripts/status.sh";;
+  applist) exec sh "$MODDIR/scripts/applist.sh";;
+  msgwl)
+    sub="${1:-}"; p="${2:-}"
+    case "$sub" in
+      add)
+        valid_token "$p" || { echo "bad pkg"; exit 2; }
+        pkg_installed "$p" || { echo "not installed"; exit 2; }
+        list=$(list_add "$MSG_WHITELIST" "$p")
+        conf_set MSG_WHITELIST "\"$list\""
+        load_conf
+        if [ "$F_KEEPALIVE" = 1 ]; then
+          if wl_grant_one "$p"; then oplog "消息白名单：已加入 ${p}，已打开并生效"; else oplog "消息白名单：加入 ${p} 失败"; fi
+        else
+          oplog "消息白名单：已加入 ${p}（总开关未开启，未下发）"
+        fi
+        cache_refresh;;
+      remove)
+        valid_token "$p" || { echo "bad pkg"; exit 2; }
+        if [ -f "$GAME_TEMP_PKG" ] && [ "$(cat "$GAME_TEMP_PKG" 2>/dev/null)" = "$p" ]; then
+          rm -f "$GAME_TEMP_PKG" "$GAME_TEMP_UNTIL"
+        fi
+        wl_revoke_pkg "$p"
+        list=$(list_del "$MSG_WHITELIST" "$p")
+        conf_set MSG_WHITELIST "\"$list\""
+        load_conf
+        oplog "消息白名单：已移除 ${p}，已恢复系统默认"
+        cache_refresh;;
+      clear)
+        _wl_n=$(echo $MSG_WHITELIST | wc -w)
+        for p in $MSG_WHITELIST; do wl_revoke_pkg "$p"; done
+        conf_set MSG_WHITELIST '""'
+        load_conf
+        oplog "消息白名单：已清空 ${_wl_n} 个应用，已恢复系统默认"
+        cache_refresh;;
+      *) echo "bad sub"; exit 2;;
+    esac
+    echo ok;;
   init) mkdir -p "$BASE" "$SNAP"; load_conf; chmod 755 "$MODDIR/scripts/"*.sh 2>/dev/null; echo ok;;
-  boot-apply) apply_feature all; daemon_start;;
-  apply) apply_feature "${1:-all}"; echo ok;;
+  boot-apply) apply_feature all; cache_refresh; daemon_start;;
+  apply)
+    # 只允许按功能名应用，未传功能名时报错，避免误触发全局整套
+    case "${1:-}" in
+      ''|all) echo 'apply requires feature name (use applyall for full policy)' >&2; exit 2;;
+    esac
+    _nm=$(feat_cn "$1")
+    if _out=$(apply_feature "$1" 2>&1); then
+      cache_refresh
+      oplog "${_nm}：已应用并生效"
+      echo ok
+    else
+      cache_refresh
+      _why=$(printf '%s' "$_out" | tail -n 1)
+      oplog "${_nm}：应用失败（${_why:-执行返回错误}）"
+      printf '%s\n' "${_out:-failed}" >&2
+      exit 1
+    fi;;
+  applyall)
+    # 应用整套策略：按当前配置逐项下发，不改变当前模式，不含恢复/关于页操作
+    ok_n=0; skip_n=0; fail_n=0; fail_list=""
+    oplog "整套策略：开始应用，当前模式：$(profile_cn "$PROFILE")"
+    for f in sf smart game cool walt services debloat dex logs keep cpufreq; do
+      _nm=$(feat_cn "$f")
+      case "$f" in
+        sf) on=$F_SF;; smart) on=$F_SMART;; game) on=$F_GAME;; cool) on=$F_COOL;; walt) on=$F_WALT;;
+        services) on=$F_SERVICES;; debloat) on=$F_DEBLOAT;; dex) on=$F_DEX2OAT;; logs) on=$F_LOGS;;
+        keep) on=$F_KEEPALIVE;; cpufreq) on=$F_CPUFREQ;; *) on=1;; esac
+      if [ "$f" = keep ] && [ "$on" = 1 ] && [ -z "$MSG_WHITELIST" ]; then
+        skip_n=$((skip_n + 1)); oplog "${_nm}：没有勾选任何应用，已跳过"; continue
+      fi
+      if [ "$on" != 1 ]; then
+        skip_n=$((skip_n + 1)); oplog "${_nm}：未开启，已跳过"; continue
+      fi
+      if _out=$(apply_feature "$f" 2>&1); then
+        ok_n=$((ok_n + 1)); oplog "${_nm}：已打开并生效"
+      else
+        fail_n=$((fail_n + 1)); fail_list="$fail_list $f"
+        _why=$(printf '%s' "$_out" | tail -n 1)
+        oplog "${_nm}：失败（${_why:-执行返回错误}）"
+      fi
+    done
+    cache_refresh
+    oplog "整套策略应用完成：已生效 ${ok_n} 项，跳过 ${skip_n} 项，失败 ${fail_n} 项"
+    if [ -n "$fail_list" ]; then
+      printf 'failed:%s\n' "${fail_list# }" >&2
+      exit 1
+    fi
+    echo ok;;
   restore)
     if [ "${1:-all}" = "all" ]; then
       restore_all
@@ -42,7 +142,10 @@ case "$cmd" in
         sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
         conf_set F_CPULOCK 0
       fi
+      oplog "$(feat_cn "$1")：已还原为系统原值"
     fi
+    [ "${1:-all}" = all ] && oplog "一键还原：已还原全部系统改动"
+    cache_refresh
     echo ok;;
   set)
     k="$1"; v="$2"
@@ -51,82 +154,120 @@ case "$cmd" in
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"
         f=$(feat_of "$k")
-        if [ "$v" = 1 ]; then apply_feature "$f"; else restore_feature "$f"; fi
+        _nm=$(key_cn "$k")
+        if [ "$v" = 1 ]; then
+          if apply_feature "$f" >/dev/null 2>&1; then oplog "${_nm}：已打开并生效"; else oplog "${_nm}：打开失败，请查看调试日志"; fi
+        else
+          if restore_feature "$f" >/dev/null 2>&1; then oplog "${_nm}：已关闭并还原"; else oplog "${_nm}：关闭还原失败，请查看调试日志"; fi
+        fi
         [ "$k" = F_CPUFREQ ] && cache_refresh;;
+      GAME_TEMP_ON)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf
+        if [ "$v" = 0 ]; then game_temp_release; oplog "游戏临时保护：已关闭"; else oplog "游戏临时保护：已打开并生效（固定 10 分钟）"; fi
+        cache_refresh;;
       WALT_UP|WALT_DOWN)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -le 100000 ] || { echo "out of range"; exit 2; }
-        conf_set "$k" "$v"; apply_feature walt;;
+        conf_set "$k" "$v"; apply_feature walt
+        oplog "$(key_cn "$k")：已设为 ${v} µs";;
       COOL_MAX)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy6/scaling_available_frequencies 2>/dev/null)
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         cool_uncap
-        conf_set COOL_MAX "$best"; load_conf; apply_feature cool;;
+        conf_set COOL_MAX "$best"; load_conf; apply_feature cool
+        oplog "游戏大核上限：已设为 ${best} kHz";;
       COOL_MID)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies 2>/dev/null)
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         cool_uncap
-        conf_set COOL_MID "$best"; load_conf; apply_feature cool;;
+        conf_set COOL_MID "$best"; load_conf; apply_feature cool
+        oplog "游戏中核上限：已设为 ${best} kHz";;
       DEX_SHARES)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -ge 64 ] && [ "$v" -le 4096 ] || { echo "out of range"; exit 2; }
-        conf_set "$k" "$v"; apply_feature dex;;
+        conf_set "$k" "$v"; apply_feature dex
+        oplog "$(key_cn "$k")：已设为 ${v}";;
       DEX_IDLE)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
-        conf_set "$k" "$v"; apply_feature dex;;
+        conf_set "$k" "$v"; apply_feature dex
+        if [ "$v" = 1 ]; then oplog "编译cpu.idle：已打开并生效"; else oplog "编译cpu.idle：已关闭"; fi;;
       DEX_UCLAMP)
         case "$v" in max) ;; ''|*[!0-9]*) echo "bad value"; exit 2;; *) [ "$v" -ge 10 ] && [ "$v" -le 100 ] || { echo "out of range"; exit 2; };; esac
-        conf_set "$k" "$v"; apply_feature dex;;
+        conf_set "$k" "$v"; apply_feature dex
+        oplog "编译uclamp：已设为 ${v}%";;
       CPUFREQ_SHOW)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
-        conf_set "$k" "$v"; load_conf; cache_refresh;;
+        conf_set "$k" "$v"; load_conf; cache_refresh
+        if [ "$v" = 1 ]; then oplog "CPU频率调试显示：已打开"; else oplog "CPU频率调试显示：已关闭"; fi;;
       F_CPULOCK)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"; load_conf
         if [ "$v" = 1 ]; then
-          sh "$MODDIR/scripts/cpulock.sh" start
+          if sh "$MODDIR/scripts/cpulock.sh" start >/dev/null 2>&1; then oplog "持续重写锁定：已打开并生效"; else oplog "持续重写锁定：打开失败"; fi
         else
-          sh "$MODDIR/scripts/cpulock.sh" stop
+          if sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1; then oplog "持续重写锁定：已关闭"; else oplog "持续重写锁定：关闭失败"; fi
         fi
         cache_refresh;;
       F_CPULOCK_AGGR)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         conf_set "$k" "$v"; load_conf
-        cache_refresh;;
+        cache_refresh
+        if [ "$v" = 1 ]; then oplog "激进抢占模式：已打开（150ms 轮询）"; else oplog "激进抢占模式：已关闭（恢复 300ms）"; fi;;
       TEMP_ALERT)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -ge 30 ] && [ "$v" -le 110 ] || { echo "out of range"; exit 2; }
-        conf_set "$k" "$v"; load_conf; cache_refresh;;
+        conf_set "$k" "$v"; load_conf; cache_refresh
+        oplog "温度告警阈值：已设为 ${v}°C";;
       LOGD_SIZE)
         case "$v" in 256K|512K|1M|2M|4M) ;; *) echo "bad value"; exit 2;; esac
-        conf_set "$k" "$v"; apply_feature logs;;
+        conf_set "$k" "$v"; apply_feature logs
+        oplog "logd缓冲：已设为 $v";;
       LOG_TAGS)
         valid_list "$v" || { echo "bad tags"; exit 2; }
         restore_feature logs
         conf_set LOG_TAGS "\"$v\""
-        load_conf; apply_feature logs;;
+        load_conf; apply_feature logs
+        oplog "日志静默tag：已更新为 $(echo $v | wc -w) 个";;
       *) echo "unknown key"; exit 2;;
     esac
+    cache_refresh
     echo ok;;
-  keep|svc|deb|game)
+  svc|deb|game)
     sub="$1"; p="$2"
     valid_token "$p" || { echo "bad pkg"; exit 2; }
-    case "$cmd" in keep) key=KEEP_PKGS; f=keep;; svc) key=SERVICES_PKGS; f=services;; deb) key=DEBLOAT_PKGS; f=debloat;; game) key=GAME_PKGS; f=game;; esac
+    case "$cmd" in svc) key=SERVICES_PKGS; f=services;; deb) key=DEBLOAT_PKGS; f=debloat;; game) key=GAME_PKGS; f=game;; esac
     eval "list=\$$key"
     case "$sub" in
       add)
         pkg_installed "$p" || { echo "not installed"; exit 2; }
-        list=$(list_add "$list" "$p"); conf_set "$key" "\"$list\""; load_conf; apply_feature "$f";;
+        list=$(list_add "$list" "$p"); conf_set "$key" "\"$list\""; load_conf
+        if apply_feature "$f" >/dev/null 2>&1; then
+          case "$cmd" in
+            svc) oplog "后台服务精简：已禁用 ${p}";;
+            deb) oplog "性能组件精简：已禁用 ${p}";;
+            game) oplog "游戏锁帧：已加入监听 ${p}";;
+          esac
+        else
+          case "$cmd" in
+            svc) oplog "后台服务精简：禁用 ${p} 失败";;
+            deb) oplog "性能组件精简：禁用 ${p} 失败";;
+            game) oplog "游戏锁帧：加入监听 ${p} 失败";;
+          esac
+        fi;;
       remove)
         restore_pkg "$f" "$p"
-        list=$(list_del "$list" "$p"); conf_set "$key" "\"$list\""; load_conf;;
+        list=$(list_del "$list" "$p"); conf_set "$key" "\"$list\""; load_conf
+        case "$cmd" in
+          svc) oplog "后台服务精简：已恢复 ${p}";;
+          deb) oplog "性能组件精简：已恢复 ${p}";;
+          game) oplog "游戏锁帧：已移出监听 ${p}";;
+        esac;;
       *) echo "bad sub"; exit 2;;
     esac
-    if [ "$cmd" = keep ]; then
-      [ "$key" = KEEP_PKGS ] && case "$PROFILE" in daily) conf_set KEEP_DAILY "\"$list\"";; balanced) conf_set KEEP_BALANCED "\"$list\"";; eco) conf_set KEEP_ECO "\"$list\"";; esac
-    fi
+    cache_refresh
     echo ok;;
   profile)
     p="$1"
@@ -135,80 +276,22 @@ case "$cmd" in
       *) echo "bad profile"; exit 2;;
     esac
     case "$p" in
-      daily)
-        # 日用：微信固定 + 自动识别机主常用软件（用缓存立即返回，后台重新识别）
-        common=$(common_cached)
-        target="com.tencent.mm dev.mapleai.code $common"
-        target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-        conf_set KEEP_DAILY "\"$target\""
-        up=4000;  cool=3513600; mid=2745600; uclamp=50;;
-      balanced) target="$KEEP_BALANCED"; up=6000;  cool=2649600; mid=1996800; uclamp=50;;
-      eco)      target="$KEEP_ECO";      up=10000; cool=2246400; mid=1555200; uclamp=30;;
+      daily)    up=4000;  cool=3513600; mid=2745600; uclamp=50;;
+      balanced) up=6000;  cool=2649600; mid=1996800; uclamp=50;;
+      eco)      up=10000; cool=2246400; mid=1555200; uclamp=30;;
     esac
-    load_conf
-    conf_set KEEP_PKGS "\"$target\""
     conf_set PROFILE "$p"
     conf_set WALT_UP "$up"
     conf_set COOL_MAX "$cool"
     conf_set COOL_MID "$mid"
     conf_set DEX_UCLAMP "$uclamp"
-    # 耗时的还原/应用放到后台执行，WebUI 立即返回，避免界面卡住
-    (
-      sleep 1
-      # 只有日用档才重新识别常用应用（usagestats 扫描较慢，放后台）
-      # 其它档位沿用各自固定的 target，不能重算成日用档名单
-      if [ "$p" = daily ]; then
-        common=$(common_refresh)
-        target="com.tencent.mm dev.mapleai.code $common"
-        target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-        conf_set KEEP_DAILY "\"$target\""
-        conf_set KEEP_PKGS "\"$target\""
-      fi
-      load_conf
-      allpkgs=$( { printf '%s\n' $KEEP_DAILY $KEEP_BALANCED $KEEP_ECO $KEEP_PKGS; snap_keep_pkgs; keep_all_list; } | sort -u | tr '\n' ' ')
-      if [ "$p" = eco ]; then
-        for kp in $allpkgs; do
-          list_has "$target" "$kp" || restrict_keep_pkg "$kp"
-        done
-      else
-        for kp in $allpkgs; do
-          list_has "$target" "$kp" || restore_pkg keep "$kp"
-        done
-      fi
-      load_conf
-      apply_feature walt
-      [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
-      apply_feature dex
-      sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
-      log "profile applied -> $p (keep=$target walt_up=$up cool=$cool mid=$mid uclamp=$uclamp)"
-    ) &
-    if command -v setsid >/dev/null 2>&1; then
-      : # setsid 已在子 shell 内部使用
-    fi
-    log "profile -> $p (pending apply, keep=$target)"
+    load_conf
+    apply_feature walt
+    apply_feature dex
+    cache_refresh
+    log "profile applied -> $p (walt_up=$up cool=$cool mid=$mid uclamp=$uclamp)"
+    oplog "模式切换：已切换到「$(profile_cn "$p")」，WALT ${up}µs / 大核 ${cool} / 中核 ${mid} / uclamp ${uclamp}% 已生效"
     echo ok;;
-  detectcommon)
-    # 立即返回当前名单，实际识别在后台进行
-    target="com.tencent.mm dev.mapleai.code $(common_cached)"
-    target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-    (
-      sleep 1
-      common=$(common_refresh)
-      target="com.tencent.mm dev.mapleai.code $common"
-      target=$(printf '%s\n' $target | awk '!seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
-      if [ "$PROFILE" = daily ]; then
-        for kp in $KEEP_PKGS; do list_has "$target" "$kp" || restore_pkg keep "$kp"; done
-        conf_set KEEP_PKGS "\"$target\""
-        load_conf
-        [ "$F_KEEPALIVE" = 1 ] && apply_feature keep
-      fi
-      conf_set KEEP_DAILY "\"$target\""
-      load_conf
-      sh "$MODDIR/scripts/status.sh" --emit > "$BASE/status.cache.tmp" 2>/dev/null && mv "$BASE/status.cache.tmp" "$BASE/status.cache"
-      log "detectcommon applied: $target"
-    ) &
-    log "detectcommon -> $target (pending)"
-    echo "$target";;
   update)
     case "${1:-info}" in
       info) sh "$MODDIR/scripts/update.sh" info;;
@@ -244,15 +327,16 @@ case "$cmd" in
   daemon)
     case "${1:-status}" in
       start) daemon_start;; stop) daemon_stop;;
-      restart) daemon_stop && daemon_start;;
+      restart) if daemon_stop && daemon_start; then oplog "守护进程：已重启"; fi;;
       status) if daemon_alive; then echo running; else echo stopped; fi;;
     esac;;
   watchdog)
     case "${1:-status}" in
       start) watchdog_start;; stop) watchdog_stop;;
-      restart) watchdog_stop && watchdog_start;;
+      restart) if watchdog_stop && watchdog_start; then oplog "看门狗：已重启"; fi;;
       status) if watchdog_alive; then echo running; else echo stopped; fi;;
     esac;;
   logtail) tail -n 30 "$LOG" 2>/dev/null;;
+  oplogtail) tail -n 40 "$OPLOG" 2>/dev/null;;
   *) echo "unknown cmd"; exit 2;;
 esac

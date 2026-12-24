@@ -114,42 +114,86 @@ apply_walt(){
   log "apply walt: up=${WALT_UP}us down=${WALT_DOWN}us (policy0+policy6)"
 }
 
-restrict_keep_pkg(){ # eco 档：把不在保活名单里的应用真正限制住（撤销白名单+禁止后台）
+# 消息白名单：只对用户勾选的应用放宽后台限制；取消勾选立即恢复系统默认
+wl_grant_one(){
   local p="$1" b
+  [ -n "$p" ] || return 0
   pkg_installed "$p" || return 0
-  keep_all_add "$p"
   snap_add keep wl "$p" "$(wl_has "$p")"
   snap_add keep bucket "$p" "$(bucket_of "$p")"
   snap_add keep appops "$p/RUN_IN_BACKGROUND" "$(appops_mode "$p" RUN_IN_BACKGROUND)"
   snap_add keep appops "$p/RUN_ANY_IN_BACKGROUND" "$(appops_mode "$p" RUN_ANY_IN_BACKGROUND)"
   snap_add keep appops "$p/AUTO_REVOKE_PERMISSIONS_IF_UNUSED" "$(appops_mode "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED)"
-  cmd deviceidle whitelist -"$p" >/dev/null 2>&1
-  cmd appops set "$p" RUN_IN_BACKGROUND ignore >/dev/null 2>&1
-  cmd appops set "$p" RUN_ANY_IN_BACKGROUND ignore >/dev/null 2>&1
+  cmd deviceidle whitelist +"$p" >/dev/null 2>&1
+  cmd appops set "$p" RUN_IN_BACKGROUND allow >/dev/null 2>&1
+  cmd appops set "$p" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
+  cmd appops set "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore >/dev/null 2>&1
   b=$(bucket_of "$p")
-  case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -lt 40 ] && am set-standby-bucket "$p" 40 >/dev/null 2>&1;; esac
-  am force-stop "$p" >/dev/null 2>&1
-  log "restrict: $p (whitelist off, run-bg ignore, bucket 40, force-stopped)"
+  case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -gt 20 ] && am set-standby-bucket "$p" active >/dev/null 2>&1;; esac
+}
+wl_revoke_pkg(){
+  local p="$1" b
+  [ -n "$p" ] || return 0
+  cmd deviceidle whitelist -"$p" >/dev/null 2>&1
+  cmd appops set "$p" RUN_IN_BACKGROUND default >/dev/null 2>&1
+  cmd appops set "$p" RUN_ANY_IN_BACKGROUND default >/dev/null 2>&1
+  cmd appops set "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED default >/dev/null 2>&1
+  # 系统默认 standby bucket 交还系统管理（active 作为初始档）
+  b=$(bucket_of "$p")
+  case "$b" in
+    ''|*[!0-9]*) ;;
+    *) am set-standby-bucket "$p" active >/dev/null 2>&1;;
+  esac
+  snap_del_pkg keep "$p"
+  log "wl revoke: $p (ops default, doze off, bucket reset)"
 }
 
 apply_keep(){
-  local p b
-  for p in $KEEP_PKGS; do
-    pkg_installed "$p" || continue
-    keep_all_add "$p"
-    snap_add keep wl "$p" "$(wl_has "$p")"
-    snap_add keep bucket "$p" "$(bucket_of "$p")"
-    snap_add keep appops "$p/RUN_IN_BACKGROUND" "$(appops_mode "$p" RUN_IN_BACKGROUND)"
-    snap_add keep appops "$p/RUN_ANY_IN_BACKGROUND" "$(appops_mode "$p" RUN_ANY_IN_BACKGROUND)"
-    snap_add keep appops "$p/AUTO_REVOKE_PERMISSIONS_IF_UNUSED" "$(appops_mode "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED)"
-    cmd deviceidle whitelist +"$p" >/dev/null 2>&1
-    cmd appops set "$p" RUN_IN_BACKGROUND allow >/dev/null 2>&1
-    cmd appops set "$p" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1
-    cmd appops set "$p" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore >/dev/null 2>&1
-    b=$(bucket_of "$p")
-    case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -gt 20 ] && am set-standby-bucket "$p" active >/dev/null 2>&1;; esac
-  done
-  log "apply keep: $(echo $KEEP_PKGS | wc -w) pkgs reinforced"
+  local p
+  for p in $MSG_WHITELIST; do wl_grant_one "$p"; done
+  log "apply msgwl: $(echo $MSG_WHITELIST | wc -w) pkgs"
+}
+
+# 游戏进入后台后的临时保护（固定 10 分钟，最多保留最近一个游戏）
+GAME_TEMP_PKG=$BASE/game_temp.pkg
+GAME_TEMP_UNTIL=$BASE/game_temp.until
+game_temp_release(){
+  local p
+  p=$(cat "$GAME_TEMP_PKG" 2>/dev/null)
+  [ -n "$p" ] || { rm -f "$GAME_TEMP_PKG" "$GAME_TEMP_UNTIL"; return 0; }
+  # 仅撤销临时保护记录；若该包同时是消息白名单则不动
+  if ! list_has "$MSG_WHITELIST" "$p"; then wl_revoke_pkg "$p"; fi
+  rm -f "$GAME_TEMP_PKG" "$GAME_TEMP_UNTIL"
+  log "game temp released: $p"
+}
+game_temp_start(){
+  local p="$1" old until
+  [ "$GAME_TEMP_ON" = 1 ] || return 0
+  [ -n "$p" ] || return 0
+  list_has "$MSG_WHITELIST" "$p" && return 0
+  pkg_installed "$p" || return 0
+  old=$(cat "$GAME_TEMP_PKG" 2>/dev/null)
+  if [ -n "$old" ]; then
+    [ "$old" = "$p" ] && return 0
+    game_temp_release
+  fi
+  wl_grant_one "$p"
+  printf '%s\n' "$p" > "$GAME_TEMP_PKG.tmp" && mv "$GAME_TEMP_PKG.tmp" "$GAME_TEMP_PKG"
+  until=$(( $(date +%s) + GAME_TEMP_MIN * 60 ))
+  printf '%s\n' "$until" > "$GAME_TEMP_UNTIL"
+  log "game temp protect: $p ${GAME_TEMP_MIN}min"
+}
+game_temp_tick(){
+  local p until now
+  [ -f "$GAME_TEMP_PKG" ] || [ -f "$GAME_TEMP_UNTIL" ] || return 0
+  until=$(cat "$GAME_TEMP_UNTIL" 2>/dev/null)
+  case "$until" in ''|*[!0-9]*) until=0;; esac
+  now=$(date +%s)
+  if [ "$now" -ge "$until" ]; then
+    p=$(cat "$GAME_TEMP_PKG" 2>/dev/null)
+    game_temp_release
+    log "game temp expired: $p"
+  fi
 }
 
 apply_dex(){

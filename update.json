@@ -1,9 +1,9 @@
 {
-  "version": "v1.5.3",
-  "title": "系统调度面板 v1.5.3",
-  "notes": "新增 CPU 频率调试二级页面：按簇设置 scaling_min/max_freq 并回读校验、持续重写锁定（可切换激进抢占模式）、全传感器温度监控与告警、小米专属 mi_thermald 暂停/恢复（非小米设备自动置灰）；明确区分「写入成功但被性能锁抢占回滚」并补充原版澎湃OS perflock 说明；CPU 频率调试二级页顶部加入免责声明；功能开关状态跟随持续重写锁定运行状态；首页 CPU 满载文字中文化；更新校验与看门狗、守护稳定性改进延续 v1.5.2。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/v1.5.3",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v1.5.3/release/Alone_panel-v1.5.3.zip",
+  "version": "V2.0.0",
+  "title": "系统调度面板 V2.0.0",
+  "notes": "V2.0.0 正式版：全新视界风格界面（顶部精简信息栏 + 底部悬浮导航：总览/性能/后台/调试）；总览页三档模式（日用/均衡/省电）即点即生效并附策略说明，底部「应用整套策略」按当前配置逐项下发；性能页折叠卡片化，新增「应用刷新率设置」仅处理刷新率与游戏锁 120 帧；后台策略重构为手动消息白名单（默认仅微信），取消勾选立即恢复系统默认，游戏仅 10 分钟临时保护；统一应用选择页（中文名+包名搜索、显示系统应用）；调试页 Terminal 状态条中文操作日志默认收起，新增独立赞赏支持卡片；守护轻量化，状态按需生成，后台 CPU 占用大幅降低。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.0",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.0/release/Alone_panel-V2.0.0.zip",
   "mandatory": false,
   "published": "2026-12-24"
 }
