@@ -37,12 +37,17 @@ valid_ver(){
   case "$1" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) return 1;; *) return 0;; esac
 }
 cur_ver(){ sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1; }
+# 版本规范化：去空白与 v/V 前缀，只保留数字点分（2.0.1）
+ver_core(){ printf '%s' "$1" | tr -d ' \t\r\n' | sed 's/^[vV]//'; }
+# 展示统一大写 V 前缀
+ver_disp(){ _vdd=$(ver_core "$1"); [ -n "$_vdd" ] && printf 'V%s' "$_vdd" || printf '%s' "$1"; }
 
 ver_gt(){
-  [ -z "$1" ] && return 1
-  [ "$1" = "$2" ] && return 1
-  local _va _vb _vi _vA _vB
-  _va=$(printf '%s' "$1" | sed 's/^v//'); _vb=$(printf '%s' "$2" | sed 's/^v//')
+  [ -n "$1" ] || return 1
+  _va=$(ver_core "$1"); _vb=$(ver_core "$2")
+  [ -n "$_vb" ] || return 0
+  [ "$_va" = "$_vb" ] && return 1
+  local _vi _vA _vB
   _vi=1
   while [ "$_vi" -le 4 ]; do
     _vA=$(printf '%s' "$_va" | cut -d. -f"$_vi"); _vB=$(printf '%s' "$_vb" | cut -d. -f"$_vi")
@@ -171,12 +176,12 @@ case "${1:-info}" in
     case "$3" in ''|*[!0-9a-fA-F]*) echo badhash; exit 2;; esac
     [ ${#3} -eq 64 ] || { echo badhash; exit 2; }
     mkdir -p "$BASE"
-    _tv=$(printf '%s' "$2" | sed 's/^v//')
+    _tv=$(ver_core "$2")
     if [ -f "$TRUST" ]; then
-      awk -v v="$_tv" 'BEGIN{OFS=" "} /^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); if(k==v) next; print}' "$TRUST" > "$TRUST.tmp" && mv "$TRUST.tmp" "$TRUST"
+      awk -v v="$_tv" 'BEGIN{OFS=" "} /^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^[vV]/,"",k); if(k==v) next; print}' "$TRUST" > "$TRUST.tmp" && mv "$TRUST.tmp" "$TRUST"
     fi
     _th=$(printf '%s' "$3" | tr 'A-F' 'a-f')
-    printf '%s %s\n' "$2" "$_th" >> "$TRUST"
+    printf '%s %s\n' "$(ver_disp "$2")" "$_th" >> "$TRUST"
     chmod 600 "$TRUST"
     ulog "trust: $2 = $3"
     echo ok;;

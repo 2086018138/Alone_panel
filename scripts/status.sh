@@ -134,7 +134,7 @@ GT_LEFT=0
 [ "$GT_UNTIL" -gt "$_now" ] && GT_LEFT=$((GT_UNTIL - _now))
 
 printf '{'
-printf '"ver":"V2.0.0","daemon":%s,' "$(daemon_json)"
+printf '"ver":"V2.0.1","daemon":%s,' "$(daemon_json)"
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"

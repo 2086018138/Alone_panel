@@ -363,7 +363,7 @@ function checkUpdate(silent){
     },30000,1500);
   }).then(function(j){
     UPD=j;updFresh=true;
-    if(!silent)toast(j.update?("发现新版本 "+j.latest):"已是最新版本");
+    if(!silent)toast(j.update?("发现新版本 "+verLabel(j.latest)):"已是最新版本");
   }).catch(function(e){
     UPD=Object.assign({},UPD||{},{pending:false,error:updateError(e)});
     if(!silent)toast("检查失败："+UPD.error);
@@ -423,20 +423,27 @@ function updateBodyHtml(){
   var label=updateAction==="check"?"检查中…":up.error?"检查失败":up.pending?"上次检查待完成（缓存）":updFresh?"检查完成":"缓存结果 · 请检查";
   var h='<div class="note" style="margin-top:0">更新状态：<b class="'+(up.error?'bad':'')+'">'+esc(label)+'</b></div>';
   var hasNew=!!(validUpdateVersion(up.latest)&&verGt(up.latest,verCore()));
-  h+='<div class="stats"><div class="stat wide"><span class="label">当前版本</span><span class="value">'+esc(modVer())+'</span></div>'+stat(updFresh?(hasNew?"最新版本":"更新状态"):"上次结果（缓存）",hasNew?up.latest:"已是最新")+stat("检查时间",checkedTime(up.checkedAt)?fmtShortTime(checkedTime(up.checkedAt)):"尚无有效检查时间")+'</div>';
+  h+='<div class="stats"><div class="stat wide"><span class="label">当前版本</span><span class="value">'+esc(modVer())+'</span></div>'+stat(updFresh?(hasNew?"最新版本":"更新状态"):"上次结果（缓存）",hasNew?verLabel(up.latest):"已是最新")+stat("检查时间",checkedTime(up.checkedAt)?fmtShortTime(checkedTime(up.checkedAt)):"尚无有效检查时间")+'</div>';
   if(up.error)h+='<div class="note">检查失败：'+esc(up.error)+'</div>';
-  if(up.notes)h+='<div class="hl mint">'+esc(up.notes)+'</div>';
-  var versions=UPOL.trustedVersions.slice();
-  if(validUpdateVersion(up.latest)&&versions.indexOf(up.latest)===-1)versions.unshift(up.latest);
-  if(versions.indexOf(selectedUpdateVersion)===-1)selectedUpdateVersion=versions[0]||"";
-  h+='<div class="row"><span class="lab">选择版本</span><select id="updateVersion" data-act="upversion" aria-label="下载版本" style="flex:1;min-width:0"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(v)+(UPOL.trustedVersions.indexOf(v)===-1?'（未信任）':'（本地白名单）')+'</option>';}).join("")+'</select></div>';
+  if(hasNew&&up.notes)h+='<div class="hl mint">'+esc(up.notes)+'</div>';
+  var rawVers=UPOL.trustedVersions.slice();
+  if(validUpdateVersion(up.latest))rawVers.push(up.latest);
+  var seen={},versions=[];
+  rawVers.forEach(function(v){var k=verLabel(v).toUpperCase();if(!k||seen[k])return;seen[k]=1;versions.push(v);});
+  versions.sort(function(a,b){return verGt(a,b)?-1:(verGt(b,a)?1:0);});
+  if(versions.indexOf(selectedUpdateVersion)===-1){
+    var pick="",pc=verCore();
+    for(var vi=0;vi<versions.length;vi++){if(verLabel(versions[vi]).toUpperCase()===pc.toUpperCase()){pick=versions[vi];break;}}
+    selectedUpdateVersion=pick||versions[0]||"";
+  }
+  h+='<div class="row"><span class="lab">选择版本</span><select id="updateVersion" data-act="upversion" aria-label="下载版本" style="flex:1;min-width:0"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){var trusted=UPOL.trustedVersions.some(function(t){return verLabel(t).toUpperCase()===verLabel(v).toUpperCase();});return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(verLabel(v))+(trusted?'（本地白名单）':'（未信任）')+'</option>';}).join("")+'</select></div>';
   h+='<div class="row"><button class="btn small" data-act="updl"'+(updateAction||!validUpdateVersion(selectedUpdateVersion)?' disabled':'')+'>仅下载并校验</button><button class="btn small" data-act="upinstall"'+(updateAction||!canInstallUpdate()?' disabled':'')+'>确认安装</button></div>';
   h+='<div class="row"><button class="btn small ghost" data-act="upcheck"'+(updateAction?' disabled':'')+'>检查更新</button><button class="btn small ghost" data-act="upweb">查看发布页</button></div>';
   h+='<div class="note">'+esc(UPOL.installBlocked?"安装已锁定（存在 update.install-blocked 锁文件）":"安装需要单独确认")+'</div>';
   if(policyError)h+='<div class="note">策略读取失败，安装保持锁定：'+esc(policyError)+'</div>';
   h+='<div class="note">校验策略：本地 SHA-256 白名单（local-sha256）。只有预先独立核实并登记在本机白名单中的版本可通过校验；下载文件自身的散列不能证明其可信。未信任版本可仅下载并查看拒绝原因。</div>';
   h+='<div class="note">'+esc(downloadMessage(UDL))+'</div>';
-  if(UDL.ver)h+='<div class="note">下载版本：'+esc(UDL.ver)+'</div>';
+  if(UDL.ver)h+='<div class="note">下载版本：'+esc(verLabel(UDL.ver))+'</div>';
   if(UDL.sha256)h+='<div class="note" style="overflow-wrap:anywhere">SHA-256：'+esc(UDL.sha256)+'</div>';
   return h;
 }
@@ -457,8 +464,9 @@ function showWelcome(){
   w.addEventListener("click",dismiss);
   setTimeout(dismiss,1800);
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.0";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.1";}
 function modVer(){return "Alone_panel "+verCore();}
+function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
 function verGt(a,b){
   var x=String(a||"").replace(/^v/i,"").split("."),y=String(b||"").replace(/^v/i,"").split("."),i,xi,yi;
   for(i=0;i<3;i++){
@@ -850,7 +858,7 @@ function renderDebug(){
   h+=acc("dbg-logtags","layers","p","高频调试日志降噪","已静默 "+lgOn+" / "+(lg.tags||[]).length+" 个 tag · logd "+(lg.cfg_size||"—"),'<label class="sw" data-act="noop">'+swi("F_LOGS",f.logs)+'</label>',lgBody);
   var up=UPD||{};
   var dHasNew=!!(validUpdateVersion(up.latest)&&verGt(up.latest,verCore()));
-  h+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+up.latest):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
+  h+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
   var rs='<div class="note" style="margin-top:0">一键还原会按快照恢复本模块改过的所有系统设置与组件状态。</div><div class="row"><button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>';
   h+=acc("dbg-restore","reset","r","恢复与还原","按快照还原全部系统改动","",rs);
   var ab='<div class="redbox" style="margin-top:0">本模块涉及刷新率/调频/组件禁用等系统级修改，刷入即视为已知晓并自愿承担全部风险；不同机型/ROM 兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。温控保护(mi_thermald)始终优先。异常时卸载本模块即自动还原全部改动。</div>';

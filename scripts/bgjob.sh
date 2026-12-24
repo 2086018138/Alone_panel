@@ -27,11 +27,16 @@ valid_ver(){
 }
 json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n\r' '  '; }
 cur_ver(){ sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1; }
+# 版本规范化：去空白与 v/V 前缀，只保留数字点分（2.0.1）
+ver_core(){ printf '%s' "$1" | tr -d ' \t\r\n' | sed 's/^[vV]//'; }
+# 展示统一大写 V 前缀
+ver_disp(){ _vdd=$(ver_core "$1"); [ -n "$_vdd" ] && printf 'V%s' "$_vdd" || printf '%s' "$1"; }
 
 ver_gt(){
-  [ -z "$1" ] && return 1
-  [ "$1" = "$2" ] && return 1
-  _vga=$(printf '%s' "$1" | sed 's/^v//'); _vgb=$(printf '%s' "$2" | sed 's/^v//')
+  [ -n "$1" ] || return 1
+  _vga=$(ver_core "$1"); _vgb=$(ver_core "$2")
+  [ -n "$_vgb" ] || return 0
+  [ "$_vga" = "$_vgb" ] && return 1
   _vgi=1
   while [ "$_vgi" -le 4 ]; do
     _vgA=$(printf '%s' "$_vga" | cut -d. -f"$_vgi"); _vgB=$(printf '%s' "$_vgb" | cut -d. -f"$_vgi")
@@ -52,9 +57,10 @@ sha_file(){
   elif [ -x /data/adb/ksu/bin/busybox ]; then /data/adb/ksu/bin/busybox sha256sum "$1"
   else busybox sha256sum "$1"; fi 2>/dev/null | awk '{print $1}'
 }
-trusted_of(){ # ver -> sha256
+trusted_of(){ # ver -> sha256（比较时忽略前缀 v/V）
   [ -f "$TRUST" ] || return 1
-  awk -v v="$1" '!/^[[:space:]]*#/ && NF>=2 {k=$1; sub(/^v/,"",k); vv=v; sub(/^v/,"",vv); if(k==vv) h=$2} END{if(h!="") print h}' "$TRUST"
+  _tov=$(ver_core "$1")
+  awk -v v="$_tov" '!/^[[:space:]]*#/ && NF>=2 {k=$1; sub(/^[vV]/,"",k); if(k==v) h=$2} END{if(h!="") print h}' "$TRUST"
 }
 # Sync the official release whitelist from the repository over GitHub HTTPS
 # when a local entry for the target version is missing (e.g. fresh install).
@@ -67,14 +73,14 @@ sync_trust(){ # ver
   for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$RAW" "$PROXY_RAW"; do
     _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256" 2>/dev/null)
     [ -n "$_str" ] || continue
-    _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
+    _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^[vV]/,"",k); w=v; sub(/^[vV]/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
     [ -n "$_sth" ] && break
   done
   [ -n "$_sth" ] || return 1
   _sth=$(printf '%s' "$_sth" | tr 'A-F' 'a-f')
   [ -f "$TRUST" ] || printf '# Version SHA256; only independently verified packages may be trusted.\n' > "$TRUST"
-  awk -v v="$_stv" '/^[[:space:]]*#/ {print; next} NF>=2 {k=$1; sub(/^v/,"",k); w=v; sub(/^v/,"",w); if(tolower(k)!=tolower(w)) print}' "$TRUST" > "$TRUST.tmp" 2>/dev/null && mv "$TRUST.tmp" "$TRUST"
-  printf '%s %s\n' "$_stv" "$_sth" >> "$TRUST"
+  awk -v v="$_stv" '/^[[:space:]]*#/ {print; next} NF>=2 {k=$1; sub(/^[vV]/,"",k); w=v; sub(/^[vV]/,"",w); if(tolower(k)!=tolower(w)) print}' "$TRUST" > "$TRUST.tmp" 2>/dev/null && mv "$TRUST.tmp" "$TRUST"
+  printf '%s %s\n' "$(ver_disp "$_stv")" "$_sth" >> "$TRUST"
   chmod 600 "$TRUST"
   ulog "trust: synced $_stv from repo whitelist"
   return 0
@@ -132,7 +138,7 @@ dl_candidates(){
 job_check(){
   _jccv=""; _jcnew=""; _jcraw=""; _jctitle=""; _jcnotes=""; _jcurl=""; _jcmand=""; _jcdl=""
   cv="$_jccv"; new="$_jcnew"; raw="$_jcraw"; title="$_jctitle"; notes="$_jcnotes"; url="$_jcurl"; mand="$_jcmand"; dl="$_jcdl"
-  cv=$(cur_ver)
+  cv=$(ver_disp "$(cur_ver)")
   new=$(probe_latest)
   if [ -z "$new" ]; then
     printf '{"ok":false,"error":"无法连接更新源"}' > "$INFO.tmp" && mv "$INFO.tmp" "$INFO"
@@ -150,6 +156,7 @@ job_check(){
   [ -z "$notes" ] && notes=""
   [ -z "$url" ] && url="https://github.com/$REPO/releases"
   valid_ver "$new" || { printf '{"ok":false,"error":"invalid version"}' > "$INFO"; rm -f "$BASE/update.check.lock"; return 2; }
+  new=$(ver_disp "$new")
   title=$(json_escape "$title"); notes=$(json_escape "$notes"); url=$(json_escape "$url")
   dl=$(dl_candidates "$new" | head -1)
   if ver_gt "$new" "$cv"; then
@@ -175,7 +182,7 @@ job_download(){
     rm -f "$BASE/update.dl.lock"
     return 0
   fi
-  _dltag=$(printf '%s' "$_dlver" | sed 's/^v//')
+  _dltag=$(ver_disp "$_dlver")
   _dlout="$DL/Alone_panel-$_dltag.zip.part"
   _dlfinal="$DL/Alone_panel-$_dltag.zip"
   rm -f "$_dlout"

@@ -1,9 +1,9 @@
 {
-  "version": "V2.0.0",
-  "title": "系统调度面板 V2.0.0",
-  "notes": "V2.0.0 正式版：全新视界风格界面（顶部精简信息栏 + 底部悬浮导航：总览/性能/后台/调试）；总览页三档模式（日用/均衡/省电）即点即生效并附策略说明，底部「应用整套策略」按当前配置逐项下发；性能页折叠卡片化，新增「应用刷新率设置」仅处理刷新率与游戏锁 120 帧；后台策略重构为手动消息白名单（默认仅微信），取消勾选立即恢复系统默认，游戏仅 10 分钟临时保护；统一应用选择页（中文名+包名搜索、显示系统应用）；调试页 Terminal 状态条中文操作日志默认收起，新增独立赞赏支持卡片；守护轻量化，状态按需生成，后台 CPU 占用大幅降低。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.0",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.0/release/Alone_panel-V2.0.0.zip",
+  "version": "V2.0.1",
+  "title": "系统调度面板 V2.0.1",
+  "notes": "V2.0.1 修复版：统一版本号规范（V 前缀、主.次.修 三段式）；修复版本比较忽略大小写前缀导致 V2.0.0 被误判低于 v1.5.x（误报“发现新版本 v1.5.3”）的问题；版本下拉去重并按版本号从新到旧排序。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.1",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.1/release/Alone_panel-V2.0.1.zip",
   "mandatory": false,
   "published": "2026-12-24"
 }
