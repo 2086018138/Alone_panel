@@ -6,6 +6,12 @@ load_conf
 
 restore_line(){ # feature kind key value
   local f="$1" k="$2" key="$3" v="$4" p op w h r
+  # 快照里若是命令失败输出（非法原值）则不写回系统，避免把垃圾值写进 settings
+  case "$v" in
+    cmd:*|*"Failure calling service"*|*"Failed transaction"*|*"Exception occurred"*|*"Permission Denial"*)
+      log "restore skip invalid value: $f $key = [$v]"
+      return 0;;
+  esac
   case "$k" in
     setting_sys)
       if [ "$v" = "null" ] || [ -z "$v" ]; then settings delete system "$key" >/dev/null 2>&1; else settings put system "$key" "$v" >/dev/null 2>&1; fi;;

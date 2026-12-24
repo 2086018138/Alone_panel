@@ -7,13 +7,13 @@ load_conf
 apply_sf(){
   local res w h
   res=$(sf_res); res=${res:-1080x2400}; w=${res%x*}; h=${res#*x}
-  snap_add sf setting_sys peak_refresh_rate "$(settings get system peak_refresh_rate)"
-  snap_add sf setting_sys min_refresh_rate "$(settings get system min_refresh_rate)"
-  snap_add sf setting_sys plugin_refresh_rate "$(settings get system plugin_refresh_rate)"
-  snap_add sf setting_sec user_refresh_rate "$(settings get secure user_refresh_rate)"
-  snap_add sf setting_sec miui_refresh_rate "$(settings get secure miui_refresh_rate)"
+  snap_add sf setting_sys peak_refresh_rate "$(sget system peak_refresh_rate)"
+  snap_add sf setting_sys min_refresh_rate "$(sget system min_refresh_rate)"
+  snap_add sf setting_sys plugin_refresh_rate "$(sget system plugin_refresh_rate)"
+  snap_add sf setting_sec user_refresh_rate "$(sget secure user_refresh_rate)"
+  snap_add sf setting_sec miui_refresh_rate "$(sget secure miui_refresh_rate)"
   snap_add sf displaymode pref "$(pref_norm)"
-  snap_add sf setting_sys thermal_limit_refresh_rate "$(settings get system thermal_limit_refresh_rate)"
+  snap_add sf setting_sys thermal_limit_refresh_rate "$(sget system thermal_limit_refresh_rate)"
   if [ "$(in_game)" = 1 ]; then
     # 游戏内只写 MIUI 的「场景 fps 通道」plugin_refresh_rate=120 → SceneFps 120，
     # 实测 sgamece 不闪退、不 relaunch。绝不写 min_refresh_rate，也不调
@@ -22,7 +22,7 @@ apply_sf(){
     settings put system plugin_refresh_rate 120
     # MIUI 温控会写 thermal_limit_refresh_rate=60（约 8 分钟后），把刷新率死死压到 60，
     # plugin_refresh_rate=120 压不过它 → 游戏内清掉，退出后还原（见下）
-    tl=$(settings get system thermal_limit_refresh_rate)
+    tl=$(sget system thermal_limit_refresh_rate)
     if [ "$tl" != "0" ] && [ -n "$tl" ]; then
       settings put system thermal_limit_refresh_rate 0
       log "apply sf: GAME cleared thermal_limit_refresh_rate (was $tl)"
@@ -38,7 +38,7 @@ apply_sf(){
   # 退出游戏后把温控刷新率限制还原成原值（出厂为 0；若 MIUI 温控自己设了就保持它的值）
   snapv=$(grep -F "$(printf 'sf\tsetting_sys\tthermal_limit_refresh_rate\t')" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
   if [ -n "$snapv" ]; then
-    cur=$(settings get system thermal_limit_refresh_rate)
+    cur=$(sget system thermal_limit_refresh_rate)
     if [ "$cur" != "$snapv" ] && [ "$cur" = "0" ]; then
       settings put system thermal_limit_refresh_rate "$snapv"
       log "apply sf: restored thermal_limit_refresh_rate -> $snapv"
@@ -52,7 +52,7 @@ apply_sf(){
 
 apply_smart(){
   local p
-  snap_add smart setting_sys is_smart_fps "$(settings get system is_smart_fps)"
+  snap_add smart setting_sys is_smart_fps "$(sget system is_smart_fps)"
   snap_add smart matchpref pref "$(match_pref)"
   for p in ro.surface_flinger.use_content_detection_for_refresh_rate \
            vendor.display.enable_idle_content_fps_hint \
@@ -310,12 +310,27 @@ apply_game(){
   log "apply game: $(echo $GAME_PKGS | wc -w) games watched, sf game override=120"
 }
 
+# 该功能开关是否为开启状态（0/1）
+feat_enabled(){ case "$1" in
+  sf) [ "${F_SF:-0}" = 1 ];; smart) [ "${F_SMART:-0}" = 1 ];; debloat) [ "${F_DEBLOAT:-0}" = 1 ];;
+  walt) [ "${F_WALT:-0}" = 1 ];; services) [ "${F_SERVICES:-0}" = 1 ];; keep) [ "${F_KEEPALIVE:-0}" = 1 ];;
+  dex) [ "${F_DEX2OAT:-0}" = 1 ];; logs) [ "${F_LOGS:-0}" = 1 ];; game) [ "${F_GAME:-0}" = 1 ];;
+  cool) [ "${F_COOL:-0}" = 1 ];; cpufreq) [ "${F_CPUFREQ:-0}" = 1 ];; *) return 0;; esac; }
+# 只应用开关为 1 的功能（一键还原后所有开关为 0，此处不会重放任何策略）
+apply_enabled_all(){
+  local f
+  for f in sf smart game cool walt services debloat dex logs keep cpufreq; do
+    feat_enabled "$f" || continue
+    apply_feature "$f"
+  done
+}
+
 apply_feature(){
   case "$1" in
     sf) apply_sf;; smart) apply_smart;; debloat) apply_debloat;; walt) apply_walt;;
     services) apply_services;; keep) apply_keep;; dex) apply_dex;; logs) apply_logs;; game) apply_game;; cool) apply_cool;;
     cpufreq) sh "$MODDIR/scripts/cpufreq.sh" apply;;
-    all) apply_sf; apply_smart; apply_debloat; apply_walt; apply_services; apply_keep; apply_dex; apply_logs; apply_game; apply_cool; sh "$MODDIR/scripts/cpufreq.sh" apply;;
+    all) apply_enabled_all;;
     *) echo "unknown feature: $1" >&2; return 2;;
   esac
 }

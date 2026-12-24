@@ -81,7 +81,7 @@ case "$cmd" in
     esac
     echo ok;;
   init) mkdir -p "$BASE" "$SNAP"; load_conf; chmod 755 "$MODDIR/scripts/"*.sh 2>/dev/null; echo ok;;
-  boot-apply) apply_feature all; cache_refresh; daemon_start;;
+  boot-apply) apply_enabled_all; cache_refresh; daemon_start;;
   apply)
     # 只允许按功能名应用，未传功能名时报错，避免误触发全局整套
     case "${1:-}" in
@@ -132,10 +132,25 @@ case "$cmd" in
     echo ok;;
   restore)
     if [ "${1:-all}" = "all" ]; then
+      # 一键还原：先停看门狗与守护，避免还原过程中/还原后被守护重新下发策略
+      watchdog_halt >/dev/null 2>&1
+      daemon_halt >/dev/null 2>&1
       restore_all
       sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
-      conf_set F_CPULOCK 0
       sh "$MODDIR/scripts/thermal.sh" thermald resume >/dev/null 2>&1
+      # 所有功能开关复位为关闭，确保守护/开机都不会再重放策略
+      for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_CPULOCK F_CPULOCK_AGGR COOL_AUTO; do
+        conf_set "$k" 0
+      done
+      # 清理运行期临时文件（游戏临时保护 / 温控护档记录）
+      rm -f "$BASE/game_temp.pkg" "$BASE/game_temp.until" "$BASE/cool.step" "$BASE/cool.last_down" "$BASE/msgwl.migrate.need"
+      load_conf
+      rm -f "$BASE/status.cache"
+      # 守护仅保留心跳（所有开关为 0，不会重放任何策略），面板状态仍可正常查看
+      daemon_start >/dev/null 2>&1
+      oplog "一键还原：全部改动已还原为系统原值，所有开关已关闭，守护不再重放策略"
+      echo ok
+      exit 0
     else
       restore_feature "$1"
       if [ "$1" = "cpufreq" ]; then

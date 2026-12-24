@@ -149,6 +149,16 @@ gp_c(){ local v; v=$(getprop "$1" 2>/dev/null); printf '%s' "$v"; }
 # ---- snapshot: lines "feature<TAB>kind<TAB>key<TAB>original_value" ----
 snap_add(){ # feature kind key value  (first-write wins)
   local f="$1" k="$2" key="$3" v="$4" pat
+  # 拒绝把系统命令失败输出当成"原值"写入快照（否则一键还原时会写回垃圾值）
+  case "$v" in
+    cmd:*|*"Failure calling service"*|*"Failed transaction"*|*"Exception occurred"*|*"Permission Denial"*)
+      log "snap skip invalid value: $f $key = [$v]"
+      return 0;;
+  esac
+  case "$k" in
+    setting_sys|setting_sec)
+      [ -n "$v" ] || { log "snap skip empty value: $f $key"; return 0; };; # 空串同样视为读取失败
+  esac
   mkdir -p "$SNAP"; touch "$SNAP/$f.kv"
   pat=$(printf '\t%s\t%s\t' "$k" "$key")
   grep -qF "$pat" "$SNAP/$f.kv" || printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$SNAP/$f.kv"

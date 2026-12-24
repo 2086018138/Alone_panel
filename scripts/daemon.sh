@@ -147,16 +147,20 @@ while :; do
     if [ "$F_KEEPALIVE" = 1 ]; then
       for p in $MSG_WHITELIST; do
         pkg_installed "$p" || continue
-        [ "$(wl_has "$p")" = 1 ] || cmd deviceidle whitelist +"$p" >/dev/null 2>&1
+        # 重新下发前先写快照，保证"一键还原"一定能还原这些项
+        [ "$(wl_has "$p")" = 1 ] || wl_grant_one "$p"
         b=$(bucket_of "$p")
-        case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -gt 20 ] && am set-standby-bucket "$p" active >/dev/null 2>&1;; esac
+        case "$b" in ''|*[!0-9]*) ;; *) [ "$b" -gt 20 ] && { snap_add keep bucket "$p" "$b"; am set-standby-bucket "$p" active >/dev/null 2>&1; };; esac
       done
     fi
     for f in debloat services; do
       [ "$f" = debloat ] && { [ "$F_DEBLOAT" = 1 ] || continue; list=$DEBLOAT_PKGS; }
       [ "$f" = services ] && { [ "$F_SERVICES" = 1 ] || continue; list=$SERVICES_PKGS; }
       for p in $list; do
-        [ "$(pkg_enabled "$p")" = 0 ] || { pm disable-user --user 0 "$p" >/dev/null 2>&1; log "$f: re-disabled $p"; }
+        [ "$(pkg_enabled "$p")" = 0 ] || {
+          snap_add "$f" pm "$p" "$(pkg_enabled "$p")"
+          pm disable-user --user 0 "$p" >/dev/null 2>&1; log "$f: re-disabled $p"
+        }
       done
     done
   fi
