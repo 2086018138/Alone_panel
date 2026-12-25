@@ -1,9 +1,9 @@
 {
-  "version": "v2.0.13",
-  "title": "系统调度面板 V2.0.13",
-  "notes": "V2.0.13 更新：1) 更新通道改为国内镜像（jsDelivr CDN、gh-proxy、ghproxy 加速），检查更新与下载安装包不再直连 GitHub，国内网络可直接使用；2) 更新面板「查看发布页」同样走国内镜像；3) 重新生成当前版本界面截图；4) 版本号 V2.0.13。",
-  "url": "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/tag/V2.0.13",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.13/release/Alone_panel-V2.0.13.zip",
+  "version": "v2.0.14",
+  "title": "系统调度面板 V2.0.14",
+  "notes": "V2.0.14 更新：1) 更新通道改为国内镜像（jsDelivr CDN、gh-proxy、ghproxy 加速），检查更新与下载安装包不再直连 GitHub，国内网络可直接使用；2) 更新面板「查看发布页」同样走国内镜像；3) 重新生成当前版本界面截图；4) 版本号 V2.0.14。",
+  "url": "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/tag/V2.0.14",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.14/release/Alone_panel-V2.0.14.zip",
   "mandatory": false,
   "published": "2026-12-26"
 }

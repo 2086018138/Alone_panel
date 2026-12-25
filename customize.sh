@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.13）"
+ui_print " 系统调度面板（Alone_panel V2.0.14）"
 ui_print " 作者：陈神"
 ui_print "********************************"
 ui_print "- 功能：游戏自动识别锁设备最高刷新率 / 日常可选刷新率 / 温控优先限频"
