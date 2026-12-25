@@ -1,9 +1,9 @@
 {
-  "version": "v2.0.3",
-  "title": "系统调度面板 V2.0.3",
-  "notes": "V2.0.3 修复版：修复卸载时「一键还原」被打断导致系统改动残留的问题——uninstall.sh 改为先停看门狗/守护、直接逐项还原（不重启守护、不受重启抢占），并逐条回读校验（ok/fail/skip）；只有全部校验通过才清理状态目录，失败则保留快照可重试；还原结果另写到 /data/adb/Alone_panel_uninstall.log；新增 module_status 运行状态文件（启动/退出/每 5 分钟更新，不含心跳刷屏）。",
-  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.3",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v2.0.3/release/Alone_panel-v2.0.3.zip",
+  "version": "v2.0.12",
+  "title": "系统调度面板 V2.0.12",
+  "notes": "V2.0.12 更新：1) 刷新率可选档位——日常可选 自适应/60/90/120/144（按本机屏幕支持动态列出），游戏内自动锁到设备最高刷新率不再写死 120；2) 修复一键还原残留：settings/cmd/pm/am/dumpsys 在读取循环里会被 app_process 报 Failed transaction，导致写入与回读整片误判失败；并修正 null 快照值比较不等，真机实测一键还原 53 项全部确认、快照清空；3) 日志降噪：一键扫描当前最刷屏的日志并动态屏蔽（抓到几个屏蔽几个），属性静默实测生效；4) CPU 频率调试不再出现在「应用整套策略」与操作日志里，独立使用；5) 全站文案改为通俗中文、统一卡片排版；6) 顶部适配状态栏与挖孔，页面整体下移不被遮挡。",
+  "url": "https://github.com/2086018138/Alone_panel/releases/tag/V2.0.12",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@v2.0.12/release/Alone_panel-v2.0.12.zip",
   "mandatory": false,
-  "published": "2026-12-24"
+  "published": "2026-12-26"
 }

@@ -29,12 +29,12 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{min-height:100%}
-body{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 38%,var(--bg3) 100%) fixed;color:var(--text);font:14px/1.55 -apple-system,"MiSans","HarmonyOS Sans SC","Noto Sans SC",system-ui,sans-serif;padding:0 12px calc(108px + env(safe-area-inset-bottom))}
+body{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 38%,var(--bg3) 100%) fixed;color:var(--text);font:14px/1.55 -apple-system,"MiSans","HarmonyOS Sans SC","Noto Sans SC",system-ui,sans-serif;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(108px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 body::before{content:"";position:fixed;top:-120px;right:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(91,140,255,.26),transparent 70%);pointer-events:none;z-index:0}
 body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,240,.15),transparent 70%);pointer-events:none;z-index:0}
 .wrap{max-width:600px;margin:0 auto;position:relative;z-index:1;display:flex;flex-direction:column;gap:12px}
-.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:14px 2px 10px;background:linear-gradient(180deg,var(--bg1) 0%,rgba(233,241,255,.86) 62%,rgba(233,241,255,0) 100%)}
-@media (prefers-color-scheme: dark){.topbar{background:linear-gradient(180deg,var(--bg1) 0%,rgba(14,19,32,.86) 62%,rgba(14,19,32,0) 100%)}}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(14px + max(env(safe-area-inset-top,0px),20px)) 2px 10px;background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 88%,rgba(233,241,255,0) 100%)}
+@media (prefers-color-scheme: dark){.topbar{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 88%,rgba(14,19,32,0) 100%)}}
 .topbar .ttl{flex:1;min-width:0}
 .topbar .ttl b{font-size:21px;font-weight:800;letter-spacing:.4px;display:block;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar .ttl small{font-size:11px;color:var(--text2);display:block;margin-top:2px;line-height:1.45;white-space:normal;word-break:break-word}
@@ -60,19 +60,24 @@ body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--green);display:block}
 .pill.warn{color:var(--orange)}
 .pill.warn i{background:var(--orange)}
+.pill.busy{color:var(--accent)}
+.pill.busy i{background:var(--accent);animation:pulse 1.2s ease-in-out infinite}
+.pill.unk{color:var(--text3)}
+.pill.unk i{background:var(--text3)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 #banner{display:none;background:var(--orange-soft);color:var(--orange);border-radius:16px;padding:10px 12px;font-size:12px}
 .card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.65)}
 @media (prefers-color-scheme: dark){.card{border-color:rgba(255,255,255,.05)}}
 .card.off{opacity:.6}
 .acc{padding:0;overflow:hidden}
-.acchead{display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer;user-select:none}
+.acchead{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;cursor:pointer;user-select:none}
 .ic{width:40px;height:40px;flex:none;border-radius:14px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center}
 .ic svg{width:22px;height:22px;display:block}
 .ic.g{background:var(--green-soft);color:var(--green)}
 .ic.o{background:var(--orange-soft);color:var(--orange)}
 .ic.p{background:var(--purple-soft);color:var(--purple)}
 .ic.r{background:var(--red-soft);color:var(--red)}
-.acchead .t{flex:1;min-width:0}
+.acchead .t{flex:1 1 auto;min-width:0}
 .acchead .t b{font-size:15px;font-weight:700;display:block;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acchead .t span{font-size:11.5px;color:var(--text3);display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chev{flex:none;color:var(--text3);display:flex;align-items:center;justify-content:center;width:18px}
@@ -105,6 +110,14 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .sw span:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(30,60,120,.3);transition:.22s}
 .sw input:checked+span{background:linear-gradient(180deg,#4a84ff,#2f6bff)}
 .sw input:checked+span:before{transform:translateX(18px)}
+.tbadge{font-size:11px;line-height:16px;padding:0 6px;border-radius:8px;margin-left:6px;white-space:nowrap;border:1px solid transparent}
+.tbadge.ok{background:#e8f7ee;color:#1a7f43;border-color:#bfe6cd}
+.tbadge.unk{background:#eef1f6;color:#68748c;border-color:#d9e0ec}
+.tbadge.bad{background:#fdeaea;color:#b3261e;border-color:#f3c6c6}
+.tbadge.warn{background:#fff4e5;color:#8a5a00;border-color:#f3ddb5}
+.tbadge.gray{background:#eef0f3;color:#5d6673;border-color:#d7dce3}
+.tnote{font-size:11px;color:#8a93a6;margin-left:4px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-color-scheme: dark){.tbadge.ok{background:#17301f;color:#7fd39b;border-color:#2a4a35}.tbadge.unk{background:#232b39;color:#9aa6bb;border-color:#2f3a4c}.tbadge.bad{background:#3a1c1c;color:#f2a1a1;border-color:#573030}.tbadge.warn{background:#3a2f16;color:#f0c986;border-color:#574525}.tbadge.gray{background:#242a33;color:#a7b0bd;border-color:#343c47}.tnote{color:#9aa6bb}}
 @media (prefers-color-scheme: dark){.sw span{background:#2c3549}.sw span:before{background:#dfe6f5}}
 .btn{border:none;border-radius:14px;padding:10px 15px;font-size:13px;font-weight:700;cursor:pointer;background:linear-gradient(180deg,#4a84ff,#2f6bff);color:var(--on-accent);box-shadow:0 8px 18px rgba(47,107,255,.26);font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2}
 .btn:active{opacity:.82}
@@ -196,7 +209,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .chead .t{flex:1;min-width:0}
 .chead .t b{font-size:15px;font-weight:700;display:block}
 .chead .t span{font-size:11.5px;color:var(--text3);display:block}
-.num{font-size:11px;color:var(--text3);background:var(--gray-soft);border-radius:6px;padding:1px 6px;margin-right:6px}
+.num{display:inline-block;font-size:11px;color:var(--text3);background:var(--gray-soft);border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:600;vertical-align:middle}
 .tlist{max-height:300px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .trow{display:grid;grid-template-columns:1fr auto auto;gap:8px;padding:7px 10px;font-size:12px;border-bottom:1px solid var(--line2);align-items:center}
 .trow:last-child{border-bottom:none}
@@ -210,7 +223,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .alertbox{background:var(--red-soft);color:var(--red);border:1px solid rgba(229,72,77,.4);border-radius:14px;padding:10px 12px;font-size:12.5px;font-weight:600;margin-top:8px;line-height:1.6}
 .redbox{background:var(--red-soft);color:var(--red);border:1px solid rgba(229,72,77,.35);border-radius:14px;padding:10px 12px;font-size:11.5px;line-height:1.7;margin-top:8px}
 .hl.mint{background:var(--green-soft);color:var(--green);border-radius:12px;padding:8px 10px;font-size:12px;margin-top:8px;line-height:1.6}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:0 12px calc(12px + env(safe-area-inset-bottom));pointer-events:none}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
 .navin{pointer-events:auto;display:flex;gap:4px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-radius:28px;padding:6px;box-shadow:0 12px 32px rgba(40,80,160,.18),0 2px 6px rgba(40,80,160,.08);border:1px solid rgba(255,255,255,.9);width:100%;max-width:460px}
 @media (prefers-color-scheme: dark){.navin{background:rgba(25,31,46,.92);border-color:rgba(255,255,255,.06)}}
 .navin button{flex:1;border:none;background:transparent;color:var(--text2);border-radius:22px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;min-width:0}
@@ -245,6 +258,24 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
   .profiles button{font-size:13px}
   .row .lab{width:74px}
 }
+/* 按压反馈：不依赖任何系统权限，WebView 内 :active 即触发 */
+.btn,.ibtn{transition:transform .08s ease,opacity .08s ease}
+.btn:active{transform:scale(.96)}
+.ibtn:active{transform:scale(.92)}
+#nav button:active{transform:scale(.94)}
+
+/* 卡片头部统一两行：第一行 图标+标题+开关；第二行 状态徽标（与标题左对齐） */
+.acchead{flex-wrap:nowrap;padding:14px 14px 12px}
+.acchead.hasstat{padding-bottom:8px}
+.acchead .t b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.acchead .t span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5;margin-top:2px}
+.accstat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 14px 12px 66px;cursor:pointer}
+.accstat .tbadge{margin-left:0}
+.accstat .tnote{flex:1 1 100%;white-space:normal;margin-left:0}
+.accbody{padding:0 14px 16px}
+.row .lab{width:92px}
+.kvrow span{max-width:46%}
+.kvrow b{word-break:break-word;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -258,17 +289,12 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 <div class="wrap">
   <header class="topbar">
     <button class="ibtn" id="backBtn" data-act="goback" aria-label="返回" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="ttl" id="titleBlock"><b id="topTitle">总览</b>
-      <div class="idblock" id="idBlock">
-        <div class="idrow"><span class="pill" id="idPill">模块 ID：Alone_panel · 版本：V2.0.0</span></div>
-        <div class="idrow"><span class="pill">作者 ID：陈神</span><span class="tiny">改动均带快照，可一键还原</span></div>
-      </div>
-    </div>
+    <div class="ttl" id="titleBlock"><b id="topTitle">总览</b><small id="subTitle">Alone_panel V2.0.0 · 作者 陈神</small></div>
+    <button class="ibtn" data-act="refresh" aria-label="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></svg></button>
   </header>
   <div class="statusbar">
     <span class="pill" id="devPill"><i></i>📱 …</span>
-    <span class="pill" id="statePill"><i></i>守护 …</span>
-    <button class="ibtn" data-act="refresh" aria-label="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></svg></button>
+    <span class="pill" id="statePill"><i></i>后台服务 …</span>
   </div>
   <div id="banner">未检测到 KernelSU WebUI 接口：请在 KernelSU 管理器 → 模块 → 本模块 → WebUI 中打开本页面。</div>
   <main id="cards" style="display:flex;flex-direction:column;gap:12px"></main>
@@ -285,7 +311,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 "use strict";
 var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
 var view="overview", CP=null, cpTimer=null, lockBusy=0, tmBusy=0;
-var S=null, busy=false, welcomed=false, UPD=null;
+var S=null, busy=false, welcomed=false, UPD=null, DEVNAME="", SERR="", _refreshing=null;
 var APPLIST=null, PICKER={mode:"msgwl",query:"",showSys:false,from:"bg",title:"应用选择"}, wlBusy=0;
 var openCards={};
 var UPOL={installBlocked:true,trustedVersions:[],checksumPolicy:"local-sha256"};
@@ -371,9 +397,9 @@ function checkUpdate(silent){
 }
 function downloadMessage(j){
   var err=String(j.err||j.error||"");
-  if(err==="untrusted"||err==="untrusted package")return "未信任（untrusted）：版本不在本地 SHA-256 白名单中，已拒绝使用。";
-  if(err==="sha256 mismatch")return "SHA-256 校验失败（sha256 mismatch）：文件与本地白名单不一致，已拒绝使用。";
-  if(j.state==="done")return /^[a-f0-9]{64}$/i.test(j.sha256||"")?"下载完成，本地 SHA-256 校验通过；尚未安装。":"下载完成，但未获得有效的 SHA-256 校验证据，不能安装。";
+  if(err==="untrusted"||err==="untrusted package")return "这个版本不在本机信任名单里，已拒绝使用。";
+  if(err==="sha256 mismatch")return "文件校验码和本机登记的不一致（可能被改过），已拒绝使用。";
+  if(j.state==="done")return /^[a-f0-9]{64}$/i.test(j.sha256||"")?"下载完成，校验码一致；还没有安装。":"下载完成，但没拿到有效的校验码，不能安装。";
   if(j.state==="installed")return "已安装，重启生效。";
   if(j.state==="downloading")return "正在下载并校验…";
   if(j.state==="installing")return "正在安装…";
@@ -400,8 +426,8 @@ function confirmUpdateInstall(){
   if(updateAction)return Promise.resolve();
   updateAction="install";
   return readUpdateControls().then(function(){
-    if(UPOL.installBlocked){toast("安装已锁定（存在 update.install-blocked 锁文件）");return;}
-    if(!canInstallUpdate()){toast("此包尚未通过本地 SHA-256 白名单校验，不能安装");return;}
+    if(UPOL.installBlocked){toast("已禁止安装（存在 update.install-blocked 文件）");return;}
+    if(!canInstallUpdate()){toast("这个安装包还没通过本机信任校验，不能安装");return;}
     updateVersionArg(UDL.ver);
     if(!window.confirm("确认安装已校验的版本 "+UDL.ver+"？安装后需重启。"))return;
     busyOn("正在安装…");
@@ -436,22 +462,52 @@ function updateBodyHtml(){
     for(var vi=0;vi<versions.length;vi++){if(verLabel(versions[vi]).toUpperCase()===pc.toUpperCase()){pick=versions[vi];break;}}
     selectedUpdateVersion=pick||versions[0]||"";
   }
-  h+='<div class="row"><span class="lab">选择版本</span><select id="updateVersion" data-act="upversion" aria-label="下载版本" style="flex:1;min-width:0"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){var trusted=UPOL.trustedVersions.some(function(t){return verLabel(t).toUpperCase()===verLabel(v).toUpperCase();});return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(verLabel(v))+(trusted?'（本地白名单）':'（未信任）')+'</option>';}).join("")+'</select></div>';
-  h+='<div class="row"><button class="btn small" data-act="updl"'+(updateAction||!validUpdateVersion(selectedUpdateVersion)?' disabled':'')+'>仅下载并校验</button><button class="btn small" data-act="upinstall"'+(updateAction||!canInstallUpdate()?' disabled':'')+'>确认安装</button></div>';
+  h+='<div class="row"><span class="lab">选择版本</span><select id="updateVersion" data-act="upversion" aria-label="下载版本" style="flex:1;min-width:0"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){var trusted=UPOL.trustedVersions.some(function(t){return verLabel(t).toUpperCase()===verLabel(v).toUpperCase();});return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(verLabel(v))+(trusted?'（已信任）':'（未信任）')+'</option>';}).join("")+'</select></div>';
+  h+='<div class="row"><button class="btn small" data-act="updl"'+(updateAction||!validUpdateVersion(selectedUpdateVersion)?' disabled':'')+'>仅下载（不安装）</button><button class="btn small" data-act="upinstall"'+(updateAction||!canInstallUpdate()?' disabled':'')+'>确认安装</button></div>';
   h+='<div class="row"><button class="btn small ghost" data-act="upcheck"'+(updateAction?' disabled':'')+'>检查更新</button><button class="btn small ghost" data-act="upweb">查看发布页</button></div>';
-  h+='<div class="note">'+esc(UPOL.installBlocked?"安装已锁定（存在 update.install-blocked 锁文件）":"安装需要单独确认")+'</div>';
-  if(policyError)h+='<div class="note">策略读取失败，安装保持锁定：'+esc(policyError)+'</div>';
-  h+='<div class="note">校验策略：本地 SHA-256 白名单（local-sha256）。只有预先独立核实并登记在本机白名单中的版本可通过校验；下载文件自身的散列不能证明其可信。未信任版本可仅下载并查看拒绝原因。</div>';
+  h+='<div class="note">'+esc(UPOL.installBlocked?"已禁止安装（存在 update.install-blocked 文件）":"安装需要单独确认")+'</div>';
+  if(policyError)h+='<div class="note">读取安装规则失败，安装保持关闭：'+esc(policyError)+'</div>';
+  h+='<div class="note">安全校验：只有事先确认过、并且登记在这台手机信任名单里的版本才允许安装；只下载不安装可以看到被拒绝的原因。</div>';
   h+='<div class="note">'+esc(downloadMessage(UDL))+'</div>';
   if(UDL.ver)h+='<div class="note">下载版本：'+esc(verLabel(UDL.ver))+'</div>';
-  if(UDL.sha256)h+='<div class="note" style="overflow-wrap:anywhere">SHA-256：'+esc(UDL.sha256)+'</div>';
+  if(UDL.sha256)h+='<div class="note" style="overflow-wrap:anywhere">校验码：'+esc(UDL.sha256)+'</div>';
   return h;
+}
+var _welcomeTimer=0, _welcomeBound=false;
+function welcomeHide(){
+  var w=document.getElementById("welcome");if(!w)return;
+  w.classList.add("hide");
+  clearTimeout(_welcomeTimer);
+  welcomed=true;
+}
+function welcomeBind(){
+  var w=document.getElementById("welcome");if(!w)return;
+  if(!_welcomeBound){ _welcomeBound=true; w.addEventListener("click",welcomeHide); }
+  clearTimeout(_welcomeTimer);
+  _welcomeTimer=setTimeout(welcomeHide,2400);
+}
+/* 机型名走 cli.sh devname（单次 getprop），不依赖 status.sh 全量采集 */
+function loadDeviceName(){
+  exec(CLI+"devname",5000).then(function(o){
+    var n=String(o||"").trim();
+    if(!n||n==="Android")return;
+    DEVNAME=n;
+    try{localStorage.setItem("alone_devname",n);}catch(e){}
+    var wd=document.getElementById("wDev");
+    if(wd&&!welcomed)wd.textContent=n;
+  }).catch(function(){
+    /* 兜底：机型命令失败时不留 "···" */
+    var wd=document.getElementById("wDev");
+    if(wd&&!welcomed&&(!wd.textContent||wd.textContent==="···")){
+      wd.textContent=(S&&S.device&&S.device.name)||"Android";
+    }
+  });
 }
 function showWelcome(){
   var w=document.getElementById("welcome");if(!w)return;
-  var name=(S&&S.device&&S.device.name)||"Android";
+  var name=DEVNAME||((S&&S.device&&S.device.name)||"Android");
   var wd=document.getElementById("wDev");if(wd)wd.textContent=name;
-  if(welcomed){w.classList.add("hide");return;}
+  if(welcomed){welcomeHide();return;}
   welcomed=true;
   for(var i=0;i<14;i++){
     var s=document.createElement("i");s.className="spark";
@@ -460,11 +516,9 @@ function showWelcome(){
     s.style.background=["var(--accent)","var(--orange)","var(--purple)","var(--green)"][i%4];
     w.appendChild(s);
   }
-  function dismiss(){w.classList.add("hide");}
-  w.addEventListener("click",dismiss);
-  setTimeout(dismiss,1800);
+  welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.3";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.12";}
 function modVer(){return "Alone_panel "+verCore();}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
 function verGt(a,b){
@@ -503,6 +557,14 @@ function toast(m){
   var t=document.getElementById("toast");if(!t)return;t.textContent=m;t.classList.add("show");
   clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show");},2200);
 }
+var _vbOk=null;
+function vb(ms){
+  try{
+    if(typeof navigator==="undefined"||typeof navigator.vibrate!=="function"){_vbOk=false;return;}
+    var r=navigator.vibrate(ms||10);
+    _vbOk=(r!==false);
+  }catch(e){_vbOk=false;}
+}
 var _busyTimer=0;
 function busyOn(txt){
   busy=true;
@@ -522,22 +584,146 @@ function run(cmd,msg,opt){
   if(busy)return Promise.resolve();
   busyOn(opt.label||"处理中…");
   return exec(cmd,opt.timeout||45000)
-    .then(function(o){ if(msg)toast(msg); return opt.delay?new Promise(function(r){setTimeout(r,opt.delay);}):null; })
+    .then(function(){ return opt.delay?new Promise(function(r){setTimeout(r,opt.delay);}):null; })
     .then(function(){ return refresh(); })
+    .then(function(){
+      // 结果文案只从后端四态来（apply.last → status.apply.verdict），前端不再自带"已应用"
+      if(opt.verdict)toast(verdictText());
+      else if(msg)toast(msg);
+    })
     .catch(function(e){ toast(e.message==="no-ksu"?"请在 KSU 管理器 WebUI 中打开":("失败: "+e.message)); })
     .then(function(){ busyOff(); });
 }
-function refresh(force){
-  return exec(CLI+"status"+(force?" fresh":""),15000).then(function(o){
+/* 恢复类操作的文案只认后端 stdout 的 restore:<code>[:noop] 标记（cli.sh 打印），
+   不再用本地配置或上一次 apply 的结论冒充本次结果：
+   0 = 已回读确认 / 0:noop = 原状态即禁用、未做改动 / 2 = 无快照或包已不存在 / 3 = 已发出未确认 */
+function rstToast(out,label,mode){
+  var s=String(out||""),m=s.match(/restore:([0-9])(:noop)?/);
+  var code=m?+m[1]:null, noop=!!(m&&m[2]);
+  if(mode==="close"){
+    if(code===0)return label+"已关闭并确认";
+    if(code===2)return label+"没有可恢复的记录或应用已不存在，未改动（开关已关）";
+    if(code===3)return label+"已发出恢复，但还没确认生效（开关已关）";
+    return label+"已提交，等待确认";
+  }
+  if(code===0)return noop?(label+"原本就是关闭状态，无需改动"):(label+"已恢复并确认");
+  if(code===2)return label+"没有可恢复的记录或应用已不存在，未改动";
+  if(code===3)return label+"已发出恢复，未确认生效";
+  return label+"已提交，状态待确认";
+}
+function runRestore(cmd,label,mode,opt){
+  opt=opt||{};
+  if(busy)return Promise.resolve();
+  busyOn(opt.label||"处理中…");
+  return exec(cmd,opt.timeout||45000)
+    .then(function(out){
+      return refresh().then(function(){ toast(rstToast(out,label||"",mode||"pkg")); });
+    })
+    .catch(function(e){
+      return refresh().then(function(){ toast("失败："+(e&&e.message?e.message:"未知错误")); });
+    })
+    .then(function(){ busyOff(); });
+}
+var restoreBusy=0,_restorePollTimer=0;
+function restoreBtn(setDisabled,txt){
+  var b=document.getElementById("restoreBtn");
+  if(!b)return;
+  if(setDisabled){b.disabled=true;b.textContent=txt||"还原进行中…";}
+  else{b.disabled=false;b.textContent="一键还原全部改动";}
+}
+function restoreStart(){
+  if(restoreBusy)return;
+  restoreBusy=1;restoreBtn(true);
+  busyOn("正在启动一键还原…");
+  exec(CLI+"restore all",20000).then(function(o){
+    var s=String(o||"").trim();
+    if(s.indexOf("busy")===0){
+      restoreBusy=0;restoreBtn(false);busyOff();
+      toast("已有操作在进行（"+s.replace(/^busy:?/,"")+"），本次未执行");
+      return;
+    }
+    toast("一键还原已受理，后台执行中…");
+    restorePoll(0);
+  }).catch(function(e){
+    var m=String(e&&e.message?e.message:"");
+    restoreBusy=0;restoreBtn(false);busyOff();
+    if(m.indexOf("busy")===0)toast("已有操作在进行，本次未执行");
+    else if(m==="no-ksu")toast("请在 KSU 管理器 WebUI 中打开");
+    else toast("启动失败："+(m||"未知错误"));
+    return refresh(true);
+  });
+}
+function restorePoll(n){
+  if(!restoreBusy)return;
+  // 轮询上限约 5 分钟（240×1.2s）；超时只停止本面板等待，
+  // 任务本身仍在后台执行——必须如实说明，不能显示成功也不能显示失败
+  if(n>240){restoreBusy=0;restoreBtn(false);busyOff();toast("等待超时：还原可能仍在后台执行，请稍后刷新查看「还原任务」");return refresh(true);}
+  clearTimeout(_restorePollTimer);
+  _restorePollTimer=setTimeout(function(){
+    exec(CLI+"restorejob",8000).then(function(o){
+      var j={};try{j=JSON.parse(o)||{};}catch(e){j={};}
+      var job=j.job||{},st=job.state||"idle";
+      if(st==="accepted"||st==="running"){
+        var t=document.getElementById("busyTxt");
+        if(t)t.textContent="正在一键还原…"+(job.summary?("（"+job.summary+"）"):"");
+        restorePoll(n+1);return;
+      }
+      restoreBusy=0;restoreBtn(false);busyOff();
+      if(st==="done")toast(job.summary?("一键还原完成："+job.summary):"一键还原完成");
+      else if(st==="failed"||st==="lost")toast("一键还原未完全成功："+(job.summary||st));
+      else if(st==="busy")toast("已有操作在进行，本次未执行");
+      else toast("还原状态未知，请查看调试日志");
+      return refresh(true);
+    }).catch(function(){
+      if(!restoreBusy)return;
+      _restorePollTimer=setTimeout(function(){restorePoll(n+1);},2000);
+    });
+  },1200);
+}
+// 回到前台重新拉 status（非 fresh）：整套策略/还原结束后的真实结果以服务端为准；
+// 30 秒冷却 + !S 守卫，避免 ksu.exec 同步桥接阻塞点击（focus 监听已移除）。
+(function(){
+  var _lastResume=0;
+  var _resume=function(){
+    if(typeof document==="undefined"||document.hidden)return;
+    if(busy||!S)return;
+    var now=Date.now();
+    if(now-_lastResume<30000)return;
+    _lastResume=now;
+    refresh(false);
+  };
+  document.addEventListener("visibilitychange",_resume);
+  window.addEventListener("pageshow",function(){ _resume(); });
+})();
+function refreshOnce(force){
+  return exec(CLI+"status"+(force?" fresh":""),8000).then(function(o){
     S=JSON.parse(o);
+    SERR="";
     var bn=document.getElementById("banner");if(bn)bn.style.display="none";
     showWelcome();
     render();
-  }).catch(function(e){
+  });
+}
+function refresh(force){
+  /* 单飞：并发调用复用同一个 Promise，避免连点 tab 打爆 status */
+  if(_refreshing)return _refreshing;
+  var n=0, t0=Date.now();
+  function attempt(){
+    n++;
+    return refreshOnce(force).catch(function(e){
+      /* exec 为同步桥接：重试按总耗时预算封顶（5s 内、最多 2 次尝试），避免连续阻塞主线程 */
+      if(n>=2||Date.now()-t0+1500>=5000)throw e;
+      return new Promise(function(r){setTimeout(r,1500);}).then(attempt);
+    });
+  }
+  _refreshing=attempt().catch(function(e){
+    SERR=(e&&e.message)?e.message:"未知错误";
     var bn=document.getElementById("banner");
-    if(e.message==="no-ksu"){if(bn)bn.style.display="block";}
-    else{toast("状态读取失败: "+e.message);}
-  }).then(function(){ busyOff(); });
+    if(SERR==="no-ksu"){if(bn)bn.style.display="block";}
+    else{toast("状态读取失败: "+SERR+"（已尝试 "+n+" 次）");}
+    render();
+  }).then(function(){ _refreshing=null; busyOff(); });
+  return _refreshing;
 }
 var APPLABELS={
 "com.tencent.mm":"微信","com.tencent.mobileqq":"QQ","com.alibaba.android.rimet":"钉钉",
@@ -633,24 +819,122 @@ var IC={
 };
 function swi(key,on){return '<input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span>';}
 function sw(key,on){return '<label class="sw">'+swi(key,on)+'</label>';}
+// 真值徽标：开关只看配置会出现"裸开/裸关"，这里把系统事实与最近一次应用结果并排显示
+var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp"};
+function truthOf(f){var t=((S&&S.truth)||{})[f];if(t==="on"||t===1||t===true)return 1;if(t==="off"||t===0||t===false)return 0;return null;}
+function featVerdict(f){var m=((S&&S.apply&&S.apply.features)||{})[f];return (m===undefined||m===null)?null:Number(m);}
+function badgeFor(key,cfg){
+  var f=FEAT[key]||"",t=f?truthOf(f):null,v=f?featVerdict(f):null;
+  if(cfg){
+    // 上次应用结果=2（无适用项、未修改系统）：灰色说明，既不算失败也不算已生效
+    if(v===2){
+      if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">上次应用时这台手机不用改，系统里仍是关</span>';
+      return '<span class="tbadge gray">开 · 不用改（已跳过）</span><span class="tnote">上次应用时这台手机不用改，没动系统</span>';
+    }
+    if(t===1)return '<span class="tbadge ok">开 · 已生效</span>';
+    if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">上次应用没有成功</span>';
+    return '<span class="tbadge unk">开 · 待确认</span>';
+  }
+  if(t===1)return '<span class="tbadge warn">关 · 系统里可能还有改动</span><span class="tnote">如需彻底恢复请执行一键还原</span>';
+  if(t===0)return '<span class="tbadge ok">关</span>';
+  return '<span class="tbadge unk">关 · 待确认</span>';
+}
+function swt(key,on){return '<label class="sw" data-act="noop">'+swi(key,on)+'<\/label>';}
+function swb(key,on){return '<label class="sw">'+swi(key,on)+'<\/label>'+badgeFor(key,!!on);}
+function verdictText(){
+  var a=(S&&S.apply)||{},v=(a.verdict===undefined||a.verdict===null)?null:Number(a.verdict);
+  var ok=a.ok||0,sk=a.skip||0,un=a.unsure||0,fl=a.fail||0;
+  // 整套策略：四项分开报
+  if(a.op==="applyall")
+    return '整套策略：已确认 '+ok+'，跳过 '+sk+'，未确认 '+un+'，失败 '+fl;
+  if(v===0)return '已应用并确认生效'+(ok>1?'（'+ok+' 项）':'');
+  if(v===2)return '这台手机不用改，已跳过';
+  if(v===3)return '已写入，但没能确认生效（成功 '+ok+' ／ 待确认 '+un+'）';
+  if(v===1)return '应用失败（失败 '+fl+' 项），详见应用明细';
+  return '已提交，状态待确认';
+}
 function stat(l,v,cls){return '<div class="stat"><span class="label">'+esc(l)+'</span><span class="value '+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</span></div>';}
 function tile(l,v,cls){return '<div class="tile '+(cls||"")+'" title="'+esc(v==null?"":v)+'"><span class="tl">'+esc(l)+'</span><span class="tv">'+esc(v==null||v===""?"—":v)+'</span></div>';}
 function kv(k,v,cls){return '<div class="kvrow"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</b></div>';}
 function appChip(pkg,extra,act){
   return '<span class="appchip"><span class="cn"><b>'+esc(appName(pkg))+'</b><small>'+esc(pkg)+'</small></span>'+(extra||'')+'<button class="x" data-act="'+act+'" data-pkg="'+esc(pkg)+'" aria-label="移除">×</button></span>';
 }
-function acc(id,ic,icCls,title,sub,head,body){
+function acc(id,ic,icCls,title,sub,head,body,stat){
   var open=!!openCards[id];
   return '<section class="card acc'+(open?' open':'')+'" data-card="'+id+'">'
-    +'<div class="acchead" data-act="acc" data-id="'+id+'">'
+    +'<div class="acchead'+(stat?' hasstat':'')+'" data-act="acc" data-id="'+id+'">'
     +'<span class="ic '+(icCls||'')+'">'+(IC[ic]||'')+'</span>'
     +'<div class="t"><b>'+title+'</b><span>'+(sub||'')+'</span></div>'
     +(head||'')
     +'<span class="chev">'+IC.chev+'</span></div>'
+    +(stat?'<div class="accstat" data-act="acc" data-id="'+id+'">'+stat+'</div>':'')
     +'<div class="accbody">'+body+'</div></section>';
 }
+/* 带开关的功能卡片：开关在标题右侧，状态徽标单独一行 */
+function accF(id,ic,icCls,title,sub,key,on,body){return acc(id,ic,icCls,title,sub,swt(key,on),body,badgeFor(key,on));}
 function scrollTop(){try{window.scrollTo(0,0);}catch(e){}}
 function psiCls(v){return v<5?"ok":(v<20?"warn":"err");}
+// ---- 运行状态优先级：后端实算 state > 真实进程字段 > module_status > 配置 ----
+// 绝不用配置/开关值兜底（那会把"没运行"显示成"运行中"）
+function procState(){
+  var d=(S&&S.daemon)||{};
+  if(S&&S.state)return S.state;      // 后端已按优先级实算（含 restoring）
+  if(d.state)return d.state;         // running/stale/stopped/unknown
+  if(d.running)return "running";
+  var ms=(S&&S.modstat)||{};
+  if(ms.present&&ms.daemon_state)return ms.daemon_state;
+  return "unknown";
+}
+function stateUI(){
+  var d=(S&&S.daemon)||{},ms=(S&&S.modstat)||{};
+  switch(procState()){
+    case "running":return{cls:"pill",txt:"后台服务运行中"};
+    case "restoring":return{cls:"pill busy",txt:"正在一键还原"};
+    case "stale":return{cls:"pill warn",txt:"后台服务已停止"};
+    case "stopped":return{cls:"pill warn",txt:"后台服务未启动"};
+    case "unknown":default:return{cls:"pill unk",txt:"状态读取失败"};
+  }
+}
+/* 操作名 / 还原状态：把内部代号翻译成中文 */
+function opName(a){
+  var m={applyall:"应用整套策略","restore":"一键还原","restore-all":"一键还原","set":"修改设置"};
+  a=String(a||"");
+  if(!a)return "未知操作";
+  if(m[a])return m[a];
+  if(a.indexOf("apply-")===0)return "应用单项";
+  if(a.indexOf("restore-")===0)return "还原单项";
+  if(a.indexOf("set-")===0)return "修改设置";
+  if(a.indexOf("svc-")===0||a.indexOf("deb-")===0||a.indexOf("game-")===0||a.indexOf("msgwl-")===0)return "修改应用名单";
+  if(a.indexOf("profile")===0)return "切换使用模式";
+  return a;
+}
+function rjStateCn(st){return {accepted:"已受理",running:"进行中",done:"已完成",failed:"失败",lost:"中途中断",busy:"被占用",idle:"没有记录"}[st]||st||"没有记录";}
+function rjText(rj){
+  var t=rjStateCn(rj.state||"idle");
+  var sum=String(rj.summary||"").replace(/（verify_retry_saved=[^）]*）/,"").split("；")[0].replace(/已回读确认/g,"已确认").replace(/未确认/g,"待确认");
+  return sum?(t+" · "+sum):t;
+}
+/* 孤儿（只读）：当前被禁用、不在 debloat/services 快照、也不在 keep 白名单。
+   count=null 表示 pm 禁用列表读不到（显示"未确认"），N=0 不显示任何提示；
+   这类包绝不自动 enable，也不提供一键恢复入口。 */
+function orphanNote(){
+  var o=(S&&S.orphan);
+  if(!o)return "";
+  var n=o.count;
+  if(n===null||n===undefined)return '<div class="note">读取不到系统的停用应用列表，无法判断来源，未做任何处理</div>';
+  n=Number(n);
+  if(!(n>0))return "";
+  return '<div class="note">有 '+n+' 个应用被停用，但不是本模块停用的（可能你自己手动停的），这里不会去动它们。</div>';
+}
+function fliveTxt(f,k){
+  var l=(S&&S.flive)||{};
+  if(!(k in l))return null;
+  var v=l[k];
+  if(v===1)return{cls:"good",txt:"已生效"};
+  if(v===0)return{cls:"bad",txt:"没生效"};
+  return{cls:"",txt:"无法确认"};
+}
+
 function termHtml(text){
   var lines=String(text||"").replace(/\r/g,"").split("\n").filter(function(x){return x.replace(/\s/g,"")!=="";});
   if(!lines.length)return '<span class="tp">&gt;</span> <span class="tt">(空)</span>';
@@ -662,20 +946,26 @@ function termHtml(text){
   }).join("\n");
 }
 function render(){
-  if(!S)return;
   var titles={overview:"总览",perf:"性能",bg:"后台",debug:"调试",cpu:"CPU 频率调试",picker:(PICKER.title||"应用选择")};
   var isSub=(view==="cpu"||view==="picker");
   var tt=document.getElementById("topTitle"); if(tt)tt.textContent=titles[view]||"总览";
-  var ip=document.getElementById("idPill");
-  if(ip)ip.textContent="模块 ID：Alone_panel · 版本："+verCore();
   var bb=document.getElementById("backBtn"); if(bb)bb.style.display=isSub?"flex":"none";
   var nav=document.getElementById("nav"); if(nav)nav.style.display=isSub?"none":"flex";
+  var navb=document.querySelectorAll("#nav button");
+  for(var ni=0;ni<navb.length;ni++){ navb[ni].className=(navb[ni].getAttribute("data-tab")===view)?"on":""; }
+  if(!S){
+    var c0=document.getElementById("cards");
+    if(c0)c0.innerHTML='<section class="card"><div class="note" style="margin:0">'
+      +(SERR?("状态读取失败："+esc(SERR)+"（已自动重试，仍失败）"):"正在读取模块状态…")
+      +'</div><div class="row"><button class="btn small" data-act="retrystatus">重新读取</button></div></section>';
+    return;
+  }
+  var sb=document.getElementById("subTitle");
+  if(sb)sb.textContent="Alone_panel "+verCore()+" · 作者 陈神";
   var dp=document.getElementById("devPill");
   if(dp)dp.innerHTML='<i></i>📱 '+esc((S.device&&S.device.name)||"Android");
   var sp=document.getElementById("statePill");
-  if(sp){ var ok=!!(S.daemon&&S.daemon.running); sp.className="pill"+(ok?"":" warn"); sp.innerHTML='<i></i>'+(ok?("守护运行中 · PID "+esc(S.daemon.pid||"—")):"守护未运行"); }
-  var navb=document.querySelectorAll("#nav button");
-  for(var i=0;i<navb.length;i++){ navb[i].className=(navb[i].getAttribute("data-tab")===view)?"on":""; }
+  if(sp){ var su=stateUI(); sp.className=su.cls; sp.innerHTML='<i></i>'+esc(su.txt); }
   if(view==="cpu"){renderCpuView();return;}
   if(view==="picker"){renderPickerView();return;}
   var h="";
@@ -698,31 +988,33 @@ function renderOverview(){
   var act=(S.sf&&S.sf.active)?parseFloat(S.sf.active):0;
   var fg=(S.game&&S.game.fg)?appName(S.game.fg):"—";
   var h="";
-  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式</b><span>一键切换性能 / 省电取向，切换后即时生效</span></div><span class="badge ok">'+pn+'</span></div>';
+  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式</b><span>挑一个使用场景，点一下立即生效</span></div><span class="badge ok">'+pn+'</span></div>';
   h+='<div class="profiles">'
     +'<button data-act="profile" data-p="daily" class="'+(prof==="daily"?"active":"")+'">'+IC.bolt+'日用<small>全功能</small></button>'
     +'<button data-act="profile" data-p="balanced" class="'+(prof==="balanced"?"active":"")+'">'+IC.wave+'均衡<small>省心</small></button>'
     +'<button data-act="profile" data-p="eco" class="'+(prof==="eco"?"active":"")+'">'+IC.leaf+'省电<small>精简</small></button>'
     +'</div>';
   var M={
-    daily:["日用 · 全功能","WALT 升频 4000µs；游戏大核上限 3.51GHz、中核 2.75GHz；编译 uclamp 50%；全功能开启，日常均衡兼顾性能与省电。"],
-    balanced:["均衡 · 省心","WALT 升频 6000µs；游戏大核上限 2.65GHz、中核 2.00GHz；编译 uclamp 50%；升频更保守，更省电更凉。"],
-    eco:["省电 · 精简","WALT 升频 10000µs；游戏大核上限 2.25GHz、中核 1.56GHz；编译 uclamp 30%；大力压低功耗，性能收敛。"],
+    daily:["日用 · 全功能","日常用：性能和省电兼顾，所有功能都开着。"],
+    balanced:["均衡 · 省心","折中用：游戏时性能少给一点，温度更低、更省电。"],
+    eco:["省电 · 精简","省电优先：更积极地限制性能，续航更久、发热更小。"],
   };
   var ord=["daily","balanced","eco"];
   h+='<div class="modelist">'+ord.map(function(k){
     return '<div class="moderow'+(prof===k?" active":"")+'"><span class="mname">'+M[k][0]+'</span><span class="mdesc">'+M[k][1]+'</span></div>';
   }).join("")+'</div>';
-  h+='<div class="note">切换模式即时下发：模式档位、WALT 升频、游戏大核/中核上限、编译 uclamp；降频缓冲保持当前配置（默认 20000µs）。消息白名单、游戏临时保护及其他开关不受模式切换影响。详细参数在「性能」与「后台」页。</div></section>';
+  h+='<div class="note">切换模式会同时调整：CPU 升频快慢、游戏时的 CPU 频率上限、后台编译的性能上限。消息白名单、游戏临时保护以及其他开关不受影响。细项可在「性能」「后台」页单独改。</div></section>';
   h+='<section class="tiles">'
-    +tile("CPU 压力",cpu.toFixed(1)+"%",psiCls(cpu))
-    +tile("内存压力",mem.toFixed(1)+"%",psiCls(mem))
-    +tile("IO 压力",io.toFixed(1)+"%",psiCls(io))
+    +tile("CPU 卡顿",cpu.toFixed(1)+"%",psiCls(cpu))
+    +tile("内存卡顿",mem.toFixed(1)+"%",psiCls(mem))
+    +tile("存储卡顿",io.toFixed(1)+"%",psiCls(io))
     +tile("CPU 满载",full.toFixed(1)+"%",psiCls(full))
-    +tile("刷新率",act?act+" Hz":"—",act>=119?"ok":"")
+    +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"")
     +tile("前台应用",fg,"")
     +'</section>';
-  h+='<button class="btn block" data-act="applyall">'+IC.play+' 应用整套策略</button>';
+  h+='<button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 应用整套策略</button>';
+  h+='<div class="note">「整套策略」= 一次打开 10 项：屏幕刷新率、智能刷新率、CPU 升降频缓冲、精简性能组件、精简后台服务、消息白名单、后台编译限速、日志降噪、游戏满帧、游戏降温限频。每项都会实际检查有没有生效。</div>';
+  h+='<div class="note">改动前都会先记下原来的设置，随时可以一键还原。卡顿百分比表示最近一段时间里，任务因 CPU／内存／存储忙而等待的时间占比，越高越卡。</div>';
   return h;
 }
 
@@ -730,52 +1022,58 @@ function renderOverview(){
 function renderPerf(){
   var f=S.features||{}, c=S.cool||{}, sf=S.sf||{}, w=S.walt||{}, g=S.game||{pkgs:[],fg:""};
   var logs=S.logs||{};
+  var sfGm=(parseInt(sf.game_max)||120), sfRates=((sf.rates&&sf.rates.length)?sf.rates:[120,90,60]), sfRate=(sf.rate||"auto");
+  var sfExp=(sfRate==="auto")?sfGm:(parseInt(sfRate)||sfGm);
   var inGame=false;(g.pkgs||[]).forEach(function(x){if(x.pkg===g.fg)inGame=true;});
   var h="";
   /* 温度 */
   var tempTxt=c.temp?("CPU "+(c.temp/1000).toFixed(1)+"°C"):"温度 —";
-  var tBody='<div class="stats">'+stat("CPU 最高温",c.temp?((c.temp/1000).toFixed(1)+" °C"):"—",(c.temp&&c.temp>=c.hot_t)?"bad":"good")+stat("告警阈值",((S.cpufreq&&S.cpufreq.alertLimit)||80)+" °C")+stat("温度自适应",c.auto?"开启":"关闭")+'</div>';
-  tBody+='<div class="note">温度自适应会在游戏内按 CPU 温度自动升降护档；全部 thermal zone 实时温度、告警阈值与 mi_thermald 控制在 CPU 频率调试二级页。</div>';
+  var tBody='<div class="stats">'+stat("CPU 最高温",c.temp?((c.temp/1000).toFixed(1)+" °C"):"—",(c.temp&&c.temp>=c.hot_t)?"bad":"good")+stat("提醒温度",((S.cpufreq&&S.cpufreq.alertLimit)||80)+" °C")+stat("温度自适应",c.auto?"开启":"关闭")+'</div>';
+  tBody+='<div class="note">游戏时会根据 CPU 温度自动调高／调低降温档位；全部温度传感器、高温提醒和小米温控开关都在「CPU 频率调试」页。</div>';
   tBody+='<div class="row"><button class="btn small" data-act="cpufreqopen">打开 CPU 频率调试 →</button></div>';
-  h+=acc("perf-temp","temp","o","温度与温控",tempTxt+" · 告警 "+((S.cpufreq&&S.cpufreq.alertLimit)||80)+"°C","",tBody);
+  h+=acc("perf-temp","temp","o","温度与温控",tempTxt+" · 超过 "+((S.cpufreq&&S.cpufreq.alertLimit)||80)+"°C 提醒","",tBody);
 
   /* 锁帧 */
-  var lockBody='<div class="stats">'+stat("前台应用",g.fg?appName(g.fg):"—",inGame?"good":"")+stat("屏幕刷新",(sf.active||"—")+" Hz",parseFloat(sf.active)>=119?"good":"bad")+stat("SF 游戏帧率干预",g.sf_override==="120"?"120":"60→已改",g.sf_override==="120"?"good":"bad")+stat("状态",inGame?"游戏中·已锁定":"待命",inGame?"good":"")+'</div>';
+  var lockBody='<div class="stats">'+stat("前台应用",g.fg?appName(g.fg):"—",inGame?"good":"")+stat("屏幕刷新",(sf.active||"—")+" Hz",parseFloat(sf.active)>=sfGm-1?"good":"bad")+stat("游戏帧率",(g.sf_override===String(sfGm)?(sfGm+" 已设"):((g.sf_override||"—")+" 未到最高")),(g.sf_override===String(sfGm)?"good":"bad"))+stat("当前状态",inGame?"游戏中·已生效":"等待游戏启动",inGame?"good":"")+'</div>';
   lockBody+='<div class="appchips">'+(g.pkgs||[]).map(function(x){return appChip(x.pkg,'<em class="'+(x.pkg===g.fg?"ok":"")+'">'+(x.pkg===g.fg?"前台":"监听")+'</em>',"gamedel");}).join("")+'</div>';
-  lockBody+='<div class="row"><button class="btn small ghost" data-act="pickopen" data-mode="game">+ 添加游戏</button><span class="note" style="margin:0">从应用列表勾选监听游戏</span></div>';
-  lockBody+='<div class="row"><span class="lab">温控优先</span>'+sw("F_COOL",f.cool)+'<select data-act="set" data-key="COOL_MAX">'+[["2246400","2.25GHz 最凉"],["2649600","2.65GHz 均衡偏凉"],["2841600","2.84GHz 推荐"],["3072000","3.07GHz 偏性能"],["3513600","3.51GHz 高性能"],["4320000","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(c.cap)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
-  lockBody+='<div class="stats">'+stat("大核当前上限",(parseInt(c.p6_max)/1000000).toFixed(2)+" GHz",c.active?"good":"")+stat("硬件上限",(parseInt(c.p6_hw)/1000000).toFixed(2)+" GHz")+stat("限频状态",c.active?"游戏中·已限频":(inGame?"待限频":"未激活"),c.active?"good":"")+'</div>';
+  lockBody+='<div class="row"><button class="btn small ghost" data-act="pickopen" data-mode="game">+ 添加游戏</button><span class="note" style="margin:0">从应用列表里选要加速的游戏</span></div>';
+  lockBody+='<div class="row"><span class="lab">游戏降温</span>'+swb("F_COOL",f.cool)+'<select data-act="set" data-key="COOL_MAX">'+[["2246400","2.25GHz 最凉"],["2649600","2.65GHz 均衡偏凉"],["2841600","2.84GHz 推荐"],["3072000","3.07GHz 偏性能"],["3513600","3.51GHz 高性能"],["4320000","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(c.cap)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
+  lockBody+='<div class="stats">'+stat("大核当前上限",(parseInt(c.p6_max)/1000000).toFixed(2)+" GHz",c.active?"good":"")+stat("最高支持",(parseInt(c.p6_hw)/1000000).toFixed(2)+" GHz")+stat("限频生效",c.active?"游戏中·已限频":(inGame?"等待生效":"未启用"),c.active?"good":"")+'</div>';
   lockBody+='<div class="row"><span class="lab">中核上限</span><select data-act="set" data-key="COOL_MID">'+[["1555200","1.56GHz 最凉"],["1785600","1.79GHz"],["1996800","2.00GHz 均衡"],["2227200","2.23GHz 推荐"],["2400000","2.40GHz"],["2745600","2.75GHz 偏性能"],["3532800","不限制"]].map(function(o){return '<option value="'+o[0]+'"'+(String(c.mid)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select><span class="val" id="midCur">'+(parseInt(c.p0_max)/1000000).toFixed(2)+' GHz</span></div>';
-  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="note" style="margin:0">CPU ≥'+(c.hot_t/1000)+'°C 自动降护档（'+(c.hot_max/1000000).toFixed(2)+'/'+(c.hot_mid/1000000).toFixed(2)+'GHz），≤'+(c.cool_t/1000)+'°C 升回</span></div>';
-  lockBody+='<div class="note">游戏内把大核峰值压到所选档位（王者120帧用不到4.3GHz），温度更低、帧率更稳；退出自动解除。温控压得更低时不抬高，mi_thermald 保护始终优先。</div>';
-  lockBody+='<div class="note">游戏内渲染帧率需在游戏设置里开「极高/120帧」；本模块保证屏幕不被降到 60Hz。MIUI 进游戏会把 miui_refresh_rate 改回 60，守护检测到后 3s 内自动重锁。</div>';
-  h+=acc("perf-lock","lock","","游戏锁帧与温控限频",(inGame?"游戏中 · "+appName(g.fg):"待命")+" · 监听 "+(g.pkgs||[]).length+" 个游戏",'<label class="sw" data-act="noop">'+swi("F_GAME",f.game)+'</label>',lockBody);
+  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="note" style="margin:0">CPU ≥'+(c.hot_t/1000)+'°C 自动降档（大核 '+(c.hot_max/1000000).toFixed(2)+'GHz ／ 中核 '+(c.hot_mid/1000000).toFixed(2)+'GHz），≤'+(c.cool_t/1000)+'°C 自动升回</span></div>';
+  lockBody+='<div class="note">进入游戏后，把大核的最高频率压到上面选的档位，手机更凉、帧率也更稳；退出游戏自动解除。系统温控如果压得更低，这里不会把它抬高（小米温控服务始终优先）。</div>';
+  lockBody+='<div class="note">游戏里的画质／帧率还要在游戏自己的设置里开最高；本模块负责让屏幕不被系统压到 60Hz。系统进游戏时会偷偷把刷新率改回 60，后台会在几秒内改回来。</div>';
+  h+=accF("perf-lock","lock","","游戏满帧 + 降温限频",(inGame?"游戏中 · "+appName(g.fg):"未在游戏")+" · 已添加 "+(g.pkgs||[]).length+" 个游戏","F_GAME",!!f.game,lockBody);
 
   /* 刷新率 */
-  var sfBody='<div class="stats">'+stat("当前活跃",sf.active+" Hz",parseFloat(sf.active)>=119?"good":"")+stat("分辨率",sf.res)+stat("策略",sf.min==="120"?"游戏锁定":"自适应",sf.min==="120"?"good":"")+stat("peak",sf.peak)+stat("首选模式",sf.pref||"自适应")+'</div>';
-  sfBody+='<div class="row"><button class="btn small" data-act="apply" data-f="sf">应用刷新率设置</button><span class="note" style="margin:0">只处理刷新率与游戏锁 120 帧</span></div>';
-  h+=acc("perf-sf","screen","","刷新率策略 · 游戏锁120 / 日常自适应","当前 "+(sf.active||"—")+" Hz · "+(sf.min==="120"?"游戏锁定":"自适应")+" · peak "+(sf.peak||"—"),'<label class="sw" data-act="noop">'+swi("F_SF",f.sf)+'</label>',sfBody);
+  var sfRateLbl=(sfRate==="auto"?"自适应":sfRate+"Hz");
+  var sfBody='<div class="stats">'+stat("当前刷新率",sf.active+" Hz",parseFloat(sf.active)>=sfExp-1?"good":"")+stat("分辨率",sf.res)+stat("日常策略",sfRate==="auto"?"自适应":("锁定 "+sfRate+"Hz"),sfRate==="auto"?"":"good")+stat("峰值上限",sf.peak)+stat("系统首选",sf.pref||"自适应")+'</div>';
+  var sfOpts=[["auto","自适应（最高 "+sfGm+"Hz）"]].concat(sfRates.map(function(r){return [String(r),r+" Hz"];}));
+  sfBody+='<div class="row"><span class="lab">日常刷新率</span><select id="sfRateSel">'+sfOpts.map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===String(sfRate)?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select><button class="btn small" data-act="sfapply">应用刷新率设置</button></div>';
+  sfBody+='<div class="note">进入游戏自动切到本机最高 '+sfGm+'Hz（这块屏幕支持：'+sfRates.join(" / ")+'），并清掉系统温控加的 60Hz 限制；日常按上面选的档位限制最高刷新率。</div>';
+  h+=accF("perf-sf","screen","","屏幕刷新率","当前 "+(sf.active?Math.round(parseFloat(sf.active))+"Hz":"—")+" · "+sfRateLbl+" · 上限 "+(sf.peak||"—")+"Hz","F_SF",!!f.sf,sfBody);
 
   /* 帧率匹配 */
   var sm=S.smart||{};
-  var smartBody='<div class="stats">'+stat("智能刷新",sm.is_smart_fps==="0"?"已关":"开启",sm.is_smart_fps==="0"?"good":"bad")+stat("帧率匹配",sf.match==="0"?"never":"type "+sf.match,sf.match==="0"?"good":"bad")+stat("内容检测",sm.content_detect)+stat("idle 降帧",sm.idle_fps==="true"?"已禁":"允许",sm.idle_fps==="true"?"bad":"good")+'</div>';
-  smartBody+='<div class="note">视频/相机场景降帧总闸已关（它曾把游戏误判成视频压到 60Hz）；触摸 idle 降帧与 HAL 自刷新保留，日常更凉更省电。ro.* 重启后完全生效。</div>';
-  h+=acc("perf-smart","target","","帧率匹配与智能刷新","智能刷新 "+(sm.is_smart_fps==="0"?"已关":"开启")+" · 匹配 "+(sf.match==="0"?"never":"type "+sf.match),'<label class="sw" data-act="noop">'+swi("F_SMART",f.smart)+'</label>',smartBody);
+  var smartBody='<div class="stats">'+stat("智能刷新",sm.is_smart_fps==="0"?"已关":"开启",sm.is_smart_fps==="0"?"good":"bad")+stat("视频匹配",sf.match==="0"?"关闭":("开启（模式 "+sf.match+"）"),sf.match==="0"?"good":"bad")+stat("按画面调帧",sm.content_detect==="true"?"开启":(sm.content_detect==="false"?"关闭":"—"))+stat("静止时降帧",sm.idle_fps==="true"?"已禁":"允许",sm.idle_fps==="true"?"bad":"good")+'</div>';
+  smartBody+='<div class="note">看视频／拍照时自动降帧的总开关已关闭（它以前会把游戏误判成视频，压到 60Hz）；“静止时降帧”和“屏幕自刷新”保留，日常更凉更省电。带 ro. 开头的设置需要重启后才完全生效。</div>';
+  h+=accF("perf-smart","target","","智能刷新率","智能刷新"+(sm.is_smart_fps==="0"?"已关":"开启")+" · 视频匹配"+(sf.match==="0"?"关闭":"开启"),"F_SMART",!!f.smart,smartBody);
 
   /* 性能组件 */
   var deb=S.debloat||[];
   var debOn=deb.filter(function(d){return !d.enabled;}).length;
-  var dB='<div class="appchips">'+(deb.length?deb.map(function(d){return appChip(d.pkg,'<em class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍启用":"已禁用")+'</em>',"debdel");}).join(""):'<span class="note" style="margin:0">暂无组件</span>')+'</div>';
+  var dB='<div class="appchips">'+(deb.length?deb.map(function(d){return appChip(d.pkg,'<em class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍开启":"已关闭")+'</em>',"debdel");}).join(""):'<span class="note" style="margin:0">暂无组件</span>')+'</div>';
   dB+='<div class="row"><button class="btn small ghost" data-act="pickopen" data-mode="deb">选择要精简的组件</button></div>';
-  dB+='<div class="note">disable-user 可逆禁用，卸载模块自动恢复。powerkeeper / analytics / mtb / misightservice 此前已禁用，保持不动。</div>';
-  h+=acc("perf-deb","box","o","精简小米性能干预组件","已禁用 "+debOn+" 个 · 可逆禁用",'<label class="sw" data-act="noop">'+swi("F_DEBLOAT",f.debloat)+'</label>',dB);
+  dB+=orphanNote();
+  dB+='<div class="note">这里只是临时停用（不是卸载），随时可以恢复，卸载模块也会自动全部恢复。powerkeeper、analytics、mtb、misightservice 这几个原本就关着，保持原样。</div>';
+  h+=accF("perf-deb","box","o","精简性能组件（小米）","已关闭 "+debOn+" 个 · 随时可恢复","F_DEBLOAT",!!f.debloat,dB);
 
   /* WALT */
-  var wBody='<div class="row"><span class="lab">升频缓冲 up</span><input type="range" min="0" max="5000" step="100" value="'+w.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+w.cfg_up+' µs</span></div>';
-  wBody+='<div class="row"><span class="lab">降频缓冲 down</span><input type="range" min="0" max="50000" step="1000" value="'+w.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+w.cfg_down+' µs</span></div>';
-  wBody+='<div class="stats">'+stat("小簇 up/down",w.p0.up+" / "+w.p0.down)+stat("大簇 up/down",w.p6.up+" / "+w.p6.down)+stat("governor","walt")+'</div>';
-  wBody+='<div class="note">默认 up 2000µs / down 20000µs：升频不过激、降频缓落，稳帧且省电。0=无缓冲最跟手但最发热；调大 up 更凉。</div>';
-  h+=acc("perf-walt","wave","p","WALT 双簇调频缓冲","up "+w.cfg_up+"µs · down "+w.cfg_down+"µs",'<label class="sw" data-act="noop">'+swi("F_WALT",f.walt)+'</label>',wBody);
+  var wBody='<div class="row"><span class="lab">升频等待 up</span><input type="range" min="0" max="5000" step="100" value="'+w.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+w.cfg_up+' µs</span></div>';
+  wBody+='<div class="row"><span class="lab">降频等待 down</span><input type="range" min="0" max="50000" step="1000" value="'+w.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+w.cfg_down+' µs</span></div>';
+  wBody+='<div class="stats">'+stat("小核 升/降",w.p0.up+" / "+w.p0.down)+stat("大核 升/降",w.p6.up+" / "+w.p6.down)+stat("调频方式","walt")+'</div>';
+  wBody+='<div class="note">CPU 想升频/降频时要先等这么久（1000µs = 1 毫秒）：升频等得久一点更省电、更凉；降频等得久一点帧率更稳。填 0 等于不等待，最跟手但也最热。默认升频 2000µs、降频 20000µs。</div>';
+  h+=accF("perf-walt","wave","p","CPU 升降频反应速度","升频等 "+(w.cfg_up/1000)+"ms · 降频等 "+(w.cfg_down/1000)+"ms","F_WALT",!!f.walt,wBody);
   return h;
 }
 
@@ -786,35 +1084,39 @@ function renderBg(){
   var h="";
   /* 后台策略 */
   var pBody='<div class="stats">'+stat("消息白名单",wl.length+" 个")+stat("游戏临时保护",gtOn?("开启 · "+S.gametemp_min+" 分钟"):"关闭")+'</div>';
-  pBody+='<div class="note">开启后，只有消息白名单里勾选的应用允许后台运行、加入 Doze 白名单并放宽后台限制；其余应用不保活、不冻结、不主动清理。没有消息接收需求的应用不要加入白名单，白名单会增加后台耗电。</div>';
-  h+=acc("bg-policy","bell","p","后台策略","消息白名单 "+wl.length+" 个 · 游戏临时保护 "+(gtOn?"开":"关"),'<label class="sw" data-act="noop">'+swi("F_KEEPALIVE",f.keep)+'</label>',pBody);
+  pBody+='<div class="note">打开后，只有下面名单里的应用能一直在后台运行、正常收消息，并且会被加进系统的省电白名单；名单外的应用不保活、也不冻结、不清理。不需要收消息的应用别加进来，会多耗电。</div>';
+  h+=accF("bg-policy","bell","p","后台运行策略","允许后台 "+(wl.length)+" 个应用 · 游戏临时保护 "+(gtOn?"开":"关"),"F_KEEPALIVE",!!f.keep,pBody);
 
   /* 消息白名单 */
   var mBody='<div class="appchips">'+(wl.length?wl.map(function(p){return appChip(p,"","wlremove");}).join(""):'<span class="note" style="margin:0">暂无白名单应用</span>')+'</div>';
   mBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="msgwl" id="wlCount">消息白名单（'+wl.length+'）</button><span class="note" style="margin:0">进入应用选择页</span></div>';
-  mBody+='<div class="note">取消勾选立即撤销对应 Doze 白名单、后台限制与 standby bucket，恢复系统默认，无需重启。默认仅微信。</div>';
-  h+=acc("bg-msgwl","check","","消息白名单",wl.length+" 个应用 · 仅勾选的应用放宽后台","",mBody);
+  mBody+='<div class="note">取消勾选后会立刻恢复系统默认限制，不用重启。默认只保留微信。</div>';
+  h+=acc("bg-msgwl","check","","消息白名单",wl.length+" 个应用 · 只有名单里的能后台收消息","",mBody);
 
   /* 游戏临时保护 */
   var gBody='<div class="note" style="margin-top:0">游戏退到后台后自动获得 10 分钟临时后台保护，到期自动取消，交给系统管理；最多只保留最近一个游戏，游戏不加入永久白名单。</div>';
   if(gtOn&&gt.pkg&&left>0)gBody+='<div class="stats">'+stat("当前临时保护",appName(gt.pkg))+stat("剩余",Math.ceil(left/60)+" 分钟")+'</div>';
-  h+=acc("bg-gametemp","clock","o","游戏临时保护",gtOn?("开启 · 固定 "+S.gametemp_min+" 分钟"):"已关闭",'<label class="sw" data-act="noop">'+swi("GAME_TEMP_ON",gtOn)+'</label>',gBody);
+  h+=accF("bg-gametemp","clock","o","游戏临时保护",gtOn?("开启 · 退出游戏后保留 "+S.gametemp_min+" 分钟"):"已关闭","GAME_TEMP_ON",gtOn,gBody);
 
   /* 后台服务 */
   var svcOn=svc.filter(function(d){return !d.enabled;}).length;
-  var sBody='<div class="appchips">'+(svc.length?svc.map(function(d){return appChip(d.pkg,'<em class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍启用":"已禁用")+'</em>',"svcdel");}).join(""):'<span class="note" style="margin:0">暂无服务</span>')+'</div>';
+  var sBody='<div class="appchips">'+(svc.length?svc.map(function(d){return appChip(d.pkg,'<em class="'+(d.enabled?"bad":"ok")+'">'+(d.enabled?"仍开启":"已关闭")+'</em>',"svcdel");}).join(""):'<span class="note" style="margin:0">暂无服务</span>')+'</div>';
   sBody+='<div class="row"><button class="btn small ghost" data-act="pickopen" data-mode="svc">选择要精简的服务</button></div>';
   if((S.suggest_svc||[]).length)sBody+='<div class="sug">'+(S.suggest_svc||[]).map(function(p){return '<button data-act="svcadd" data-pkg="'+esc(p)+'">+ '+esc(appName(p))+'</button>';}).join("")+'</div>';
-  sBody+='<div class="note">小爱/负一屏/快搜等为用户可见功能，默认不列入，可按需添加。</div>';
-  h+=acc("bg-svc","shield","g","精简非必要后台服务","已禁用 "+svcOn+" 个 · 反馈、SIM 激活等",'<label class="sw" data-act="noop">'+swi("F_SERVICES",f.services)+'</label>',sBody);
+  sBody+=orphanNote();
+  sBody+='<div class="note">小爱、负一屏、快搜这些你直接能看到的功能默认不动，需要的话可以自己加。</div>';
+  h+=accF("bg-svc","shield","g","精简后台服务","已关闭 "+svcOn+" 个 · 系统反馈、SIM 激活等","F_SERVICES",!!f.services,sBody);
 
   /* 编译降权 */
-  var dBody='<div class="row"><span class="lab">cpu.shares</span><input type="range" min="64" max="1024" step="64" value="'+dex.cfg_shares+'" data-act="set" data-key="DEX_SHARES" data-out="shOut"><span class="val" id="shOut">'+dex.cfg_shares+'</span></div>';
-  dBody+='<div class="row"><span class="lab">uclamp 上限</span><input type="range" min="10" max="100" step="5" value="'+(dex.cfg_uclamp==="max"?100:dex.cfg_uclamp)+'" data-act="set" data-key="DEX_UCLAMP" data-out="ucOut"><span class="val" id="ucOut">'+esc(dex.cfg_uclamp)+'%</span></div>';
-  dBody+='<div class="row"><span class="lab">cpu.idle</span><label class="sw"><input type="checkbox" data-act="setbool" data-key="DEX_IDLE"'+(dex.cfg_idle==1?" checked":"")+'><span></span></label><span class="note" style="margin:0">仅空闲时运行编译</span></div>';
-  dBody+='<div class="stats">'+stat("实际 shares",dex.shares)+stat("实际 idle",dex.idle)+stat("实际 uclamp",dex.uclamp)+stat("top-app 对照","5120")+'</div>';
-  dBody+='<div class="note">cpu.idle=1 时内核把权重显示为 3（idle 专用权重），比 shares 更严格，属正常现象；前台 top-app 不受影响。</div>';
-  h+=acc("bg-dex","chip","","后台编译降权 (dex2oat)","shares "+dex.cfg_shares+" · uclamp "+dex.cfg_uclamp+"%",'<label class="sw" data-act="noop">'+swi("F_DEX2OAT",f.dex)+'</label>',dBody);
+  var dBody='<div class="row"><span class="lab">CPU 权重</span><input type="range" min="64" max="1024" step="64" value="'+dex.cfg_shares+'" data-act="set" data-key="DEX_SHARES" data-out="shOut"><span class="val" id="shOut">'+dex.cfg_shares+'</span></div>';
+  dBody+='<div class="row"><span class="lab">性能上限</span><input type="range" min="10" max="100" step="5" value="'+(dex.cfg_uclamp==="max"?100:dex.cfg_uclamp)+'" data-act="set" data-key="DEX_UCLAMP" data-out="ucOut"><span class="val" id="ucOut">'+esc(dex.cfg_uclamp)+'%</span></div>';
+  dBody+='<div class="row"><span class="lab">仅空闲时运行</span><label class="sw"><input type="checkbox" data-act="setbool" data-key="DEX_IDLE"'+(dex.cfg_idle==1?" checked":"")+'><span></span></label><span class="note" style="margin:0">仅空闲时运行编译</span></div>';
+  var dEff=(dex.eff_shares!=null?dex.eff_shares:(dex.cfg_idle==1?"3":dex.cfg_shares));
+  var dVerd=fliveTxt(null,"dex")||{cls:"",txt:"无法确认"};
+  dBody+='<div class="stats">'+stat("实际权重",dex.shares)+stat("空闲标记",dex.idle)+stat("实际性能上限",dex.uclamp)+stat("目标权重",dEff)+'<\/div>';
+  dBody+='<div class="kvrow"><span>实际<\/span><b class="'+(dVerd.cls==="good"?"good":(dVerd.cls==="bad"?"bad":""))+'">'+esc(dVerd.txt)+'<\/b><\/div>';
+  dBody+='<div class="note">打开「仅空闲时运行」后，系统会把这类任务的权重固定成 3（最低优先级），这时权重不是没写进去；「目标权重」也会按 3 来判定。前台正在用的应用不受影响。<\/div>';
+  h+=accF("bg-dex","chip","","后台应用编译限速","权重 "+dex.cfg_shares+(dex.cfg_idle==1?" · 仅空闲时":"")+" · 上限 "+dex.cfg_uclamp+"%","F_DEX2OAT",!!f.dex,dBody);
   return h;
 }
 
@@ -826,42 +1128,70 @@ function termCard(){
   return '<section class="termbar'+(open?' open':'')+'" data-card="dbg-log">'
     +'<div class="tbhead" data-act="acc" data-id="dbg-log">'
     +'<i class="r"></i><i class="y"></i><i class="g"></i>'
-    +'<span class="tbttl">Terminal</span>'
+    +'<span class="tbttl">操作记录</span>'
     +'<span class="tbprev">'+esc(last)+'</span>'
     +'<span class="chev">'+IC.chev+'</span>'
     +'</div>'
-    +'<div class="tbbody"><pre id="logPre"><span class="tp">&gt;</span> <span class="tt">展开后读取最近 40 条操作日志…</span></pre></div>'
+    +'<div class="tbbody"><pre id="logPre"><span class="tp">&gt;</span> <span class="tt">点开后读取最近 40 条操作记录…</span></pre></div>'
     +'</section>';
 }
 function renderDebug(){
   var d=S.daemon||{}, h="";
+  var ms=S.modstat||{}, rj=S.restorejob||{}, ol=S.oplock||{};
+  var su=stateUI();
+  var kc=(su.cls==="pill")?"good":(su.cls==="pill busy"?"":(su.cls==="pill warn"?"bad":""));
+  // 每一行都标注来源：/proc 事实、module_status 记录、配置值；未知就写未知
   var st='<div class="kv">'
-    +kv("守护进程",d.running?"运行中":"未运行",d.running?"good":"bad")
-    +kv("守护 PID",d.pid||"—")
-    +kv("看门狗",d.watchdog?("运行中 · PID "+(d.watchdogPid||"—")):"未运行",d.watchdog?"good":"bad")
-    +kv("心跳距今",d.heartbeatAge!=null?(d.heartbeatAge+" 秒"):"—")
-    +kv("模块 ID","Alone_panel")
-    +kv("模块版本",modVer())
-    +kv("模块路径","/data/adb/modules/Alone_panel")
-    +kv("配置路径","/data/adb/Alone_panel/config.conf")
-    +kv("日志路径","/data/adb/Alone_panel/daemon.log")
+    +kv("当前状态",su.txt,kc)
+    +kv("后台服务进程",d.running?("正在运行 · 进程号 "+(d.pid||"—")):"没有在运行",d.running?"good":"bad")
+    +kv("自动重启守护",d.watchdog?("正在运行 · 进程号 "+(d.watchdogPid||"—")):(d.watchdogState==="stale"?"已停止":"没有运行"),d.watchdog?"good":"bad")
+    +kv("最近一次响应",d.heartbeatAge!=null?(d.heartbeatAge<0?"还没有记录":d.heartbeatAge+" 秒前"):"—")
+    +kv("最近一次还原",rjText(rj),rj.state==="failed"||rj.state==="lost"?"bad":(rj.state==="done"?"good":""))
+    +kv("正在执行的操作",ol.busy?("有任务在跑（"+opName(ol.action)+"）"):"没有任务在跑",ol.busy?"":(ol.busy===0?"good":""))
+    +kv("状态更新时间",ms.present?(ms.updated||"—"):"暂无（后台服务启动后才有）",ms.present?"":"")
     +'</div>';
-  st+='<div class="row"><button class="btn small ghost" data-act="daemonrestart">重启守护</button><button class="btn small ghost" data-act="watchdogrestart">重启看门狗</button></div>';
-  h+=acc("dbg-status","gear","g","运行状态",(d.running?"守护运行中":"守护未运行")+" · 心跳 "+(d.heartbeatAge!=null?d.heartbeatAge:"—")+"s","",st);
+  st+='<div class="note">后台服务：一直在后台跑的辅助程序，负责进游戏自动锁帧、温度高了自动降温限频。自动重启守护：每 30 秒看一次后台服务，如果它意外退出了会自动重新拉起。</div>';
+  st+='<div class="row"><button class="btn small ghost" data-act="daemonrestart">重启后台服务</button><button class="btn small ghost" data-act="watchdogrestart">重启自动守护</button></div>';
+  h+=acc("dbg-status","gear","g","运行情况","后台服务"+(d.heartbeatAge!=null?(" · "+(d.heartbeatAge)+" 秒前有响应"):""),"",st);
+  // 策略实测：只展示能用系统事实确认的项，其余显式标"未验证"
+  var fl=S.flive||{}, flRows="", flN=0;
+  [["debloat","精简性能组件"],["services","精简后台服务"],["walt","CPU 升降频缓冲"],["dex","后台编译限速"],["logs","日志降噪"]].forEach(function(x){
+    if(!(x[0] in fl))return;
+    var t=fliveTxt(null,x[0]); flN++;
+    flRows+=kv(x[1],t.txt,t.cls==="good"?"good":(t.cls==="bad"?"bad":""));
+  });
+  var apj=S.apply||{}, apv=(apj.verdict===undefined||apj.verdict===null)?null:Number(apj.verdict);
+  var apCn=(apv===0?"成功":apv===2?"跳过（这台手机不用改）":apv===3?"待确认":apv===1?"失败":"—");
+  var apRows='<div class="kvrow"><span>最近一次操作</span><b>'+(apj.at?esc(apj.at):"—")+' · '+(apj.op?esc(opName(apj.op)):"—")+' · 结果：'+apCn+'</b></div>'+
+    '<div class="kvrow"><span>成功 / 跳过 / 待确认 / 失败</span><b>'+(apj.ok||0)+' / '+(apj.skip||0)+' / '+(apj.unsure||0)+' / '+(apj.fail||0)+'</b></div>';
+  if(flN||apj.at)h+=acc("dbg-flive","check","g","实际效果检查","检查于 "+String(S.measured_at||"—").replace(/^\d{4}-\d{2}-\d{2} /,"")+" · 直接读系统状态","",'<div class="kv">'+apRows+flRows+'</div><div class="note">这里看的是系统真实状态（应用是否真被停用、频率是否真写进去），不是配置文件里写的值；“无法确认”表示这台手机读不到这一项。详细记录在 /data/adb/Alone_panel/apply.result.log。</div>');
   h+=termCard();
   var f=S.features||{}, lg=S.logs||{tags:[]};
-  var lgOn=lg.tags.filter(function(t){return t.level==="S";}).length;
-  var lgBody='<textarea id="tagsTa" spellcheck="false">'+esc((lg.tags||[]).map(function(t){return t.tag;}).join(" "))+'</textarea>';
-  lgBody+='<div class="row"><span class="lab">logd 缓冲</span><select id="logdSel">'+["256K","512K","1M","2M","4M"].map(function(x){return '<option'+(lg.cfg_size===x?" selected":"")+'>'+x+'</option>';}).join("")+'</select><button class="btn small" data-act="logsapply">应用日志策略</button></div>';
-  lgBody+='<div class="stats">'+stat("已静默 tag",lgOn+" / "+(lg.tags||[]).length)+stat("当前缓冲",lg.cur_size)+stat("persist",lg.persist||"未设")+'</div>';
-  lgBody+='<div class="note">静默仅影响日志输出，不影响功能；还原后 tag 级别恢复原值。</div>';
-  h+=acc("dbg-logtags","layers","p","高频调试日志降噪","已静默 "+lgOn+" / "+(lg.tags||[]).length+" 个 tag · logd "+(lg.cfg_size||"—"),'<label class="sw" data-act="noop">'+swi("F_LOGS",f.logs)+'</label>',lgBody);
+  var lgLive=(lg.live!=null?Number(lg.live):null);
+  var lgOn=(lg.tags||[]).filter(function(t){return t.level==="S";}).length;
+  var lgAll=(lg.tags||[]).length;
+  var lgSil=(lgOn-(lgLive||0));
+  var lgBody='<textarea id="tagsTa" spellcheck="false" placeholder="每行或用空格分开，填要屏蔽的日志来源名称">'+esc((lg.tags||[]).map(function(t){return t.tag;}).join(" "))+'</textarea>';
+  lgBody+='<div class="row"><button class="btn small ghost" data-act="logscan">扫描现在刷屏最狠的日志</button><span class="note" style="margin:0">从系统日志里统计输出最多的来源并填进上面，抓到几个就屏蔽几个</span></div>';
+  lgBody+='<div class="row"><span class="lab">日志总容量</span><select id="logdSel">'+["256K","512K","1M","2M","4M"].map(function(x){return '<option'+(lg.cfg_size===x?" selected":"")+'>'+x+'</option>';}).join("")+'</select><button class="btn small" data-act="logsapply">应用日志策略</button></div>';
+  lgBody+='<div class="stats">'+stat("已设置屏蔽",lgOn+" / "+lgAll)+stat("仍在输出",(lgLive==null?"—":lgLive+" 个"))+stat("当前容量",lg.cur_size)+'</div>';
+  if(lgLive>0){
+    var lv=(lg.tags||[]).filter(function(t){return t.state==="live";}).map(function(t){return t.tag;}).join("、");
+    lgBody+='<div class="note">这台手机上还有 '+lgLive+' 个来源在继续输出：'+esc(lv)+'。它们是系统底层直接写日志的，不受屏蔽开关控制，所以拦不住；已算进「仍在输出」，不算在成功屏蔽里。 <\/div>';
+  }else if(lg.unknown==1){
+    lgBody+='<div class="note">还没有应用过日志策略，暂时只显示设置值，不做实测。<\/div>';
+  }else{
+    lgBody+='<div class="note">观察期间没有再看到这些来源的新日志。屏蔽只对走系统常规日志接口的程序有效，系统底层直接写的（比如 SDM）拦不住，一旦发现会记到「仍在输出」。<\/div>';
+  }
+  lgBody+='<div class="note">这里只是屏蔽刷屏的调试日志，不影响任何功能；还原后会恢复原来的日志级别。<\/div>';
+  h+=accF("dbg-logtags","layers","p","日志降噪（屏蔽刷屏日志）","已屏蔽 "+lgOn+"/"+lgAll+" · 仍输出 "+(lgLive==null?"—":lgLive)+" · "+(lg.cfg_size||"—"),"F_LOGS",!!f.logs,lgBody);
   var up=UPD||{};
   var dHasNew=!!(validUpdateVersion(up.latest)&&verGt(up.latest,verCore()));
   h+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
-  var rs='<div class="note" style="margin-top:0">一键还原会按快照恢复本模块改过的所有系统设置与组件状态。</div><div class="row"><button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>';
-  h+=acc("dbg-restore","reset","r","恢复与还原","按快照还原全部系统改动","",rs);
-  var ab='<div class="redbox" style="margin-top:0">本模块涉及刷新率/调频/组件禁用等系统级修改，刷入即视为已知晓并自愿承担全部风险；不同机型/ROM 兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。温控保护(mi_thermald)始终优先。异常时卸载本模块即自动还原全部改动。</div>';
+  var rs='<div class="note" style="margin-top:0">一键还原会把本模块改过的所有系统设置、被停用的组件，都恢复成改动之前的样子（改动前都记录过原始值）。</div><div class="row"><button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>';
+  h+=acc("dbg-restore","reset","r","恢复与还原","把改过的系统设置全部恢复原样","",rs);
+  var ab='<div class="kv">'+kv("模块","Alone_panel · "+modVer())+kv("作者","陈神")+kv("模块目录","/data/adb/modules/Alone_panel")+kv("数据目录","/data/adb/Alone_panel")+'</div>';
+  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为你已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。出问题时卸载本模块就会自动还原全部改动。</div>';
   h+=acc("dbg-about","info","p","关于与免责声明","作者：陈神 · 仅供学习交流","",ab);
   var dn='<div class="note" style="margin-top:0">如果本模块对你有帮助，可以通过下方收款码自愿赞赏支持；仅静态展示原始收款码，不自动扫码、不自动付款，金额与操作完全由你本人在微信 / 支付宝中确认。</div>';
   dn+='<div class="qrgrid">'
@@ -933,10 +1263,10 @@ function renderPickList(){
 }
 function renderPickerView(){
   var meta={
-    msgwl:{title:"消息白名单",sub:"仅勾选的应用允许后台运行、加入 Doze 白名单并放宽后台限制"},
-    game:{title:"游戏监听列表",sub:"勾选的游戏进入后锁定 120Hz 并启用温控限频"},
-    deb:{title:"精简小米性能干预组件",sub:"勾选后 disable-user 可逆禁用，卸载模块自动恢复"},
-    svc:{title:"精简非必要后台服务",sub:"勾选后禁用对应后台服务，可随时恢复"}
+    msgwl:{title:"消息白名单",sub:"勾选后允许一直在后台运行、正常收消息，不受省电策略限制"},
+    game:{title:"要加速的游戏",sub:"勾选的游戏一打开，自动锁到本机最高刷新率并降温限频"},
+    deb:{title:"要关闭的性能组件",sub:"勾选后临时停用（不是卸载），随时可恢复，卸载模块也会自动恢复"},
+    svc:{title:"要关闭的后台服务",sub:"勾选后停用对应后台服务，随时可恢复"}
   }[PICKER.mode]||{title:"应用选择",sub:""};
   PICKER.title=meta.title;
   var wl=pickList();
@@ -969,13 +1299,16 @@ function pickToggle(pkg,on){
   var msgs={
     msgwl:[on?"正在加入消息白名单…":"正在取消并恢复系统默认…",on?"已加入消息白名单":"已取消并恢复系统默认"],
     game:[on?"正在加入游戏监听…":"正在移出游戏监听…",on?"已加入游戏监听":"已移出监听并还原"],
-    deb:[on?"正在禁用组件…":"正在恢复组件…",on?"已禁用组件":"已恢复组件"],
-    svc:[on?"正在禁用服务…":"正在恢复服务…",on?"已禁用服务":"已恢复服务"]
+    deb:[on?"正在禁用组件…":"正在恢复组件…",on?"已禁用组件":"恢复请求已提交"],
+    svc:[on?"正在禁用服务…":"正在恢复服务…",on?"已禁用服务":"恢复请求已提交"]
   }[mode]||["处理中…","已完成"];
   busyOn(msgs[0]);
-  exec(CLI+mode+(on?" add ":" remove ")+pkg,25000).then(function(){
+  exec(CLI+mode+(on?" add ":" remove ")+pkg,25000).then(function(out){
     pickSetLocal(pkg,on);
-    toast(msgs[1]);
+    /* 取消勾选 = 撤销：文案只认后端 restore:<code> 标记，不在前端硬编码"已恢复" */
+    if(!on&&mode==="deb")toast(rstToast(out,"性能组件：","pkg"));
+    else if(!on&&mode==="svc")toast(rstToast(out,"后台服务：","pkg"));
+    else toast(msgs[1]);
     renderPickList();
   }).catch(function(e){
     toast("失败："+(e&&e.message?e.message:"未知错误"));
@@ -991,11 +1324,11 @@ function cfOpts(avail,sel){
   return h;
 }
 function cfStateText(st){
-  if(st==="preempt")return "写入成功但被性能锁抢占回滚";
-  if(st==="ok")return "写入成功";
-  if(st==="rolledback")return "被回滚";
+  if(st==="preempt")return "写入后被系统性能锁改回";
+  if(st==="ok")return "已生效";
+  if(st==="rolledback")return "被系统改回";
   if(st==="noperm")return "无权限";
-  if(st==="missing")return "节点不存在";
+  if(st==="missing")return "这台手机没有该接口";
   if(st==="invalid")return "参数无效";
   if(st==="unset")return "未设置";
   return "未设置";
@@ -1009,16 +1342,16 @@ function lockStatsHtml(L){
   L=L||{};
   var run=!!L.running,h="";
   h+='<div class="stats">'+
-    stat("重写锁定状态",run?"运行中":"已停止",run?"good":"")+
-    stat("进程 PID",run?(L.pid||"—"):"—")+
+    stat("锁定状态",run?"运行中":"已停止",run?"good":"")+
+    stat("进程号",run?(L.pid||"—"):"—")+
     stat("重写次数",L.writes!=null?L.writes:"0")+
-    stat("回滚次数",L.rollbacks!=null?L.rollbacks:"0")+'</div>';
+    stat("被改回次数",L.rollbacks!=null?L.rollbacks:"0")+'</div>';
   if(L.last||L.msg)h+='<div class="note">['+esc(L.last||"")+'] '+esc(L.msg||"")+'</div>';
   return h;
 }
 function tempRowsHtml(temps,alert){
   temps=temps||[];
-  if(!temps.length)return '<div class="note">未读取到 thermal zone（设备不支持或节点不可读）</div>';
+  if(!temps.length)return '<div class="note">没读到温度传感器（这台手机不支持或读不到）</div>';
   var lim=parseInt((alert||{}).limit||0,10);
   var h="";
   temps.forEach(function(t){
@@ -1033,9 +1366,9 @@ function alertHtml(alert){
   var h="";
   if(alert.hit){
     var hot=(alert.hot||[]).map(function(x){return esc(x.type)+" "+esc(x.c)+"°C";}).join("、");
-    h+='<div class="alertbox">⚠ 温度告警！'+(hot?hot+" 超过阈值 "+esc(alert.limit)+"°C":"有传感器超过阈值 "+esc(alert.limit)+"°C")+'。仅提示，请手动处理（不会自动修改频率或恢复温控）。</div>';
+    h+='<div class="alertbox">⚠ 温度过高！'+(hot?hot+" 超过阈值 "+esc(alert.limit)+"°C":"有传感器超过阈值 "+esc(alert.limit)+"°C")+'。这里只做提醒，需要你自己处理（不会自动改频率或恢复温控）。</div>';
   }else{
-    h+='<div class="note">当前所有有效传感器均低于告警阈值 '+esc(alert.limit)+'°C'+(alert.maxType?"（最高 "+esc(alert.maxType)+" "+esc(alert.maxC)+"°C）":"")+'</div>';
+    h+='<div class="note">当前所有温度传感器都低于提醒温度 '+esc(alert.limit)+'°C'+(alert.maxType?"（最高 "+esc(alert.maxType)+" "+esc(alert.maxC)+"°C）":"")+'</div>';
   }
   return h;
 }
@@ -1043,22 +1376,23 @@ function thermaldHtml(tm){
   tm=tm||{};
   var h="";
   if(!tm.supported){
-    h+='<div class="row"><span class="lab">暂停厂商温控</span><label class="sw" style="opacity:.4"><input type="checkbox" disabled><span></span></label><span class="note" style="margin:0">当前设备不支持该温控控制</span></div>';
+    h+='<div class="row"><span class="lab">暂停小米温控</span><label class="sw" style="opacity:.4"><input type="checkbox" disabled><span></span></label><span class="note" style="margin:0">这台手机不支持该温控开关</span></div>';
     return h;
   }
   var paused=tm.paused?1:0;
-  h+='<div class="row"><span class="lab">暂停 mi_thermald</span><label class="sw"><input type="checkbox" data-act="thermald"'+(paused?" checked":"")+'><span></span></label><span class="badge '+(paused?"err":"ok")+'">'+(paused?"已暂停":(tm.running?"运行中":"未运行"))+'</span></div>';
-  h+='<div class="redbox">⚠ 风险提示：仅暂停上层厂商温控策略（mi_thermald），内核硬件高温保护不会被删除；发热会明显升高，存在烫手、不稳定风险；系统可能自动复活该服务，届时开关状态会随之变化。</div>';
+  h+='<div class="row"><span class="lab">暂停小米温控</span><label class="sw"><input type="checkbox" data-act="thermald"'+(paused?" checked":"")+'><span></span></label><span class="badge '+(paused?"err":"ok")+'">'+(paused?"已暂停":(tm.running?"正在运行":"没有运行"))+'</span></div>';
+  h+='<div class="redbox">⚠ 风险提示：这里只是暂停系统的温控服务，内核的硬件高温保护仍然有效；暂停后手机会明显变热，可能烫手、不稳定；系统也可能自己把这个服务重新启动，那时开关会跟着变回去。</div>';
   return h;
 }
 function clusterCardsHtml(clusters){
   var h="";
   (clusters||[]).forEach(function(c){
     h+='<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">';
-    h+='<div class="chead"><div class="t"><b>'+esc(c.label)+' <span class="num">policy'+esc(c.p)+'</span></b><span>CPU '+esc(c.cpus)+' · 可用 '+(c.avail||[]).length+' 档 · '+ghz(c.hw_min)+' ~ '+ghz(c.hw_max)+'</span></div><span class="badge '+(c.state==="preempt"?"wrap ":"")+cfStateCls(c.state)+'" data-cfstate="'+esc(c.p)+'">'+cfStateText(c.state)+'</span></div>';
-    h+='<div class="stats"><div class="stat"><span class="label">当前频率（实时）</span><span class="value good" data-cflive="'+esc(c.p)+'">'+ghz((CP&&CP.live||{})[c.p])+'</span></div><div class="stat"><span class="label">实际 min</span><span class="value" data-cfmin="'+esc(c.p)+'">'+ghz(c.cur_min)+'</span></div><div class="stat"><span class="label">实际 max</span><span class="value" data-cfmax="'+esc(c.p)+'">'+ghz(c.cur_max)+'</span></div></div>';
-    h+='<div class="row"><span class="lab">最小频率</span><select id="cfMin'+esc(c.p)+'" aria-label="最小频率">'+cfOpts(c.avail,c.cfg_min)+'</select><span class="lab" style="width:auto">最大频率</span><select id="cfMax'+esc(c.p)+'" aria-label="最大频率">'+cfOpts(c.avail,c.cfg_max)+'</select></div>';
-    h+='<div class="row"><button class="btn small" data-act="cfapply" data-p="'+esc(c.p)+'">应用本簇并校验</button></div>';
+    h+='<div class="chead"><div class="t"><b>'+esc(c.label)+'</b><span>核心组 '+esc(c.p)+' · 核心 '+esc(c.cpus)+' · 可选 '+(c.avail||[]).length+' 档 · '+ghz(c.hw_min)+' ~ '+ghz(c.hw_max)+'</span></div><span class="badge '+(c.state==="preempt"?"wrap ":"")+cfStateCls(c.state)+'" data-cfstate="'+esc(c.p)+'">'+cfStateText(c.state)+'</span></div>';
+    h+='<div class="stats"><div class="stat"><span class="label">当前频率</span><span class="value good" data-cflive="'+esc(c.p)+'">'+ghz((CP&&CP.live||{})[c.p])+'</span></div><div class="stat"><span class="label">实际最低</span><span class="value" data-cfmin="'+esc(c.p)+'">'+ghz(c.cur_min)+'</span></div><div class="stat"><span class="label">实际最高</span><span class="value" data-cfmax="'+esc(c.p)+'">'+ghz(c.cur_max)+'</span></div></div>';
+    h+='<div class="row"><span class="lab">最小频率</span><select id="cfMin'+esc(c.p)+'" aria-label="最小频率" style="flex:1;min-width:0">'+cfOpts(c.avail,c.cfg_min)+'</select></div>';
+    h+='<div class="row"><span class="lab">最大频率</span><select id="cfMax'+esc(c.p)+'" aria-label="最大频率" style="flex:1;min-width:0">'+cfOpts(c.avail,c.cfg_max)+'</select></div>';
+    h+='<div class="row"><button class="btn small" data-act="cfapply" data-p="'+esc(c.p)+'">应用到这一组并检查</button></div>';
     h+='</div>';
   });
   return h;
@@ -1067,43 +1401,43 @@ function cpuClusters(){return (CP&&CP.frame&&CP.frame.clusters)||((S&&S.cpufreq&
 function cpFuncOn(){return !!(CP&&CP.lock&&CP.lock.running);}
 function cpMetaHtml(n){
   var en=cpFuncOn()?1:0;
-  return '<div class="stat"><span class="label">功能开关</span><span class="value'+(en?" good":"")+'" id="cpFuncVal">'+(en?"已启用":"未启用")+'</span></div>'+stat("识别集群",(n!=null?n:0)+" 个");
+  return '<div class="stat"><span class="label">频率锁定</span><span class="value'+(en?" good":"")+'" id="cpFuncVal">'+(en?"已开启":"未开启")+'</span></div>'+stat("核心组数量",(n!=null?n:0)+" 个");
 }
 function cpUpdateFuncState(){
   var e=document.getElementById("cpFuncVal");if(!e)return;
-  var en=cpFuncOn()?1:0,tx=en?"已启用":"未启用",cl="value"+(en?" good":"");
+  var en=cpFuncOn()?1:0,tx=en?"已开启":"未开启",cl="value"+(en?" good":"");
   if(e.textContent!==tx)e.textContent=tx;
   if(e.className!==cl)e.className=cl;
 }
 function renderCpuView(){
   var C=cpuClusters();
   var lock=CP&&CP.lock,tm=CP&&CP.tm,limit=(CP&&CP.limit)||80,h="";
-  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 频率调试</b><span>独立二级页面 · 频率设置 / 温度监控 / 温控告警 / 厂商温控</span></div></div>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 频率调试</b><span>独立功能页：限制 CPU 频率 / 看温度 / 高温提醒 / 系统温控开关</span></div></div>';
   h+='<div id="cpMeta" class="stats">'+cpMetaHtml(C.length)+'</div>';
-  h+='<div class="note" style="line-height:1.9">· 依赖 KernelSU / APatch root 权限<br>· 受温控、perflock、厂商电源策略限制，设置可能被系统回滚<br>· 不做超频，只使用内核暴露出来的合法频率档位<br>· 临时 root 环境重启后设置失效</div></section>';
-  h+='<div class="redbox" style="margin-top:8px">本工具仅为安卓玩机调试用途。原版小米澎湃OS存在 perflock 性能锁，调频大概率会被系统回滚；暂停厂商温控会提升发热，存在设备不稳定、过热风险。使用本工具带来的发热、重启、硬件损坏、失去保修等全部风险，由使用者自行承担。</div>';
-  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 集群频率</b><span>按簇设置 scaling_min_freq / scaling_max_freq</span></div></div>';
+  h+='<div class="note" style="line-height:1.9">· 需要 root 权限（KernelSU / APatch）<br>· 系统温控和厂商性能锁可能会把频率改回去，这属于正常现象<br>· 不会超频，只能在内核允许的频率档位里选<br>· 临时 root 环境重启后设置会失效</div></section>';
+  h+='<div class="redbox" style="margin-top:8px">这个页面是给玩机调试用的。小米原版系统带性能锁，改的频率大概率会被系统改回去；暂停系统温控后手机会更烫，可能出现不稳定、过热。由此带来的发热、重启、硬件损坏、失去保修等风险，由你自己承担。</div>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>CPU 各核心组频率</b><span>分别设置每一组核心的最低 / 最高频率</span></div></div>';
   h+='<div id="cpClusters">'+clusterCardsHtml(C)+'</div>';
   h+='<div class="note" id="cpLast">'+((CP&&CP.last&&CP.last.msg)?("最近结果 ["+esc(CP.last.t)+"] "+esc(cfStateText(CP.last.state))+"："+esc(CP.last.msg)):"")+'</div>';
   h+='<div class="row"><button class="btn small ghost" data-act="cfverify">校验全部</button><button class="btn small ghost" data-act="cfreset">恢复默认</button></div>';
-  h+='<div class="note">写入后会立即回读 scaling_min_freq / scaling_max_freq 校验：写入成功 / 被回滚 / 无权限 / 节点不存在 都会给出对应提示。修改 min/max 后点「应用本簇并校验」。</div></section>';
-  h+='<section class="card"><div class="chead"><div class="t"><b>持续重写锁定</b><span>后台每 300ms 轮询比对设定频率，被回滚就重新写入</span></div><label class="sw"><input type="checkbox" data-act="locktoggle"'+((lock&&lock.running)?" checked":"")+'><span></span></label></div>';
+  h+='<div class="note">设置后会立刻重新读取频率确认：写入成功 / 被系统改回 / 无权限 / 这台手机没有该接口，都会给出对应提示。改完最低、最高频率后点「应用到这一组并检查」。</div></section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>频率锁定</b><span>后台每 0.3 秒检查一次，发现被系统改回去就再写一次</span></div><label class="sw"><input type="checkbox" data-act="locktoggle"'+((lock&&lock.running)?" checked":"")+'><span></span></label></div>';
   h+='<div id="lockStats">'+(lock?lockStatsHtml(lock):'<div class="note">读取中…</div>')+'</div>';
   var aggrOn=(lock&&lock.aggr)?1:0;
   var ivNow=(lock&&lock.interval)?lock.interval:300;
-  h+='<div class="row"><span class="lab">激进抢占模式</span><label class="sw"><input type="checkbox" data-act="aggtoggle"'+(aggrOn?" checked":"")+'><span></span></label><span class="note" style="margin:0">当前轮询间隔 '+esc(ivNow)+'ms（开启后 150ms + 写入重试 3 次）</span></div>';
-  h+='<div class="note">激进抢占模式：CPU、IO 开销明显变大、耗电上升，依然不能保证锁住，只是提高抢到锁的机会；默认关闭，维持 300ms。</div>';
-  h+='<div class="note">原版澎湃 OS 小米旗舰上，perflock（高通性能锁）优先级高于直接修改 scaling_min/max_freq，持续重写只能短暂抢到写入窗口，很难稳定锁住；需要长期锁定请使用定制解除 perflock 的内核。</div>';
-  h+='<div class="note">仅临时对抗 perflock，耗电增加，温控触发依然可能失效；原版小米内核很难长期锁住，稳定锁定需要定制解除 perflock 内核。</div></section>';
-  h+='<section class="card"><div class="chead"><div class="t"><b>温度监控 · 温度告警设置</b><span>所有 thermal zone 实时温度，按传感器分类（同步刷新）；超过阈值页面醒目告警</span></div><span class="badge" id="thCount">'+((CP&&CP.temps&&CP.temps.length)?(CP.temps.length+" 个传感器"):"—")+'</span></div>';
+  h+='<div class="row"><span class="lab">更频繁重试</span><label class="sw"><input type="checkbox" data-act="aggtoggle"'+(aggrOn?" checked":"")+'><span></span></label><span class="note" style="margin:0">当前每 '+esc(ivNow)+' 毫秒检查一次（开启后 150 毫秒，且每次都连写 3 遍）</span></div>';
+  h+='<div class="note">开启后会更耗电、更占 CPU，只是提高抢先写进去的机会，并不保证一定锁得住；默认关闭，保持 300 毫秒。</div>';
+  h+='<div class="note">小米原版系统的性能锁优先级比直接改频率高，所以这里只能短暂写进去，很难长期锁住；想长期锁定需要换解除性能锁的内核。</div>';
+  h+='<div class="note">这个功能只是临时绕过系统性能锁，耗电会增加，温度过高时依然可能失效。</div></section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>温度监控 · 高温提醒</b><span>列出全部温度传感器，超过设定温度会在页面顶部醒目提示</span></div><span class="badge" id="thCount">'+((CP&&CP.temps&&CP.temps.length)?(CP.temps.length+" 个传感器"):"—")+'</span></div>';
   h+='<div id="tempAlert">'+((CP&&CP.alert)?alertHtml(CP.alert):'<div class="note">读取中…</div>')+'</div>';
-  h+='<div class="row"><span class="lab">告警阈值</span><input type="number" id="alertT" min="30" max="110" step="1" value="'+limit+'" style="width:78px;background:var(--gray-soft);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:7px 8px;font-size:13px;outline:none"><span class="lab" style="width:auto">°C</span><button class="btn small" data-act="alertsave">保存阈值</button></div>';
+  h+='<div class="row"><span class="lab">提醒温度</span><input type="number" id="alertT" min="30" max="110" step="1" value="'+limit+'" style="width:78px;background:var(--gray-soft);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:7px 8px;font-size:13px;outline:none"><span class="lab" style="width:auto">°C</span><button class="btn small" data-act="alertsave">保存阈值</button></div>';
   h+='<div class="row"><span class="lab">当前最高</span><span id="thMax" class="note" style="margin:0">'+((CP&&CP.alert&&CP.alert.maxType)?esc(CP.alert.maxType)+"  "+esc(CP.alert.maxC)+"°C":"—")+'</span></div>';
   h+='<div class="tlist" id="tempList"><div class="note" id="tempEmpty" style="padding:10px">读取中…</div></div>';
-  h+='<div class="note">告警只做提示，不会自动修改频率/恢复温控，交由用户手动处理。温度按内核 thermal zone 毫摄氏度换算（vbat/ibat 等非温度节点读数偏小，属正常）。</div></section>';
-  h+='<section class="card"><div class="chead"><div class="t"><b>暂停厂商温控守护 mi_thermald</b><span>冻结 mi_thermald，关闭开关时恢复启动</span></div></div>';
+  h+='<div class="note">这里只做提醒，不会自动改频率或恢复温控，需要你自己处理。温度来自内核传感器换算（vbat、ibat 这类不是温度，读数偏小属于正常）。</div></section>';
+  h+='<section class="card"><div class="chead"><div class="t"><b>暂停小米温控服务</b><span>暂停后不再被系统温控降频，关掉开关就恢复</span></div></div>';
   h+='<div id="thermaldBox">'+(tm?thermaldHtml(tm):'<div class="note">读取中…</div>')+'</div>';
-  h+='<div class="note">该功能为小米机型专属，其他机型检测不到此服务时自动置灰并提示「当前设备不支持该温控控制」。</div></section>';
+  h+='<div class="note">这是小米机型专有的功能，别的机型检测不到这个服务时会自动变灰，并提示不支持。</div></section>';
   document.getElementById("cards").innerHTML=h;
   cpAfterRender();
 }
@@ -1364,6 +1698,7 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var act=el.getAttribute("data-act"),pkg=el.getAttribute("data-pkg"),f=el.getAttribute("data-f");
   if(act==="noop")return;
+  if(act!=="tab"&&act!=="goback"&&act!=="acc"&&act!=="upversion")vb(10);
   if(act==="acc"){
     var id=el.getAttribute("data-id");
     openCards[id]=!openCards[id];
@@ -1375,7 +1710,10 @@ document.addEventListener("click",function(e){
   if(act==="tab"){
     var tb=el.getAttribute("data-tab")||"overview";
     if(view==="cpu"){stopCpuPoll();cpClearTimers();CP=null;}
-    view=tb;render();scrollTop();return;
+    view=tb;render();scrollTop();
+    if(!S)refresh();
+    if(tb==="debug"&&!UPD){Promise.all([readUpdateInfo(),readUpdateControls()]).then(function(){if(view==="debug")render();});}
+    return;
   }
   if(act==="goback"){
     if(view==="cpu"){stopCpuPoll();cpClearTimers();CP=null;view="perf";}
@@ -1383,6 +1721,7 @@ document.addEventListener("click",function(e){
     else{view="overview";}
     render();scrollTop();return;
   }
+  if(act==="retrystatus"){SERR="";refresh(true);toast("正在重新读取…");return;}
   if(act==="refresh"){refresh(true);toast("已刷新");}
   else if(act==="profile"){
     if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("当前已是该模式");
@@ -1390,25 +1729,33 @@ document.addEventListener("click",function(e){
   }
   else if(act==="apply"){
     if(!f){toast("未知应用项");return;}
-    var am={sf:"刷新率设置已应用",smart:"帧率匹配已应用",game:"游戏锁帧已应用",cool:"温控限频已应用",walt:"WALT 已应用",services:"后台服务已应用",debloat:"组件精简已应用",dex:"编译降权已应用",logs:"日志策略已应用"};
-    run(CLI+"apply "+f,am[f]||"已应用",{label:"应用中…"});
+    run(CLI+"apply "+f,null,{label:"应用中…",verdict:true});
   }
   else if(act==="applyall"){
     if(busy)return;
+    // 整套策略：按钮置灰直到结束；结束后强制 fresh 拉 status，开关与徽标一律按真实结果刷新
+    var ab=document.getElementById("applyAllBtn");
+    if(ab){ ab.disabled=true; ab.textContent="正在应用整套策略…"; }
     busyOn("正在应用整套策略…");
     exec(CLI+"applyall",60000).then(function(){
-      toast("整套策略已应用");
-      return refresh();
+      return refresh(true).then(function(){ toast(verdictText()); });
     }).catch(function(e){
       var m=String(e&&e.message?e.message:"");
-      var names={sf:"刷新率",smart:"帧率匹配",game:"游戏锁帧",cool:"温控限频",walt:"WALT",services:"后台服务",debloat:"性能组件",dex:"编译降权",logs:"日志降噪",keep:"消息白名单",cpufreq:"CPU频率"};
+      if(m.indexOf("busy:claim")===0){toast("受理锁被占用，本次未执行（可稍后重试）");return refresh(true);}
+      if(m.indexOf("busy")===0){toast("已有操作在进行（"+m.replace(/^busy:?/,"")+"），本次未执行");return refresh(true);}
+      // 退出码 3 = 有未确认项（不是失败）：按四态计数如实报，不显示内部标记 unsure:N
+      if(m.indexOf("unsure:")===0){return refresh(true).then(function(){ toast(verdictText()); });}
+      var names={sf:"屏幕刷新率",smart:"智能刷新率",game:"游戏满帧",cool:"游戏降温",walt:"CPU 升降频",services:"后台服务",debloat:"性能组件",dex:"后台编译限速",logs:"日志降噪",keep:"消息白名单"};
       var f=m.replace(/^failed:/,"").trim().split(/\s+/).filter(Boolean).map(function(k){return names[k]||k;}).join("、");
-      toast(f?("应用失败："+f):("应用失败："+(m||"未知错误")));
-      return refresh();
-    }).then(function(){ busyOff(); });
+      // 失败也要把五项计数说清楚，并按服务端真实结果刷新
+      return refresh(true).then(function(){
+        toast((f?("应用失败："+f+"；"):"应用失败；")+verdictText());
+      });
+    }).then(function(){ busyOff(); var b2=document.getElementById("applyAllBtn"); if(b2){b2.disabled=false;b2.textContent="应用整套策略";} });
   }
   else if(act==="restoreall"){
-    if(el._armed){el._armed=false;el.textContent="一键还原全部改动";run(CLI+"restore all","已还原全部改动");}
+    if(restoreBusy){toast("一键还原正在进行，请稍候");return;}
+    if(el._armed){el._armed=false;el.textContent="一键还原全部改动";restoreStart();}
     else{el._armed=true;el.textContent="再次点击确认还原";setTimeout(function(){el._armed=false;el.textContent="一键还原全部改动";},3000);}
   }
   else if(act==="upcheck"){
@@ -1420,7 +1767,7 @@ document.addEventListener("click",function(e){
     var choice=document.getElementById("updateVersion");
     var ver=choice?choice.value:selectedUpdateVersion;
     if(!validUpdateVersion(ver)){toast("更新版本格式无效，已拒绝执行");return;}
-    busyOn("仅下载并校验中…（可点击遮罩关闭）");
+    busyOn("正在下载并校验…（可点击遮罩关闭）");
     bgDownload(ver).then(function(j){toast(downloadMessage(j));})
       .catch(function(e){toast("下载失败："+updateError(e));})
       .then(function(){busyOff();});
@@ -1443,13 +1790,29 @@ document.addEventListener("click",function(e){
   }
   else if(act==="wlremove"){run(CLI+"msgwl remove "+pkg,"已取消并恢复系统默认");}
   else if(act==="svcadd"){run(CLI+"svc add "+pkg,"已禁用服务");}
-  else if(act==="svcdel"){run(CLI+"svc remove "+pkg,"已恢复服务");}
-  else if(act==="debdel"){run(CLI+"deb remove "+pkg,"已恢复组件");}
+  else if(act==="svcdel"){runRestore(CLI+"svc remove "+pkg,"后台服务：","pkg");}
+  else if(act==="debdel"){runRestore(CLI+"deb remove "+pkg,"性能组件：","pkg");}
   else if(act==="gamedel"){run(CLI+"game remove "+pkg,"已移出监听");}
   else if(act==="logsapply"){
     var tags=document.getElementById("tagsTa").value.trim().replace(/\s+/g," ");
     var size=document.getElementById("logdSel").value;
     run(CLI+'set LOG_TAGS "'+tags+'" && '+CLI+"set LOGD_SIZE "+size,"日志策略已应用");
+  }
+  else if(act==="logscan"){
+    if(busy)return;
+    busyOn("正在扫描刷屏的日志…");
+    exec(CLI+"logtags",15000).then(function(o){
+      var arr=String(o||"").trim().split("\n").map(function(l){return (l.split(/\s+/)[0]||"").trim();}).filter(Boolean);
+      var ta=document.getElementById("tagsTa");
+      if(ta)ta.value=arr.join(" ");
+      toast(arr.length?("已抓到 "+arr.length+" 个刷屏日志来源，点「应用日志策略」生效"):"当前系统日志是空的");
+    }).catch(function(e){toast("扫描失败："+(e&&e.message?e.message:"未知错误"));}).then(function(){busyOff();});
+  }
+  else if(act==="sfapply"){
+    if(busy)return;
+    var ssel=document.getElementById("sfRateSel");
+    var srate=ssel?ssel.value:"auto";
+    run(CLI+'set SF_RATE '+srate+' && '+CLI+"apply sf","刷新率策略已应用");
   }
   else if(act==="cpufreqopen"){
     if(view==="cpu")return;
@@ -1469,7 +1832,7 @@ document.addEventListener("click",function(e){
     busyOn("保存阈值…");
     exec(CLI+"set TEMP_ALERT "+av,15000).then(function(){
       if(CP){CP.limit=+av;cpComputeAlert();cpUpdateAlertDom();cpUpdateVisibleTemps(false);}
-      toast("温度告警阈值已设为 "+av+"°C");
+      toast("温度提醒温度已设为 "+av+"°C");
     }).catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
       .then(function(){busyOff();});
   }
@@ -1508,8 +1871,8 @@ document.addEventListener("click",function(e){
       .catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
       .then(function(){busyOff();cpRefreshNow();});
   }
-  else if(act==="daemonrestart"){run(CLI+"daemon restart","守护已重启");}
-  else if(act==="watchdogrestart"){run(CLI+"watchdog restart","看门狗已重启");}
+  else if(act==="daemonrestart"){run(CLI+"daemon restart","后台服务已重启");}
+  else if(act==="watchdogrestart"){run(CLI+"watchdog restart","自动守护已重启");}
 });
 document.addEventListener("change",function(e){
   var el=e.target;
@@ -1525,9 +1888,9 @@ document.addEventListener("change",function(e){
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="locktoggle"){
     if(lockBusy){el.checked=!el.checked;return;}
     var lkOn=el.checked;lockBusy=1;cpPause(900);
-    busyOn(lkOn?"启动持续重写锁定…":"停止持续重写锁定…");
+    busyOn(lkOn?"正在开启频率锁定…":"正在关闭频率锁定…");
     exec(CLI+"set F_CPULOCK "+(lkOn?1:0),20000).then(function(){
-      toast(lkOn?"已开启持续重写锁定（300ms）":"已关闭持续重写锁定");
+      toast(lkOn?"已开启频率锁定（每 300 毫秒检查一次）":"已关闭频率锁定");
     }).catch(function(er){
       el.checked=!lkOn;
       toast("失败："+(er&&er.message?er.message:"未知错误"));
@@ -1536,9 +1899,9 @@ document.addEventListener("change",function(e){
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="aggtoggle"){
     if(lockBusy){el.checked=!el.checked;return;}
     var agOn=el.checked;lockBusy=1;cpPause(700);
-    busyOn(agOn?"开启激进抢占模式…":"关闭激进抢占模式…");
+    busyOn(agOn?"正在开启更频繁重试…":"正在关闭更频繁重试…");
     exec(CLI+"set F_CPULOCK_AGGR "+(agOn?1:0),15000).then(function(){
-      toast(agOn?"已开启激进抢占模式（150ms 轮询 + 重试 3 次）":"已关闭激进抢占模式（恢复 300ms）");
+      toast(agOn?"已开启更频繁重试（150 毫秒检查一次，连写 3 遍）":"已关闭更频繁重试（恢复 300 毫秒）");
     }).catch(function(er){
       el.checked=!agOn;
       toast("失败："+(er&&er.message?er.message:"未知错误"));
@@ -1547,7 +1910,7 @@ document.addEventListener("change",function(e){
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="thermald"){
     if(tmBusy){el.checked=!el.checked;return;}
     var tmOn=el.checked;tmBusy=1;cpPause(900);
-    busyOn(tmOn?"正在暂停 mi_thermald…":"正在恢复 mi_thermald…");
+    busyOn(tmOn?"正在暂停小米温控…":"正在恢复小米温控…");
     exec(CLI+"thermal thermald "+(tmOn?"pause":"resume"),15000).then(function(o){
       var t=String(o||"").trim().split("\n");toast(t[t.length-1]||"完成");
     }).catch(function(er){
@@ -1555,13 +1918,19 @@ document.addEventListener("change",function(e){
     }).then(function(){tmBusy=0;busyOff();cpRefreshNow();});
   }
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="toggle"){
-    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),el.checked?"已启用":"已关闭并还原");
+    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),null,{verdict:true});
   }else if(el.type==="checkbox"&&el.getAttribute("data-act")==="setbool"){
-    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),"已更新");
+    var sbk=el.getAttribute("data-key")||"";
+    if(!el.checked&&(sbk==="F_DEBLOAT"||sbk==="F_SERVICES")){
+      /* 关闭精简 = 撤销：结果只信后端 restore:<code> 标记，不用本地配置冒充已恢复 */
+      runRestore(CLI+"set "+sbk+" 0",sbk==="F_DEBLOAT"?"精简性能组件":"精简后台服务","close");
+    }else{
+      run(CLI+"set "+sbk+" "+(el.checked?1:0),null,{verdict:true});
+    }
   }else if(el.type==="range"){
-    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,"已应用");
+    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,null,{verdict:true});
   }else if(el.tagName==="SELECT"&&el.getAttribute("data-act")==="set"){
-    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,"温控档位已应用");
+    run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,null,{verdict:true});
   }
 });
 document.addEventListener("scroll",function(){
@@ -1584,9 +1953,9 @@ document.addEventListener("input",function(e){
   }
 });
 try{ if(window.ksu&&ksu.fullScreen)ksu.fullScreen(true); }catch(e){}
+try{var _dn=localStorage.getItem("alone_devname");if(_dn){DEVNAME=_dn;var _wd=document.getElementById("wDev");if(_wd)_wd.textContent=_dn;}}catch(e){}
+welcomeBind();loadDeviceName();
 refresh();
-// 打开面板时只读取上次检查结果（毫秒级，不触网、不卡顿）
-setTimeout(function(){ if(!busy) Promise.all([readUpdateInfo(),readUpdateControls()]).then(function(){ render(); }); },800);
 setInterval(function(){
   // 面板处于前台时才刷新，默认 120 秒；后台/息屏不生成状态
   if(document.visibilityState!=="visible")return;

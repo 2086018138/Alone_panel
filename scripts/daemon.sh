@@ -7,9 +7,17 @@ if [ -n "${KSH_VERSION:-}" ] && [ -x /data/adb/ksu/bin/busybox ]; then
 fi
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 . "$MODDIR/scripts/util.sh"
+# 不持有调用方继承来的锁 fd（7 受理锁 / 8 操作锁 / 9 实例锁）：
+# 常驻进程持着其中之一会让对应 flock 永久不释放。
+{ exec 7>&- 8>&- 9>&-; } 2>/dev/null
 . "$MODDIR/scripts/apply.sh"
 . "$MODDIR/scripts/restore.sh"
 load_conf
+
+# 漂移重放的逐项明细单独落 apply.daemon.log：不写 oplog、不进 apply.last、
+# 不参与 UI 的 apply_* 计数（30s 轮询会把 cli 证据挤掉，等于没有证据链）。
+AP_SRC=daemon
+export AP_SRC
 
 # A lock prevents two concurrent WebUI start requests from creating two loops.
 exec 9>"$BASE/daemon.lock"
@@ -88,15 +96,17 @@ while :; do
     if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
       miss=0
       if [ "$fg" != "$last_game" ]; then
-        log "game detected: $fg -> lock 120"
+        log "game detected: $fg -> lock $(sf_game_max)"
         last_game=$fg
         [ "$F_SF" = 1 ] && apply_sf
       fi
       if [ "$F_SF" = 1 ]; then
-        # 保持 120：MIUI 游戏场景可能把场景 fps 降到 60（dumpsys display: SceneFps fps=60），
-        # 此时重新写 plugin_refresh_rate=120 把它拉回 120（不触发 relaunch）
+        # 保持设备最高刷新率（自动跟随屏幕支持的最大档，如 120/144）：MIUI 游戏场景
+        # 可能把场景 fps 降档（dumpsys display: SceneFps fps=60），此时重新写
+        # plugin_refresh_rate 把它拉回最高（不触发 relaunch）
         pl=$(sget system plugin_refresh_rate); tl=$(sget system thermal_limit_refresh_rate)
-        if [ "$(sf_fps_int)" != "120" ] || { [ -n "$pl" ] && [ "$pl" != "120" ]; } || { [ -n "$tl" ] && [ "$tl" != "0" ]; }; then
+        gm=$(sf_game_max)
+        if [ "$(sf_fps_int)" != "$gm" ] || { [ -n "$pl" ] && [ "$pl" != "$gm" ]; } || { [ -n "$tl" ] && [ "$tl" != "0" ]; }; then
           apply_sf
           log "game relock: $fg now $(sf_fps) Hz"
         fi
@@ -128,10 +138,11 @@ while :; do
     if [ "$F_SF" = 1 ]; then
       _pl=$(sget system plugin_refresh_rate); _tl=$(sget system thermal_limit_refresh_rate)
       if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
-        { [ "$(sf_fps_int)" != "120" ] || { [ -n "$_pl" ] && [ "$_pl" != "120" ]; } || { [ -n "$_tl" ] && [ "$_tl" != "0" ]; }; } && apply_sf
+        _gm=$(sf_game_max)
+        { [ "$(sf_fps_int)" != "$_gm" ] || { [ -n "$_pl" ] && [ "$_pl" != "$_gm" ]; } || { [ -n "$_tl" ] && [ "$_tl" != "0" ]; }; } && apply_sf
       else
-        _mn=$(sget system min_refresh_rate)
-        { [ -z "$last_game" ] && { { [ -n "$_mn" ] && [ "$_mn" != "null" ]; } || { [ -n "$_pl" ] && [ "$_pl" != "-1" ]; }; }; } && apply_sf
+        _mn=$(sget system min_refresh_rate); _pk=$(sget system peak_refresh_rate)
+        { [ -z "$last_game" ] && { [ "$_pk" != "$(sf_rate_expect)" ] || { [ -n "$_mn" ] && [ "$_mn" != "null" ]; } || { [ -n "$_pl" ] && [ "$_pl" != "-1" ]; }; }; } && apply_sf
       fi
     fi
     if [ "$F_WALT" = 1 ]; then

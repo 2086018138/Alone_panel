@@ -14,14 +14,77 @@ NL='
 '
 export PATH=/data/adb/ksu/bin:/system/bin:/system/xbin:/vendor/bin:$PATH
 
+# app_process 派生命令的 stdin 保护：settings / cmd / pm / am / dumpsys 都是
+# /system/bin 下的 app_process 包装脚本。当继承的 fd0 是普通文件（restore 的
+# `while read ... < 快照` / `< $PEND` 循环体内）时，设置服务调用会失败：
+#   cmd: Failure calling service settings: Failed transaction (2147483646)
+# 导致一键还原的 settings 写入与所有回读整片判成失败/未确认。统一接 /dev/null。
+settings(){ command settings "$@" </dev/null; }
+cmd(){ command cmd "$@" </dev/null; }
+pm(){ command pm "$@" </dev/null; }
+am(){ command am "$@" </dev/null; }
+dumpsys(){ command dumpsys "$@" </dev/null; }
+
 log(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+
+# ---- 真实进程判定：全模块唯一实现 ----
+# 只认 /proc 事实（pid 数字有效 + 进程存在 + 非僵尸 + 命令行指向自己的脚本
+# + 可选启动时间戳一致），不信任 pid 文件内容本身。
+proc_pid_ok(){ # pid -> 0=是有效 pid 且 /proc 项可读
+  case "${1:-}" in ''|*[!0-9]*|0|1) return 1;; esac
+  [ -r "/proc/$1/stat" ] || return 1
+  return 0
+}
+proc_state(){ # pid -> 单字母状态（R/S/D/Z...）；读不到返回空
+  proc_pid_ok "$1" || return 1
+  awk '{print $3}' "/proc/$1/stat" 2>/dev/null
+}
+proc_starttime(){ # pid -> /proc/pid/stat 第 22 字段（开机以来时钟滴答）；防御 pid 复用
+  proc_pid_ok "$1" || return 1
+  awk '{print $22}' "/proc/$1/stat" 2>/dev/null
+}
+proc_cmd_is(){ # pid 脚本绝对路径 -> 0=命令行里确有该脚本
+  proc_pid_ok "$1" || return 1
+  tr '\000' '\n' < "/proc/$1/cmdline" 2>/dev/null | grep -qxF "$2"
+}
+proc_alive(){ # pid 脚本绝对路径 [启动时间戳] -> 0=真实存活
+  local p="${1:-}" t="${2:-}" s="${3:-}"
+  proc_pid_ok "$p" || return 1
+  [ "$(proc_state "$p")" != Z ] || return 1
+  proc_cmd_is "$p" "$t" || return 1
+  [ -z "$s" ] || [ "$s" = "$(proc_starttime "$p")" ] || return 1
+  return 0
+}
+pidfile_state(){ # pidfile -> running|stale|stopped|unknown
+  # running 由调用方再用 proc_alive 确认；这里只做"pid 文件线索"分级
+  local p
+  p=$(cat "${1:-}" 2>/dev/null)
+  case "$p" in
+    '') echo stopped;;
+    *[!0-9]*) echo unknown;;
+    *) if proc_pid_ok "$p"; then echo running; else echo stale; fi;;
+  esac
+}
+
 # 中文操作日志：只在用户点击按钮或配置实际变化时写入；心跳/轮询/刷新不写
 # 模块运行状态文件（心跳/巡检不写；启动、退出、状态变化、每 5 分钟写一次）
 MODSTATUS=$BASE/module_status
+RJOBF=$BASE/restore.job
 module_status_write(){ # [label]
-  local lbl="${1:-update}" dp wp don=0 wdon=0 on=0 f ver
-  if [ -n "$(cat "$PIDF" 2>/dev/null)" ] && daemon_alive; then don=1; dp=$(cat "$PIDF" 2>/dev/null); fi
-  if [ -n "$(cat "$WPIDF" 2>/dev/null)" ] && watchdog_alive; then wdon=1; wp=$(cat "$WPIDF" 2>/dev/null); fi
+  local lbl="${1:-update}" dp wp don=0 wdon=0 on=0 f ver dst wst dstart jst oa
+  # 真实进程判定：pid 文件只是线索，一律再用 /proc 事实复核（见 proc_alive）
+  dp=''; wp=''
+  if daemon_alive; then don=1; dp=$(cat "$PIDF" 2>/dev/null); fi
+  if watchdog_alive; then wdon=1; wp=$(cat "$WPIDF" 2>/dev/null); fi
+  dst=$(daemon_state 2>/dev/null)
+  [ -n "$dst" ] || { daemon_alive 2>/dev/null && dst=running || dst=$(pidfile_state "$PIDF" 2>/dev/null); }
+  wst=$(watchdog_state 2>/dev/null)
+  [ -n "$wst" ] || { watchdog_alive 2>/dev/null && wst=running || wst=$(pidfile_state "$WPIDF" 2>/dev/null); }
+  case "$dst" in running|stale|stopped|unknown|'') ;; *) dst=unknown;; esac
+  case "$wst" in running|stale|stopped|unknown|'') ;; *) wst=unknown;; esac
+  dstart=$(cat "$BASE/daemon.start" 2>/dev/null)
+  jst=$(sed -n 's/^state=//p' "$RJOBF" 2>/dev/null | head -1)
+  oa=$(op_lock_action 2>/dev/null)
   for f in ${F_SF:-0} ${F_SMART:-0} ${F_DEBLOAT:-0} ${F_WALT:-0} ${F_SERVICES:-0} ${F_KEEPALIVE:-0} ${F_DEX2OAT:-0} ${F_LOGS:-0} ${F_GAME:-0} ${F_COOL:-0} ${F_CPUFREQ:-0}; do
     [ "$f" = 1 ] && on=$((on + 1))
   done
@@ -34,12 +97,29 @@ module_status_write(){ # [label]
     printf 'state_dir=%s\n' "$BASE"
     if [ "$don" = 1 ]; then printf 'daemon=running pid=%s\n' "$dp"; else printf 'daemon=stopped\n'; fi
     if [ "$wdon" = 1 ]; then printf 'watchdog=running pid=%s\n' "$wp"; else printf 'watchdog=stopped\n'; fi
+    # 三态：running / stale（pid 文件在但进程已不在）/ stopped / unknown
+    printf 'daemon_state=%s\n' "${dst:-unknown}"
+    printf 'watchdog_state=%s\n' "${wst:-unknown}"
+    printf 'daemon_start=%s\n' "${dstart:-}"
+    printf 'heartbeat_age=%s\n' "$(daemon_age)"
+    printf 'job_state=%s\n' "${jst:-idle}"
+    printf 'op_lock=%s\n' "${oa:-none}"
+    # 开机应用结果：applied|skipped|none（拿不到锁必须在这里可见，不允许静默跳过）
+    printf 'boot_apply=%s\n' "$(sed -n 's/^state=//p' "$BASE/boot.apply.state" 2>/dev/null | head -1 | sed 's/^$//')"
     printf 'features_on=%s\n' "$on"
     printf 'profile=%s\n' "${PROFILE:-}"
     printf 'last=%s\n' "$lbl"
     printf 'updated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     if [ -n "${RST_OK:-}" ]; then
       printf 'restore_ok=%s\nrestore_skip=%s\nrestore_unsure=%s\nrestore_fail=%s\n' "$RST_OK" "${RST_SKIP:-0}" "${RST_UNSURE:-0}" "${RST_FAIL:-0}"
+    fi
+    # 最近一次 cli 应用结果（只读摘要；明细在 apply.result.log）
+    if [ -f "${AP_LAST:-$BASE/apply.last}" ]; then
+      printf 'apply_at=%s\napply_verdict=%s\napply_unsure=%s\napply_fail=%s\n' \
+        "$(sed -n 's/^at=//p' "${AP_LAST:-$BASE/apply.last}" 2>/dev/null)" \
+        "$(sed -n 's/^verdict=//p' "${AP_LAST:-$BASE/apply.last}" 2>/dev/null)" \
+        "$(sed -n 's/^unsure=//p' "${AP_LAST:-$BASE/apply.last}" 2>/dev/null)" \
+        "$(sed -n 's/^fail=//p' "${AP_LAST:-$BASE/apply.last}" 2>/dev/null)"
     fi
     true
   } > "$MODSTATUS.tmp" 2>/dev/null && mv "$MODSTATUS.tmp" "$MODSTATUS" 2>/dev/null
@@ -54,6 +134,218 @@ oplog(){
     tail -n 200 "$OPLOG" > "$OPLOG.tmp" 2>/dev/null && mv "$OPLOG.tmp" "$OPLOG" 2>/dev/null
   fi
 }
+# ---- 操作互斥锁：一键还原 / 整套策略 / 单项应用 共用同一把锁 ----
+# 目的：同一时刻只允许一个写操作；重复点击、面板与终端并发触发都只会执行一次。
+# 优先 flock（进程被 kill -9 时由内核释放锁，不依赖清理逻辑）；
+# 没有 busybox 时退回 mkdir 原子目录锁，并用持有者 pid 存活判定回收陈旧锁。
+OP_LOCK_F=$BASE/op.lock
+OP_LOCK_D=$BASE/op.lock.d
+OP_INFO=$BASE/op.lock.info
+OP_BB=/data/adb/ksu/bin/busybox
+# 仅无 flock 的后备锁用：超过该秒数仍未释放视为残留（防止面板被永久锁死）
+OP_LOCK_STALE_AGE=${OP_LOCK_STALE_AGE:-3600}
+OP_LOCK_HELD=''
+OP_RUNID=${OP_RUNID:-}
+export OP_RUNID
+
+op_pid_alive(){ # pid -> 0 存活（存在 /proc 且非僵尸）
+  local _p="${1:-}"
+  case "$_p" in ''|*[!0-9]*|0|1) return 1;; esac
+  [ -r "/proc/$_p/stat" ] || return 1
+  [ "$(awk '{print $3}' "/proc/$_p/stat" 2>/dev/null)" != Z ] || return 1
+  return 0
+}
+op_info_get(){ # field -> 值（只读 op.lock.info 文本，不做存活判定）
+  sed -n "s/^$1=//p" "$OP_INFO" 2>/dev/null | head -1
+}
+op_lock_pid(){ op_info_get pid; }
+op_lock_action(){ op_info_get action; }
+op_lock_stale(){ # 0=陈旧（记录存在但持有者已不在）
+  local _p _age _now _mt _m
+  _p=$(op_lock_pid)
+  [ -n "$_p" ] || return 0
+  op_pid_alive "$_p" && {
+    # 仅后备锁路径：极长占用（默认 3600s）视为残留，避免面板被永久锁死。
+    # flock 路径不需要这条：内核在进程消失时自动释放。
+    _m=$(op_info_get mode); [ -n "$_m" ] || _m="$OP_LOCK_HELD"
+    [ "$_m" = dir ] || return 1
+    [ -f "$OP_INFO" ] || return 0
+    _now=$(date +%s); _mt=$(stat -c %Y "$OP_INFO" 2>/dev/null || echo "$_now")
+    _age=$((_now - _mt))
+    [ "$_age" -ge "$OP_LOCK_STALE_AGE" ] && return 0
+    return 1
+  }
+  return 0
+}
+op_lock_force_clear(){ # 手动解除残留锁（只删记录与目录，不杀进程）
+  local _p
+  _p=$(op_lock_pid)
+  rm -f "$OP_INFO" 2>/dev/null
+  rm -rf "$OP_LOCK_D" 2>/dev/null
+  log "op lock: force clear (pid=${_p:-none})"
+  OP_LOCK_HELD=''
+  return 0
+}
+op_lock_reclaim(){ # 回收陈旧锁；$1=原因
+  local _old
+  log "op lock: reclaim stale lock (pid=$(op_lock_pid) reason=${1:-dead})"
+  # 目录锁用改名回收，避免误删别人刚拿到的新锁
+  _old="$OP_LOCK_D.stale.$$"
+  if [ -d "$OP_LOCK_D" ]; then
+    mv "$OP_LOCK_D" "$_old" 2>/dev/null && rm -rf "$_old" 2>/dev/null
+  fi
+  rm -f "$OP_INFO" 2>/dev/null
+  return 0
+}
+op_lock_busy(){ # 0=有操作正在进行
+  if [ -x "$OP_BB" ]; then
+    "$OP_BB" flock -n "$OP_LOCK_F" true >/dev/null 2>&1 && return 1
+    return 0
+  fi
+  [ -d "$OP_LOCK_D" ] || return 1
+  op_lock_stale || return 0
+  op_lock_reclaim no-owner
+  [ -d "$OP_LOCK_D" ] && return 0
+  return 1
+}
+op_lock_acquire(){ # action -> 0 拿到锁；1 已被占用
+  local _a="${1:-op}" _i=0
+  mkdir -p "$BASE" 2>/dev/null
+  if [ -x "$OP_BB" ]; then
+    [ -d "$BASE" ] || return 1
+    : >>"$OP_LOCK_F" 2>/dev/null || return 1
+    # 注意：不能用 `exec 8>>f 2>/dev/null`——exec 的重定向会永久改掉本进程 stderr
+    exec 8>>"$OP_LOCK_F" || return 1
+    "$OP_BB" flock -n 8 2>/dev/null || { { exec 8>&-; } 2>/dev/null; return 1; }
+    OP_LOCK_HELD=flock
+  else
+    while [ "$_i" -lt 2 ]; do
+      mkdir "$OP_LOCK_D" 2>/dev/null && break
+      op_lock_stale && { op_lock_reclaim no-owner; _i=$((_i + 1)); continue; }
+      return 1
+    done
+    [ -d "$OP_LOCK_D" ] || return 1
+    OP_LOCK_HELD=dir
+  fi
+  {
+    printf 'pid=%s\n' "$$"
+    printf 'action=%s\n' "$_a"
+    printf 'mode=%s\n' "$OP_LOCK_HELD"
+    printf 'runid=%s\n' "${OP_RUNID:-}"
+    printf 'since=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf 'since_epoch=%s\n' "$(date +%s)"
+  } > "$OP_INFO" 2>/dev/null
+  log "op lock: acquired action=$_a mode=$OP_LOCK_HELD pid=$$ runid=${OP_RUNID:-}"
+  return 0
+}
+op_lock_release(){ # 幂等
+  local _act='' _mode="$OP_LOCK_HELD"
+  [ -n "$OP_LOCK_HELD" ] || return 0
+  _act=$(op_lock_action)
+  # 只在持有者记录是自己时清理，避免误删后来者的记录
+  [ "$(op_lock_pid)" = "$$" ] && rm -f "$OP_INFO" 2>/dev/null
+  case "$OP_LOCK_HELD" in
+    flock) { exec 8>&-; } 2>/dev/null ;;
+    dir) rm -rf "$OP_LOCK_D" 2>/dev/null ;;
+  esac
+  OP_LOCK_HELD=''
+  log "op lock: released action=${_act:-?} mode=$_mode pid=$$"
+  return 0
+}
+op_lock_acquire_wait(){ # action [timeout_s] -> 0 拿到；1 超时（0.5s 步进，中途回收持锁者已消失的残留）
+  local _a="${1:-op}" _to="${2:-5}" _i=0 _max
+  case "$_to" in ''|*[!0-9]*) _to=5;; esac
+  _max=$((_to * 2))
+  [ "$_max" -ge 1 ] || _max=1
+  while :; do
+    op_lock_acquire "$_a" && return 0
+    # 持有者进程已消失时立刻回收，不必等满超时
+    op_lock_stale && op_lock_reclaim wait-reclaim
+    [ "$_i" -ge "$_max" ] && return 1
+    sleep 0.5
+    _i=$((_i + 1))
+  done
+}
+op_lock_json(){ # 供面板显示"谁在占用"
+  local _b=0 _p _a _s _r _m _c=0
+  op_lock_busy && _b=1
+  op_claim_busy && _c=1
+  _p=$(op_lock_pid); _a=$(op_lock_action)
+  _s=$(op_info_get since); _r=$(op_info_get runid); _m=$(op_info_get mode)
+  printf '{"busy":%s,"claim":%s,"pid":"%s","action":"%s","since":"%s","runid":"%s","mode":"%s"}' \
+    "$_b" "$_c" "$(json_escape "$_p")" "$(json_escape "$_a")" "$(json_escape "$_s")" "$(json_escape "$_r")" "$(json_escape "$_m")"
+}
+
+# ---- 受理锁（claim）：只保护「检查是否可受理 + 生成 runid + 登记 accepted」这一小段 ----
+# fail-closed：拿不到就明确拒绝（busy:claim），绝不带着不确定状态继续往下写。
+# 锁粒度按 fd 走，进程以任何方式退出（含 kill -9）都由内核释放；claim 文件本身留着无害，
+# 它不参与 op_lock_busy 判定，也不代表任何执行体存活。
+OP_CLAIM_F=$BASE/op.claim
+OP_CLAIM_D=$BASE/op.claim.d
+OP_CLAIM_HELD=''
+# claim 临界区是亚秒级的；超过该秒数仍未释放只能是残留（仅无 flock 的后备路径用）
+OP_CLAIM_STALE_AGE=${OP_CLAIM_STALE_AGE:-30}
+op_claim_acquire(){ # [timeout_s] -> 0 拿到；1 拿不到
+  local _to="${1:-3}" _i=0 _max _now _mt _age
+  case "$_to" in ''|*[!0-9]*) _to=3;; esac
+  mkdir -p "$BASE" 2>/dev/null || return 1
+  if [ -x "$OP_BB" ]; then
+    : >>"$OP_CLAIM_F" 2>/dev/null || return 1
+    # 不能用 `exec 7>>f 2>/dev/null`：exec 的重定向会永久改掉本进程 stderr
+    exec 7>>"$OP_CLAIM_F" || return 1
+    # topjohnwu 版 busybox 的 flock 不支持 -w（只有 -s/-x/-u/-n），
+    # 所以超时必须用「-n + sleep」自己轮询；写 `flock -w` 会永远失败。
+    _max=$((_to * 2)); [ "$_max" -ge 1 ] || _max=1
+    _i=0
+    while :; do
+      if "$OP_BB" flock -n 7 2>/dev/null; then
+        OP_CLAIM_HELD=flock
+        return 0
+      fi
+      [ "$_i" -ge "$_max" ] && break
+      sleep 0.5
+      _i=$((_i + 1))
+    done
+    { exec 7>&-; } 2>/dev/null
+    OP_CLAIM_HELD=''
+    log "op claim: acquire timeout ${_to}s"
+    return 1
+  fi
+  _max=$((_to * 2)); [ "$_max" -ge 1 ] || _max=1
+  while :; do
+    if mkdir "$OP_CLAIM_D" 2>/dev/null; then
+      printf '%s\n' "$$" > "$OP_CLAIM_D/pid" 2>/dev/null
+      OP_CLAIM_HELD=dir
+      return 0
+    fi
+    _now=$(date +%s)
+    _mt=$(stat -c %Y "$OP_CLAIM_D" 2>/dev/null || echo "$_now")
+    _age=$((_now - _mt))
+    if [ "$_age" -ge "$OP_CLAIM_STALE_AGE" ]; then
+      log "op claim: reclaim stale claim dir age=${_age}s"
+      rm -rf "$OP_CLAIM_D" 2>/dev/null
+      continue
+    fi
+    [ "$_i" -ge "$_max" ] && { log "op claim: acquire timeout ${_to}s (dir)"; return 1; }
+    sleep 0.5
+    _i=$((_i + 1))
+  done
+}
+op_claim_release(){ # 幂等
+  [ -n "${OP_CLAIM_HELD:-}" ] || return 0
+  case "$OP_CLAIM_HELD" in
+    flock) { exec 7>&-; } 2>/dev/null ;;
+    dir) rm -rf "$OP_CLAIM_D" 2>/dev/null ;;
+  esac
+  OP_CLAIM_HELD=''
+  return 0
+}
+op_claim_busy(){ # 0=受理临界区正被占用（只做探测，不改变持有状态）
+  [ -x "$OP_BB" ] || { [ -d "$OP_CLAIM_D" ] && return 0; return 1; }
+  "$OP_BB" flock -n "$OP_CLAIM_F" true >/dev/null 2>&1 && return 1
+  return 0
+}
+
 feat_cn(){ case "$1" in
   sf) echo 刷新率策略;; smart) echo 帧率匹配;; game) echo 游戏锁帧;; cool) echo 温控限频;;
   walt) echo WALT调频缓冲;; services) echo 后台服务精简;; debloat) echo 性能组件精简;;
@@ -92,6 +384,7 @@ F_CPULOCK_AGGR=0
 CPUFREQ_SHOW=0
 TEMP_ALERT=80
 PROFILE=daily
+SF_RATE=auto
 COOL_MAX=3513600
 COOL_MID=2745600
 COOL_AUTO=1
@@ -120,6 +413,7 @@ load_conf(){
   grep -q '^MSG_WHITELIST=' "$CONF" 2>/dev/null || _msgwl_old=1
   . "$CONF"
   [ -n "$PROFILE" ] || PROFILE=daily
+  [ -n "${SF_RATE:-}" ] || SF_RATE=auto
   [ -n "$COOL_MID" ] || COOL_MID=2227200
   [ -n "$COOL_AUTO" ] || COOL_AUTO=1
   [ -n "$COOL_HOT_MAX" ] || COOL_HOT_MAX=2841600
@@ -176,12 +470,33 @@ GP_LOADED=0
 props_load(){ GP_LOADED=1; }
 gp_c(){ local v; v=$(getprop "$1" 2>/dev/null); printf '%s' "$v"; }
 
+# 数值相等：cgroup 回读会带格式化尾巴（cpu.uclamp.max 写 50 读回 50.00），
+# 字符串比较会把「已生效」判成未生效，这里按数值比。
+num_eq(){ # a b
+  awk -v a="$1" -v b="$2" 'BEGIN{
+    if (a == "" || b == "") exit 1
+    if (a !~ /^-?[0-9]+(\.[0-9]+)?$/ || b !~ /^-?[0-9]+(\.[0-9]+)?$/) exit 1
+    d = a - b; if (d < 0) d = -d
+    exit !(d < 0.0001)
+  }'
+}
+
+# dex2oat 组定位：cpu 控制器在不同 ROM 上挂在不同目录
+# （本机 HyperOS 挂在 /dev/cpuctl，AOSP 常见 /sys/fs/cgroup/cpu）。apply/restore/status 共用。
+dex_dir(){
+  local d
+  for d in /dev/cpuctl/dex2oat /sys/fs/cgroup/cpu/dex2oat; do
+    [ -e "$d/cpu.idle" ] && { printf '%s' "$d"; return 0; }
+  done
+  return 1
+}
+
 # ---- snapshot: lines "feature<TAB>kind<TAB>key<TAB>original_value" ----
 snap_add(){ # feature kind key value  (first-write wins)
   local f="$1" k="$2" key="$3" v="$4" pat
   # 拒绝把系统命令失败输出当成"原值"写入快照（否则一键还原时会写回垃圾值）
   case "$v" in
-    cmd:*|*"Failure calling service"*|*"Failed transaction"*|*"Exception occurred"*|*"Permission Denial"*)
+    cmd:*|*"Failure calling service"*|*"Failed transaction"*|*"Exception occurred"*|*"Permission Denial"*|e:|n:*)
       log "snap skip invalid value: $f $key = [$v]"
       return 0;;
   esac
@@ -200,6 +515,51 @@ snap_lines_pkg(){ # feature pkg -> matching lines (key==pkg or pkg/OP)
 snap_del_pkg(){
   [ -f "$SNAP/$1.kv" ] || return 0
   awk -F'\t' -v p="$2" '!($3==p || index($3,p"/")==1)' "$SNAP/$1.kv" > "$SNAP/$1.kv.tmp" && mv "$SNAP/$1.kv.tmp" "$SNAP/$1.kv"
+}
+
+# ---- pm 快照（debloat / services）：是否已登记、来源集合、孤儿 ----
+# 快照行：<feature>\tpm\t<pkg>\t<原状态 1 启用 / 0 打开精简前已禁用>
+# 首写胜出：同一包只有一行，撤销按行清理 (kind,key) 即可整条移除。
+snap_has_pkg(){ # feature pkg -> 0 已有该包快照行 / 1 没有
+  [ -s "$SNAP/$1.kv" ] || return 1
+  awk -F'\t' -v p="$2" '$2=="pm" && $3==p {f=1} END{exit !f}' "$SNAP/$1.kv" 2>/dev/null
+}
+snap_pm_pkgs(){ # [feature...] -> 快照里登记过的包名（去重）
+  local f
+  for f in ${*:-debloat services}; do
+    [ -s "$SNAP/$f.kv" ] || continue
+    awk -F'\t' '$2=="pm" && $3!="" {print $3}' "$SNAP/$f.kv" 2>/dev/null
+  done | sort -u
+}
+keep_pkgs(){ # keep 白名单包名（配置 + keep.kv 残留）
+  { for p in $MSG_WHITELIST; do [ -n "$p" ] && printf '%s\n' "$p"; done
+    snap_keep_pkgs 2>/dev/null; } | sort -u
+}
+# 孤儿 = 当前被禁用 ∧ 不在 debloat/services 快照 ∧ 不在 keep 白名单。
+# 只读：只用配置里的包清单去反推来源会把用户手动禁用的应用吞掉，所以只认快照。
+orphan_pkgs(){ # -> 包名（每行一个）；0 = 读取成功，1 = pm 禁用列表读不到
+  local out s k p
+  out=$(pm list packages -d 2>/dev/null) || return 1
+  [ -n "$out" ] || return 1
+  s=" $(snap_pm_pkgs | tr '\n' ' ') "
+  k=" $(keep_pkgs | tr '\n' ' ') "
+  printf '%s\n' "$out" | sed 's/^package://' | while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    case "$s" in *" $p "*) continue;; esac
+    case "$k" in *" $p "*) continue;; esac
+    printf '%s\n' "$p"
+  done
+  return 0
+}
+orphan_json(){ # -> {"count":N|null,"pkgs":[...],"note":"..."}；3 = 读不到（count=null）
+  local out n=0 j='' p
+  if ! out=$(orphan_pkgs); then
+    printf '{"count":null,"pkgs":[],"note":"%s"}' "pm 禁用列表读取失败，无法判断"
+    return 3
+  fi
+  for p in $out; do n=$((n + 1)); j="$j${j:+,}\"$(json_escape "$p")\""; done
+  printf '{"count":%s,"pkgs":[%s],"note":"%s"}' "$n" "$j" "可能为用户手动禁用，未自动恢复"
+  return 0
 }
 
 # ---- state readers ----
@@ -237,6 +597,18 @@ appops_get(){ # pkg op -> mode
 sf_active_line(){ dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'activeMode='; }
 sf_fps(){ sf_active_line | grep -oE 'vsyncRate=[0-9.]+' | head -1 | cut -d= -f2; }
 sf_res(){ sf_active_line | grep -oE 'resolution=[0-9]+x[0-9]+' | head -1 | cut -d= -f2; }
+# 设备支持的用户可选刷新率（>=60 的整数档，降序，空格分隔；如 "120 90 60"）
+sf_rates(){
+  dumpsys display 2>/dev/null | grep -m1 -o 'mSupportedRefreshRates=\[[^]]*\]' \
+    | sed 's/^mSupportedRefreshRates=\[//; s/\]$//' | tr ',' '\n' \
+    | sed 's/[[:space:]]//g; s/\..*//' \
+    | awk '/^[0-9]+$/ && $1+0 >= 60 {a[$1+0]=1} END{for (k in a) print k}' \
+    | sort -n -r | tr '\n' ' '
+}
+# 设备最高刷新率（游戏内用）；读不到时退回 120
+sf_game_max(){ local r; r=$(sf_rates); r=${r%% *}; case "$r" in ''|*[!0-9]*) printf '120';; *) printf '%s' "$r";; esac; }
+# 日常（非游戏）期望的 peak：auto → 设备最高；否则用户选定的 SF_RATE
+sf_rate_expect(){ if [ -z "${SF_RATE:-}" ] || [ "${SF_RATE:-auto}" = auto ]; then sf_game_max; else printf '%s' "$SF_RATE"; fi; }
 # 帧率转整数（兼容 120 / 120.0 / 120.00），解析失败返回 1
 sf_fps_int(){
   local v
@@ -247,8 +619,225 @@ sf_fps_int(){
 pref_norm(){ local v; v=$(cmd display get-user-preferred-display-mode 2>/dev/null | head -1 | awk '/null/{exit} NF>=3{printf "%sx%s@%s", $(NF-2), $(NF-1), $NF}'); printf '%s' "${v%.*}"; }
 match_pref(){ cmd display get-match-content-frame-rate-pref 2>/dev/null | grep -oE '[0-9]+' | head -1; }
 logd_cur(){ logcat -g 2>/dev/null | head -1 | sed -n 's/.*ring buffer is \([0-9]*\) \([KM]\)iB.*/\1\2/p'; }
-psi_some(){ local v; v=$(head -1 "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "${v:-0}"; }
-psi_full(){ local v; v=$(sed -n 2p "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "${v:-0}"; }
+# 扫描 logcat 现有缓冲里输出最多的 tag（按条数降序，每行 "tag 条数"）
+logtag_scan(){ # [N=20]
+  local n="${1:-20}"
+  case "$n" in ''|*[!0-9]*) n=20;; esac
+  logcat -d -v brief 2>/dev/null | awk '
+    { i=index($1,"/"); if (i>0) { t=substr($1,i+1); if (t!="" && t ~ /^[A-Za-z0-9_.-]+$/) c[t]++ } }
+    END { for (t in c) printf "%d\t%s\n", c[t], t }' | sort -rn | head -n "$n" | awk '{printf "%s %s\n", $2, $1}'
+}
+
+# ---- 可信回读：只表达「能否读 / 读到什么」 ----
+# 输出协议： v:<值> 读成功 / n: 本机无此节点或无读取手段 / e: 读取动作失败
+# 与上面的取值函数区别：取值函数为“尽力取值”，失败时给空串；这里的空值必须可区分。
+display_mode_state(){ # -> v:null | v:<WxH@R> | e:
+  local raw rc v
+  raw=$(cmd display get-user-preferred-display-mode 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { printf 'e:'; return 0; }
+  [ -n "$raw" ] || { printf 'e:'; return 0; }
+  case "$raw" in
+    *null*) printf 'v:null'; return 0;;
+    *"Exception"*|*"Failure"*|*"Error"*|*"Unknown"*) printf 'e:'; return 0;;
+  esac
+  v=$(printf '%s\n' "$raw" | head -1 | awk 'NF>=3{printf "%sx%s@%s", $(NF-2), $(NF-1), $NF}')
+  case "$v" in *x*@*) printf 'v:%s' "${v%.*}";; *) printf 'e:';; esac
+}
+matchpref_state(){ # -> v:<0..3> | e:
+  local raw rc v
+  raw=$(cmd display get-match-content-frame-rate-pref 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { printf 'e:'; return 0; }
+  v=$(printf '%s\n' "$raw" | sed -n 's/.*type: *\([0-9][0-9]*\).*/\1/p' | head -1)
+  case "$v" in ''|*[!0-9]*) printf 'e:';; *) printf 'v:%s' "$v";; esac
+}
+logd_state(){ # -> v:<512K|1M|2M|...> | e:
+  local v
+  [ -n "$(logcat -g 2>/dev/null | head -1)" ] || { printf 'e:'; return 0; }
+  v=$(logd_cur)
+  case "$v" in ''|*[!0-9KM]*) printf 'e:';; *) printf 'v:%s' "$v";; esac
+}
+# prop 严格匹配：全量列举里按「[key]: [value]」定位。
+# 三类失败分开：列举命令失败 / 输出为空 / 行格式不匹配 → 一律 e:，不得当成空值。
+# 只有「列举可用且确实没有该键」才判为已删除（值等价于空串）。
+# persist.* 属性删除：resetprop -d 只清内存，持久化存储里的值会在重启后复活；
+# resetprop -p -d 才能同时清掉两边，但它要求内存态仍存在——若内存已被清、
+# 只剩存储残留，先按 -P 读回复活内存再删。
+prop_delete(){ # key
+  local k="$1" _pv
+  case "$k" in
+    persist.*)
+      if [ -z "$(getprop "$k" 2>/dev/null)" ]; then
+        _pv=$("$RP" -P "$k" 2>/dev/null)
+        [ -n "$_pv" ] && setprop "$k" "$_pv" 2>/dev/null
+      fi
+      "$RP" -p -d "$k" >/dev/null 2>&1
+      ;;
+    *) "$RP" -d "$k" >/dev/null 2>&1 ;;
+  esac
+}
+# 读持久化存储：输出值；0=读取成功（空表示无持久化记录）/ 2=读取命令本身失败
+persist_read(){ # key
+  local _rpv _rprc
+  _rpv=$("$RP" -P "$1" 2>/dev/null); _rprc=$?
+  case "$_rprc" in
+    0) printf '%s' "$_rpv"; return 0;;
+    1) return 0;;
+    *) return 2;;
+  esac
+}
+# 删除结果回读：内存态与持久化存储（persist.*）都必须为空才算删净
+prop_deleted(){ # key -> 0 已删净 / 1 仍有残留 / 2 读取失败
+  local k="$1" _pv
+  [ -z "$(getprop "$k" 2>/dev/null)" ] || return 1
+  case "$k" in
+    persist.*)
+      _pv=$(persist_read "$k") || return 2
+      [ -z "$_pv" ] || return 1
+      ;;
+  esac
+  return 0
+}
+prop_read_state(){ # key -> v:<value> | e:
+  local dump line v rc pv
+  dump=$(getprop 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { printf 'e:'; return 0; }
+  [ -n "$dump" ] || { printf 'e:'; return 0; }
+  # 经 heredoc 交给 awk：mksh 下 printf 是外部命令，getprop 全量 dump（~150KB）当 argv 会 E2BIG
+  line=$(awk -v p="[$1]: [" 'index($0,p)==1{print; exit}' <<EOF
+$dump
+EOF
+)
+  if [ -n "$line" ]; then
+    v=${line#*"[$1]: ["}
+    case "$v" in
+      *']') v=${v%]};;
+      *) printf 'e:'; return 0;;
+    esac
+  else
+    v=''
+  fi
+  # persist.* 以持久化存储为重启后的真值：内存与存储不一致时输出两者，
+  # 让「只改了内存」或「只删了内存」无法通过等值回读。
+  case "$1" in
+    persist.*)
+      pv=$(persist_read "$1") || { printf 'e:'; return 0; }
+      if [ "$pv" != "$v" ]; then
+        printf 'v:%s|persist:%s' "$v" "$pv"
+        return 0
+      fi
+      ;;
+  esac
+  printf 'v:%s' "$v"
+}
+# 批量读取多个 prop：一次 getprop 全量 dump，输出「key<TAB>value」行。
+# 与 prop_read_state 的差别：这里只产出确实取到的键，dump 失败返回 1（调用方必须区分，
+# 不能把「dump 失败」当成「这个键不存在」）。同一批 key 只 dump 一次。
+prop_read_batch(){ # key... -> 0 已取到（结果可能为空）；1 dump 失败
+  local dump
+  [ $# -gt 0 ] || return 0
+  dump=$(getprop 2>/dev/null) || return 1
+  [ -n "$dump" ] || return 1
+  # 经 heredoc 交给 awk：mksh 下 printf 是外部命令，getprop 全量 dump（~150KB）当 argv 会 E2BIG
+  awk -v want=" $* " '
+    { line=$0; sub(/\r$/,"",line)
+      i=index(line, "]: [")
+      if (i <= 0) next
+      k=substr(line,1,i-1)
+      if (substr(k,1,1)=="[") k=substr(k,2)
+      v=substr(line,i+4)
+      if (v !~ /\]$/) next
+      v=substr(v,1,length(v)-1)
+      if (index(want, " " k " ") == 0) next
+      gsub(/\t/," ",v)
+      print k "\t" v
+    }' <<EOF
+$dump
+EOF
+  return 0
+}
+
+appops_parse(){ # cmd appops get 原始输出 -> "OP=mode ..."
+  printf '%s\n' "$1" | awk -F': ' '
+    /^ *No operations/ {next}
+    /^ *Default mode:/ {print "DEFAULT=" $2; next}
+    NF>=2 && /^[A-Z_]+:/ {
+      op=$1; mode=$2; gsub(/^[ \t]+|[ \t]+$/,"",op); gsub(/^[ \t]+|[ \t]+$/,"",mode);
+      # 全量列举每行以「;」收尾（RUN_IN_BACKGROUND: allow;），取值必须去掉，
+      # 否则回读永远对不上写入值，会被误判成未确认。
+      sub(/;$/,"",mode);
+      if(op!=""&&mode!="") print op"="mode;
+    }' | tr '\n' ' '
+}
+# 单 op 严格探针（与 appops_read_state 的整包 dump 不同）：
+#   v:<mode> 读到并归一化成功 / e: 命令级失败 / p: 输出无冒号或值不在归一化集合
+# 整包 dump 的行尾是「mode; time=+1d2h」，不剥 time 段会导致回读永远对不上写入值。
+appops_probe(){ # pkg op -> v:<mode> | e: | p:
+  local out rc mode
+  out=$(cmd appops get "$1" "$2" 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { printf 'e:'; return 0; }
+  [ -n "$out" ] || { printf 'p:'; return 0; }
+  case "$out" in
+    *Exception*|*Failure*|*Error*|*"not found"*|*"unknown package"*) printf 'e:'; return 0;;
+  esac
+  case "$out" in *:*) ;; *) printf 'p:'; return 0;; esac
+  mode=$(printf '%s\n' "$out" | head -1 | sed 's/^[^:]*:[[:space:]]*//; s/;.*$//; s/[[:space:]]*$//')
+  case "$mode" in
+    allow|ignore|deny|default|ask|foreground) printf 'v:%s' "$mode" ;;
+    *) printf 'p:' ;;
+  esac
+}
+# 底层探针命令本身能不能跑：0 能（失败只可能来自解析，判 parse_fail）；1 不能（probe_err）
+rst_probe_cmd(){ # kind key -> 0/1
+  case "$1" in
+    setting_sys) settings get system "$2" >/dev/null 2>&1 ;;
+    setting_sec) settings get secure "$2" >/dev/null 2>&1 ;;
+    prop) getprop >/dev/null 2>&1 || return 1; case "$2" in persist.*) [ -x "$RP" ] || return 1;; esac ;;
+    sysfs|shares|idle|uclamp) [ -r "$2" ] ;;
+    sysfsmax) [ -r "$2" ] ;;
+    pm) pm list packages >/dev/null 2>&1 ;;
+    appops) cmd appops get "${2%/*}" "${2#*/}" >/dev/null 2>&1 ;;
+    wl) cmd deviceidle whitelist >/dev/null 2>&1 ;;
+    bucket) am get-standby-bucket "$2" >/dev/null 2>&1 ;;
+    displaymode) cmd display get-user-preferred-display-mode >/dev/null 2>&1 ;;
+    matchpref) cmd display get-match-content-frame-rate-pref >/dev/null 2>&1 ;;
+    logd) logcat -g >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+appops_read_state(){ # pkg op -> v:<mode> | e:
+  local out
+  out=$(cmd appops get "$1" 2>/dev/null) || { printf 'e:'; return 0; }
+  [ -n "$out" ] || { printf 'e:'; return 0; }
+  case "$out" in
+    *"Exception"*|*"Failure"*|*"Error"*|*"not found"*|*"unknown package"*) printf 'e:'; return 0;;
+  esac
+  printf 'v:%s' "$(appops_get "$(appops_parse "$out")" "$2")"
+}
+pm_read_state(){ # pkg -> v:1 启用 / v:0 禁用 / v:absent 已卸载 / e: 命令失败
+  local all
+  all=$(pm list packages 2>/dev/null) || { printf 'e:'; return 0; }
+  [ -n "$all" ] || { printf 'e:'; return 0; }
+  printf '%s\n' "$all" | grep -q "^package:$1$" || { printf 'v:absent'; return 0; }
+  if pm list packages -d 2>/dev/null | grep -q "^package:$1$"; then printf 'v:0'; else printf 'v:1'; fi
+}
+wl_read_state(){ # pkg -> v:1 在白名单 / v:0 不在 / e:
+  local out rc
+  out=$(cmd deviceidle whitelist 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { printf 'e:'; return 0; }
+  printf '%s\n' "$out" | grep -q ",$1," && { printf 'v:1'; return 0; }
+  # 列表为空时无法区分“系统没有任何白名单”和“命令没输出”，按未确认处理
+  [ -n "$out" ] || { printf 'e:'; return 0; }
+  printf 'v:0'
+}
+bucket_read_state(){ # pkg -> v:<bucket> | e:
+  local v
+  v=$(am get-standby-bucket "$1" 2>/dev/null | head -1 | tr -d ' ')
+  case "$v" in ''|*[!0-9]*) printf 'e:';; *) printf 'v:%s' "$v";; esac
+}
+# PSI 读不到（节点缺失/无 avg10）时输出空串，由调用方转 null——不在这里写 0：
+# 0 表示"真的没有压力"，与"读不到"必须区分。
+psi_some(){ local v; v=$(head -1 "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "$v"; }
+psi_full(){ local v; v=$(sed -n 2p "/proc/pressure/$1" 2>/dev/null | grep -oE 'avg10=[0-9.]+' | head -1 | cut -d= -f2); printf '%s' "$v"; }
 
 valid_token(){ case "$1" in *[!A-Za-z0-9._-]*|'') return 1;; *) return 0;; esac; }
 # 旧保活包名快照（仅用于迁移时清理历史配置）
@@ -281,18 +870,18 @@ cpu_zones_refresh(){
   mv "$CPU_ZONES.tmp" "$CPU_ZONES" 2>/dev/null
 }
 cpu_temp_max(){
-  local f v m=0 n=0 tries=0
+  local f v m='' n=0 tries=0
   while [ "$tries" -lt 2 ]; do
     tries=$((tries + 1))
     [ -s "$CPU_ZONES" ] || cpu_zones_refresh
-    m=0; n=0
+    m=''; n=0
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       [ -r "$f/temp" ] || continue
       n=$((n + 1))
       read -r v < "$f/temp" 2>/dev/null
       case "$v" in ''|*[!0-9]*) continue;; esac
-      [ "$v" -gt "$m" ] && m=$v
+      if [ -z "$m" ] || [ "$v" -gt "$m" ]; then m=$v; fi
     done < "$CPU_ZONES"
     [ "$n" -gt 0 ] && break
   done

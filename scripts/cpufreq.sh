@@ -112,6 +112,23 @@ cf_record(){ # ok(0|1) msg [state]
   printf '%s\t%s\t%s\t%s\n' "$(date '+%m-%d %H:%M:%S')" "$1" "$st" "$2" > "$CF_RESULT"
   log "cpufreq[$st]: $2"
 }
+# 四态落盘：feature=cpufreq，走 apply.sh 的 ap_line（5 列 TAB，src 决定落哪个文件）
+# 0 已确认 / 1 失败 / 2 跳过未改系统 / 3 已写入未确认；AP_ACC 按 1>3>0>2 聚合。
+CF_ITEM_KEY='policy'
+cf_log(){ # status(ok|skip|unsure|fail) code detail
+  local st="$1" code="$2" det="$3"
+  case "$st" in
+    ok)     AP_OK=$(( ${AP_OK:-0} + 1 ));;
+    skip)   AP_SKIP=$(( ${AP_SKIP:-0} + 1 ));;
+    unsure) AP_UNSURE=$(( ${AP_UNSURE:-0} + 1 ));;
+    fail)   AP_FAIL=$(( ${AP_FAIL:-0} + 1 ));;
+  esac
+  if command -v ap_line >/dev/null 2>&1; then
+    ap_line "$st" cpufreq "${CF_ITEM_KEY:-policy}" "$det"
+  fi
+  if command -v ap_acc >/dev/null 2>&1; then ap_acc "$code"; else AP_ACC="$code"; fi
+  return 0
+}
 # 节点状态：unset 未设置 / ok 写入成功 / preempt 写入成功但被性能锁(perflock)抢占回滚 /
 # rolledback 被回滚(写入命令失败) / noperm 无权限 / missing 节点不存在
 cf_state(){
@@ -147,31 +164,47 @@ cf_valid_bound(){ # p kind val  -> 0 合法；否则输出原因并返回 1
   fi
   return 0
 }
-cf_apply_one(){ # p
+cf_apply_one(){ # p -> 0 已确认 / 1 写入失败 / 2 跳过未改系统 / 3 已写入未确认
   local p="$1" d want_min want_max cmin cmax rmin rmax ok try out="" wrfail=0
-  d=$(cf_dir "$p") || { cf_record 0 "policy$p: 节点不存在" missing; echo "policy$p: 节点不存在" >&2; return 1; }
-  [ -e "$d/scaling_min_freq" ] || [ -e "$d/scaling_max_freq" ] || { cf_record 0 "policy$p: 节点不存在" missing; echo "policy$p: 节点不存在" >&2; return 1; }
+  CF_ITEM_KEY="policy$p"
+  d=$(cf_dir "$p") || {
+    cf_record 0 "policy$p: 节点不存在" missing
+    cf_log skip 2 "policy$p: 本机无该节点，未修改系统"
+    echo "policy$p: 节点不存在" >&2; return 2; }
+  [ -e "$d/scaling_min_freq" ] || [ -e "$d/scaling_max_freq" ] || {
+    cf_record 0 "policy$p: 节点不存在" missing
+    cf_log skip 2 "policy$p: 本机无该节点，未修改系统"
+    echo "policy$p: 节点不存在" >&2; return 2; }
   want_min=$(cf_cfg "$p" MIN); want_max=$(cf_cfg "$p" MAX)
   if [ -z "$want_min" ] && [ -z "$want_max" ]; then
     cf_record 1 "policy$p: 未设置自定义频率（保持内核默认）" unset
+    cf_log skip 2 "policy$p: 未设置自定义频率，未修改系统"
     echo "policy$p: 未设置，跳过"
-    return 0
+    return 2
   fi
   if [ -n "$want_min" ]; then
-    out=$(cf_valid_bound "$p" MIN "$want_min") || { cf_record 0 "policy$p: $out" invalid; echo "policy$p: $out" >&2; return 1; }
+    out=$(cf_valid_bound "$p" MIN "$want_min") || {
+      cf_record 0 "policy$p: $out" invalid
+      cf_log skip 2 "policy$p: $out（参数无效，未修改系统）"
+      echo "policy$p: $out" >&2; return 2; }
   fi
   if [ -n "$want_max" ]; then
-    out=$(cf_valid_bound "$p" MAX "$want_max") || { cf_record 0 "policy$p: $out" invalid; echo "policy$p: $out" >&2; return 1; }
+    out=$(cf_valid_bound "$p" MAX "$want_max") || {
+      cf_record 0 "policy$p: $out" invalid
+      cf_log skip 2 "policy$p: $out（参数无效，未修改系统）"
+      echo "policy$p: $out" >&2; return 2; }
   fi
   if [ -n "$want_min" ] && [ -n "$want_max" ] && [ "$want_min" -gt "$want_max" ]; then
     cf_record 0 "policy$p: min($want_min) > max($want_max)，已拒绝" invalid
+    cf_log skip 2 "policy$p: min($want_min) > max($want_max)，参数无效，未修改系统"
     echo "policy$p: min > max，已拒绝" >&2
-    return 1
+    return 2
   fi
   if [ ! -w "$d/scaling_min_freq" ] || [ ! -w "$d/scaling_max_freq" ]; then
     cf_record 0 "policy$p: 无写入权限（/sys 节点不可写）" noperm
+    cf_log skip 2 "policy$p: /sys 节点不可写，未修改系统"
     echo "policy$p: 无权限写入 $d/scaling_*_freq" >&2
-    return 1
+    return 2
   fi
   cmin=$(cat "$d/scaling_min_freq" 2>/dev/null); cmax=$(cat "$d/scaling_max_freq" 2>/dev/null)
   case "$cmin" in ''|*[!0-9]*) cmin=0;; esac
@@ -205,33 +238,47 @@ cf_apply_one(){ # p
   done
   if [ "$ok" = 1 ]; then
     cf_record 1 "policy$p 写入成功 ✓ 回读 min=${rmin} max=${rmax}" ok
+    cf_log ok 0 "policy$p 写入成功，回读 min=${rmin} max=${rmax}"
     echo "policy$p: 生效，回读 min=$rmin max=$rmax"
     return 0
   fi
-  if [ ! -w "$d/scaling_min_freq" ] || [ ! -w "$d/scaling_max_freq" ]; then
-    cf_record 0 "policy$p 无写入权限，回读 min=$rmin max=$rmax" noperm
-    echo "policy$p: 无权限，写入未生效" >&2
-  elif [ "$wrfail" = 1 ]; then
+  if [ "$wrfail" = 1 ]; then
     cf_record 0 "policy$p 被回滚：写入失败，回读 min=$rmin max=$rmax（温控/厂商策略限制）" rolledback
+    cf_log fail 1 "policy$p 写入命令返回失败，回读 min=$rmin max=$rmax"
     echo "policy$p: 被回滚（写入失败），回读 min=$rmin max=$rmax" >&2
-  else
-    cf_record 0 "policy$p 写入成功但被性能锁抢占回滚：期望 min=${want_min:-保持} max=${want_max:-保持}，回读 min=$rmin max=$rmax" preempt
-    echo "policy$p: 写入成功但被性能锁抢占回滚，回读 min=$rmin max=$rmax" >&2
+    return 1
   fi
-  return 1
+  # 写入命令返回 0 但回读不等：已写入未确认（典型 perflock 抢占），不是失败
+  cf_record 0 "policy$p 写入成功但被性能锁抢占回滚：期望 min=${want_min:-保持} max=${want_max:-保持}，回读 min=$rmin max=$rmax" preempt
+  cf_log unsure 3 "policy$p 已写入，但回读 min=$rmin max=$rmax ≠ 期望 min=${want_min:-保持} max=${want_max:-保持}"
+  echo "policy$p: 写入成功但被性能锁抢占回滚，回读 min=$rmin max=$rmax" >&2
+  return 3
 }
+# 四态聚合：1 最重，其次 3，再次 0，全部 2 才是 2
 cf_apply(){
-  local p rc=0 any=0
+  local p rc=2 any=0 one
   if [ "$CF_ON" != 1 ]; then
+    cf_record 1 "未启用自定义 CPU 频率（F_CPUFREQ=0），未改系统" unset
+    cf_log skip 2 "未启用（F_CPUFREQ=0），未修改系统"
     echo "未启用自定义 CPU 频率（F_CPUFREQ=0），跳过"
-    return 0
+    return 2
   fi
   for p in $(cf_policies); do
     any=1
-    cf_apply_one "$p" || rc=1
+    cf_apply_one "$p"; one=$?
+    case "$one" in
+      1) rc=1;;
+      3) [ "$rc" = 1 ] || rc=3;;
+      0) [ "$rc" = 1 ] || [ "$rc" = 3 ] || rc=0;;
+    esac
   done
-  [ "$any" = 1 ] || { cf_record 0 "未发现 CPU 调频节点"; echo "未发现 CPU 调频节点"; return 1; }
-  return $rc
+  if [ "$any" = 0 ]; then
+    cf_record 0 "未发现 CPU 调频节点" missing
+    cf_log skip 2 "本机未发现 CPU 调频节点，未修改系统"
+    echo "未发现 CPU 调频节点"
+    return 2
+  fi
+  return "$rc"
 }
 cf_verify(){
   local p d cmin cmax ok rc=0
@@ -247,9 +294,10 @@ cf_verify(){
       echo "policy$p: 生效 min=$cmin max=$cmax"
     else
       echo "policy$p: 未生效（写入成功但被性能锁抢占回滚）期望 min=${want_min:-保持}/max=${want_max:-保持} 实际 min=$cmin/max=$cmax"
-      rc=1
+      rc=3
     fi
   done
+  # 校验不写系统：不符只能算「未确认」3，不能算写入失败 1
   [ "$rc" = 0 ] || cf_record 0 "校验未通过：写入成功但被性能锁抢占回滚（设置与系统回读不一致）" preempt
   return $rc
 }
@@ -260,10 +308,9 @@ cf_set_bound(){ # p kind val (保存到配置；已启用则同时应用并校�
   conf_set "CPUFREQ_${p}_${kind}" "$val"
   load_conf
   if [ "$CF_ON" = 1 ]; then
-    cf_apply_one "$p" || return 1
-  else
-    echo "已保存（F_CPUFREQ=0 未启用，启用后生效）"
+    cf_apply_one "$p"; return $?
   fi
+  echo "已保存（F_CPUFREQ=0 未启用，启用后生效）"
   return 0
 }
 cf_applyset(){ # p min|- max|-
@@ -284,10 +331,10 @@ cf_applyset(){ # p min|- max|-
   conf_set "CPUFREQ_${p}_MAX" "$mx"
   load_conf
   if [ "$CF_ON" = 1 ]; then
-    cf_apply_one "$p"
-  else
-    echo "已保存（F_CPUFREQ=0 未启用，启用后生效）"
+    cf_apply_one "$p"; return $?
   fi
+  echo "已保存（F_CPUFREQ=0 未启用，启用后生效）"
+  return 0
 }
 cf_live_json(){
   local p d out="" first=1 v
@@ -351,6 +398,9 @@ cf_list(){
 }
 case "${0##*/}" in
   cpufreq.sh)
+    # 只有作为命令执行时才加载 apply.sh：ap_line/ap_acc 需要它，
+    # 而 cpupage/cpulock 只是 source 本文件，加载会让 500ms 轮询多解析 31KB
+    [ -f "$MODDIR/scripts/apply.sh" ] && . "$MODDIR/scripts/apply.sh"
     sub="${1:-list}"; shift 2>/dev/null
     case "$sub" in
       list) cf_list;;

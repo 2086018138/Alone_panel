@@ -1,21 +1,15 @@
 #!/system/bin/sh
 # Shared lifecycle checks. No settings/sysfs writes in this file.
 
-daemon_pid_valid(){
-  case "$1" in ''|*[!0-9]*|0|1) return 1;; esac
-  [ -r "/proc/$1/stat" ] || return 1
-  [ "$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null)" != Z ] || return 1
-  tr '\000' '\n' < "/proc/$1/cmdline" 2>/dev/null | grep -qxF "$MODDIR/scripts/daemon.sh"
+daemon_pid_valid(){ # pid -> 0=确为本模块守护进程（/proc 事实，不看 pid 文件内容本身）
+  proc_alive "${1:-}" "$MODDIR/scripts/daemon.sh"
 }
 daemon_alive(){
   local dp ds
   dp=$(cat "$PIDF" 2>/dev/null)
-  daemon_pid_valid "$dp" || return 1
-  if [ -f "$BASE/daemon.start" ]; then
-    ds=$(cat "$BASE/daemon.start" 2>/dev/null)
-    [ "$ds" = "$(awk '{print $22}' "/proc/$dp/stat" 2>/dev/null)" ] || return 1
-  fi
-  return 0
+  ds=$(cat "$BASE/daemon.start" 2>/dev/null)
+  # daemon.start 存在时一并校验启动时间戳（第 22 字段），防止 pid 被系统复用后误判为存活
+  proc_alive "$dp" "$MODDIR/scripts/daemon.sh" "$ds"
 }
 daemon_age(){
   local dh dn
@@ -24,24 +18,40 @@ daemon_age(){
   dn=$(date +%s)
   echo $((dn - dh))
 }
+daemon_state(){ # running|stale|stopped|unknown  —— pid 文件只在 /proc 无法确认时作分级线索
+  case "$(pidfile_state "$PIDF")" in
+    running) if daemon_alive; then echo running; else echo stale; fi;;
+    stale) echo stale;;
+    unknown) echo unknown;;
+    *) echo stopped;;
+  esac
+}
 # Watchdog (self-heal) process identity. Command line must be our own script.
 watchdog_pid_valid(){
-  case "$1" in ''|*[!0-9]*|0|1) return 1;; esac
-  [ -r "/proc/$1/stat" ] || return 1
-  [ "$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null)" != Z ] || return 1
-  tr '\000' '\n' < "/proc/$1/cmdline" 2>/dev/null | grep -qxF "$MODDIR/scripts/watchdog.sh"
+  proc_alive "${1:-}" "$MODDIR/scripts/watchdog.sh"
 }
 watchdog_alive(){
   watchdog_pid_valid "$(cat "$WPIDF" 2>/dev/null)"
 }
+watchdog_state(){
+  case "$(pidfile_state "$WPIDF")" in
+    running) if watchdog_alive; then echo running; else echo stale; fi;;
+    stale) echo stale;;
+    unknown) echo unknown;;
+    *) echo stopped;;
+  esac
+}
 daemon_json(){
-  local dp dr da wr wp
-  dp=''; dr=0
-  if daemon_alive; then dp=$(cat "$PIDF"); dr=1; fi
+  local dp dr da wr wp dst wst ds
+  dp=''; dr=0; wp=''; wr=0; ds=''
+  if daemon_alive; then dp=$(cat "$PIDF" 2>/dev/null); dr=1; fi
   da=$(daemon_age)
-  wr=0; wp=''
-  if watchdog_alive; then wr=1; wp=$(cat "$WPIDF"); fi
-  printf '{"running":%s,"pid":"%s","heartbeatAge":%s,"watchdog":%s,"watchdogPid":"%s"}' "$dr" "$dp" "$da" "$wr" "$wp"
+  if watchdog_alive; then wr=1; wp=$(cat "$WPIDF" 2>/dev/null); fi
+  dst=$(daemon_state); wst=$(watchdog_state)
+  ds=$(cat "$BASE/daemon.start" 2>/dev/null)
+  # state: running / stale（pid 文件在但进程已不在或已被复用）/ stopped / unknown
+  printf '{"running":%s,"pid":"%s","heartbeatAge":%s,"watchdog":%s,"watchdogPid":"%s","state":"%s","started":"%s","watchdogState":"%s"}' \
+    "$dr" "$dp" "$da" "$wr" "$wp" "$dst" "$ds" "$wst"
 }
 # Move this service (and future children) out of the invoking app's cgroup.
 # setsid alone changes the session; it does not change Android app cgroups.
@@ -77,10 +87,13 @@ daemon_launch(){
   mkdir -p "$BASE"
   rm -f "$PIDF" "$BASE/daemon.start" "$BASE/daemon.heartbeat" "$BASE/daemon.userstop"
   # Ignore HUP before exec; keep stderr for post-mortem analysis.
+  # 7>&- 8>&- 9>&-：常驻进程绝不能继承调用方持有的锁 fd。调用方可能正持着
+  # 操作锁（boot-apply / 一键还原执行体）——继承会让那把 flock 一直被占，
+  # 之后所有写操作都会误报 busy，只能重启守护才能解开。
   if [ -x /data/adb/ksu/bin/busybox ]; then
-    /data/adb/ksu/bin/busybox setsid /data/adb/ksu/bin/busybox ash -c 'trap "" HUP; exec /data/adb/ksu/bin/busybox ash "$1"' alone-daemon "$MODDIR/scripts/daemon.sh" </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
+    /data/adb/ksu/bin/busybox setsid /data/adb/ksu/bin/busybox ash -c 'trap "" HUP; exec /data/adb/ksu/bin/busybox ash "$1"' alone-daemon "$MODDIR/scripts/daemon.sh" 7>&- 8>&- 9>&- </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
   else
-    setsid /system/bin/sh -c 'trap "" HUP; exec /system/bin/sh "$1"' alone-daemon "$MODDIR/scripts/daemon.sh" </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
+    setsid /system/bin/sh -c 'trap "" HUP; exec /system/bin/sh "$1"' alone-daemon "$MODDIR/scripts/daemon.sh" 7>&- 8>&- 9>&- </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
   fi
   dl_i=0
   while [ "$dl_i" -lt 5 ]; do
@@ -120,9 +133,9 @@ watchdog_launch(){
   mkdir -p "$BASE"
   rm -f "$WPIDF"
   if [ -x /data/adb/ksu/bin/busybox ]; then
-    /data/adb/ksu/bin/busybox setsid /data/adb/ksu/bin/busybox ash -c 'trap "" HUP; exec /data/adb/ksu/bin/busybox ash "$1"' alone-watchdog "$MODDIR/scripts/watchdog.sh" </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
+    /data/adb/ksu/bin/busybox setsid /data/adb/ksu/bin/busybox ash -c 'trap "" HUP; exec /data/adb/ksu/bin/busybox ash "$1"' alone-watchdog "$MODDIR/scripts/watchdog.sh" 7>&- 8>&- 9>&- </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
   else
-    setsid /system/bin/sh -c 'trap "" HUP; exec /system/bin/sh "$1"' alone-watchdog "$MODDIR/scripts/watchdog.sh" </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
+    setsid /system/bin/sh -c 'trap "" HUP; exec /system/bin/sh "$1"' alone-watchdog "$MODDIR/scripts/watchdog.sh" 7>&- 8>&- 9>&- </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
   fi
   wl_i=0
   while [ "$wl_i" -lt 5 ]; do

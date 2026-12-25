@@ -6,6 +6,9 @@ if [ -n "${KSH_VERSION:-}" ] && [ -x /data/adb/ksu/bin/busybox ]; then
 fi
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 . "$MODDIR/scripts/util.sh"
+# 不持有调用方继承来的锁 fd（7 受理锁 / 8 操作锁 / 9 实例锁）：
+# 常驻进程持着其中之一会让对应 flock 永久不释放。
+{ exec 7>&- 8>&- 9>&-; } 2>/dev/null
 
 # Single instance: same kernel lock as the daemon.
 if [ -x /data/adb/ksu/bin/busybox ]; then
