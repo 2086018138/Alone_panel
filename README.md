@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.12** (versionCode 212) |
+| 当前版本 | **V2.0.13** (versionCode 213) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.12.zip](release/Alone_panel-V2.0.12.zip) |
+| 安装包 | [release/Alone_panel-V2.0.13.zip](release/Alone_panel-V2.0.13.zip) |
 
 ---
 
@@ -112,8 +112,8 @@
 | | |
 |:---:|:---:|
 | ![总览](screenshots/Alone_panel_01.png) | ![性能](screenshots/Alone_panel_02.png) |
-| ![后台](screenshots/Alone_panel_03.png) | ![调试](screenshots/Alone_panel_04.png) |
-| ![应用选择](screenshots/Alone_panel_05.png) | ![CPU频率调试](screenshots/Alone_panel_06.png) |
+| ![后台](screenshots/Alone_panel_03.png) | ![应用选择](screenshots/Alone_panel_04.png) |
+| ![调试](screenshots/Alone_panel_05.png) | ![CPU频率调试](screenshots/Alone_panel_06.png) |
 
 更多截图与营销素材见 [screenshots/](screenshots/) 目录。
 
@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载 [release/Alone_panel-V2.0.12.zip](release/Alone_panel-V2.0.12.zip)
+2. 下载安装包（国内镜像，二选一）：[gh-proxy 加速](https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/download/V2.0.13/Alone_panel-V2.0.13.zip) / [jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.13/release/Alone_panel-V2.0.13.zip)（仓库内路径 `release/Alone_panel-V2.0.13.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -138,6 +138,20 @@
 - 调试页「操作记录」状态条默认展示最新一条操作日志，点击展开查看最近 40 条中文操作日志
 - 调试页「恢复与还原」：**一键还原全部改动**（双击确认）
 - 卸载模块会自动还原全部改动
+
+---
+
+## 更新通道
+
+模块内的更新检查、白名单同步、安装包下载全部走国内可访问的镜像，不直连 GitHub（`github.com` / `raw.githubusercontent.com` 已从候选源移除）：
+
+| 通道 | 地址 | 用途 |
+|---|---|---|
+| jsDelivr CDN | `cdn.jsdelivr.net` / `fastly.jsdelivr.net` / `gcore.jsdelivr.net` | `@版本标签` 读取 `update.json`、`trusted.sha256`、安装包 |
+| gh-proxy | `gh-proxy.com` | 读取 `update.json` / `trusted.sha256`，下载 Release 安装包 |
+| ghproxy | `ghproxy.net` | 同上，备用 |
+
+`update.json` 的 `url` / `download` 均指向 `gh-proxy.com` 镜像；面板「检查更新」「下载更新」「查看发布页」都不访问 GitHub 直链。
 
 ---
 
@@ -170,7 +184,7 @@
 bash build.sh
 ```
 
-`release/Alone_panel-V2.0.12.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.12.zip`。
+`release/Alone_panel-V2.0.13.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.13.zip`。
 
 ---
 
@@ -178,7 +192,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.12 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.13 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -207,6 +221,12 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### V2.0.13
+- **更新通道改为国内镜像**：`update.sh` / `bgjob.sh` 的候选源移除 `raw.githubusercontent.com` 与 `github.com` 直链，改为 jsDelivr CDN（`cdn` / `fastly` / `gcore`）+ `gh-proxy.com` + `ghproxy.net`，检查更新、同步白名单、下载安装包、查看发布页全程国内可达
+- `update.json` 的 `url` / `download` 指向 `gh-proxy.com` 镜像；安装说明同步改为国内镜像链接
+- 重新生成当前版本界面截图（`screenshots/`）
+- 版本号 V2.0.13（versionCode 213）
 
 ### V2.0.12
 - **屏幕刷新率可选档位**：日常刷新率可选 自适应 / 60 / 90 / 120 / 144（档位从本机屏幕实际支持列表动态读取，不支持的机型不会出现）；游戏内自动锁到设备最高刷新率，不再写死 120（`ro.surface_flinger.game_default_frame_rate_override` 与 `plugin_refresh_rate` 同样按最高档写入）

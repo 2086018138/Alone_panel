@@ -14,13 +14,14 @@ BASE=/data/adb/Alone_panel
 
 REPO=2086018138/Alone_panel
 BRANCH=main
+# 国内更新通道（不直连 GitHub）：jsDelivr CDN + gh-proxy / ghproxy 国内加速镜像
 CDN_1="https://cdn.jsdelivr.net/gh/$REPO"
 CDN_2="https://fastly.jsdelivr.net/gh/$REPO"
 CDN_3="https://gcore.jsdelivr.net/gh/$REPO"
-RAW="https://raw.githubusercontent.com/$REPO/$BRANCH"
 PROXY_RAW="https://gh-proxy.com/https://raw.githubusercontent.com/$REPO/$BRANCH"
+PROXY_RAW2="https://ghproxy.net/https://raw.githubusercontent.com/$REPO/$BRANCH"
 PROXY_REL="https://gh-proxy.com/https://github.com/$REPO/releases/download"
-GH_REL="https://github.com/$REPO/releases/download"
+PROXY_REL2="https://ghproxy.net/https://github.com/$REPO/releases/download"
 
 TRUST=$BASE/trusted.sha256
 STATE=$BASE/update.state
@@ -96,7 +97,7 @@ notify(){
 
 spawn_and_probe(){
   local best="" u vv
-  for u in "$CDN_1@$BRANCH" "$RAW" "$PROXY_RAW"; do
+  for u in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
     vv=$(curl -fsSL --max-time 6 "$u/update.json" 2>/dev/null | sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
     [ -n "$vv" ] && { ver_gt "$vv" "$best" && best="$vv"; }
   done
@@ -105,7 +106,7 @@ spawn_and_probe(){
 
 fetch_notes_quick(){
   local ver="$1" raw u
-  for u in "$CDN_1@$ver" "$PROXY_RAW" "$RAW"; do
+  for u in "$CDN_1@$ver" "$PROXY_RAW" "$PROXY_RAW2"; do
     raw=$(curl -fsSL --max-time 6 "$u/update.json" 2>/dev/null)
     [ -n "$raw" ] && { printf '%s' "$raw"; return 0; }
   done

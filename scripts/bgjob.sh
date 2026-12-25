@@ -12,13 +12,14 @@ TRUST=$BASE/trusted.sha256
 
 REPO=2086018138/Alone_panel
 BRANCH=main
+# 国内更新通道（不直连 GitHub）：jsDelivr CDN + gh-proxy / ghproxy 国内加速镜像
 CDN_1="https://cdn.jsdelivr.net/gh/$REPO"
 CDN_2="https://fastly.jsdelivr.net/gh/$REPO"
 CDN_3="https://gcore.jsdelivr.net/gh/$REPO"
-RAW="https://raw.githubusercontent.com/$REPO/$BRANCH"
 PROXY_RAW="https://gh-proxy.com/https://raw.githubusercontent.com/$REPO/$BRANCH"
+PROXY_RAW2="https://ghproxy.net/https://raw.githubusercontent.com/$REPO/$BRANCH"
 PROXY_REL="https://gh-proxy.com/https://github.com/$REPO/releases/download"
-GH_REL="https://github.com/$REPO/releases/download"
+PROXY_REL2="https://ghproxy.net/https://github.com/$REPO/releases/download"
 
 ulog(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOGU"; }
 valid_ver(){
@@ -70,7 +71,7 @@ sync_trust(){ # ver
   [ -n "$(trusted_of "$_stv")" ] && return 0
   _sth=""
   # 多源逐个尝试，直到某个源的白名单里确实包含目标版本（CDN 可能缓存旧版白名单）
-  for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$RAW" "$PROXY_RAW"; do
+  for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
     _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256" 2>/dev/null)
     [ -n "$_str" ] || continue
     _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^[vV]/,"",k); w=v; sub(/^[vV]/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
@@ -92,7 +93,7 @@ probe_latest(){
   _pld="$BASE/.probe.$$"
   rm -rf "$_pld"; mkdir -p "$_pld" 2>/dev/null
   _pli=0
-  for _plu in "$CDN_1@$BRANCH" "$RAW" "$PROXY_RAW" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH"; do
+  for _plu in "$CDN_1@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH"; do
     _pli=$((_pli + 1))
     ( curl -fsSL --max-time 5 "$_plu/update.json" 2>/dev/null > "$_pld/$_pli" ) &
   done
@@ -108,7 +109,7 @@ probe_latest(){
 
 fetch_notes(){
   _fnver="$1"
-  for _fnu in "$CDN_1@$_fnver" "$CDN_2@$_fnver" "$CDN_3@$_fnver" "$PROXY_RAW" "$RAW" "$CDN_1@$BRANCH"; do
+  for _fnu in "$CDN_1@$_fnver" "$CDN_2@$_fnver" "$CDN_3@$_fnver" "$PROXY_RAW" "$PROXY_RAW2" "$CDN_1@$BRANCH"; do
     _fnraw=$(curl -fsSL --max-time 6 "$_fnu/update.json" 2>/dev/null)
     [ -n "$_fnraw" ] && { printf '%s' "$_fnraw"; return 0; }
   done
@@ -132,7 +133,7 @@ dl_candidates(){
     printf '%s/release/Alone_panel-%s.zip\n' "$_dcc" "$_dcver"
   done
   printf '%s/%s/Alone_panel-%s.zip\n' "$PROXY_REL" "$_dcver" "$_dcver"
-  printf '%s/%s/Alone_panel-%s.zip\n' "$GH_REL" "$_dcver" "$_dcver"
+  printf '%s/%s/Alone_panel-%s.zip\n' "$PROXY_REL2" "$_dcver" "$_dcver"
 }
 
 job_check(){
@@ -154,7 +155,7 @@ job_check(){
   [ -z "$mand" ] && mand=false
   [ -z "$title" ] && title="新版本 $new"
   [ -z "$notes" ] && notes=""
-  [ -z "$url" ] && url="https://github.com/$REPO/releases"
+  [ -z "$url" ] && url="https://gh-proxy.com/https://github.com/$REPO/releases"
   valid_ver "$new" || { printf '{"ok":false,"error":"invalid version"}' > "$INFO"; rm -f "$BASE/update.check.lock"; return 2; }
   new=$(ver_disp "$new")
   title=$(json_escape "$title"); notes=$(json_escape "$notes"); url=$(json_escape "$url")

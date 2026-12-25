@@ -396,7 +396,7 @@ flive_json(){
 }
 truth_load
 printf '{'
-printf '"ver":"V2.0.12",'
+printf '"ver":"V2.0.13",'
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"

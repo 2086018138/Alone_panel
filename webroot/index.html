@@ -439,10 +439,14 @@ function confirmUpdateInstall(){
 }
 function updateReleaseURL(u){
   try{
-    var parsed=new URL(u);
-    if(parsed.protocol==="https:"&&parsed.hostname==="github.com"&&!parsed.username&&!parsed.password&&!parsed.port&&parsed.pathname.indexOf("/2086018138/Alone_panel/")===0)return parsed.href;
+    var parsed=new URL(u),h=parsed.hostname,p=parsed.pathname;
+    if(parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&!parsed.port){
+      if(h==="github.com"&&p.indexOf("/2086018138/Alone_panel/")===0)return parsed.href;
+      if((h==="gh-proxy.com"||h==="ghproxy.net")&&p.indexOf("/https://github.com/2086018138/Alone_panel/")===0)return parsed.href;
+      if((h==="cdn.jsdelivr.net"||h==="fastly.jsdelivr.net"||h==="gcore.jsdelivr.net")&&p.indexOf("/gh/2086018138/Alone_panel")===0)return parsed.href;
+    }
   }catch(e){}
-  return "https://github.com/2086018138/Alone_panel/releases";
+  return "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases";
 }
 function updateBodyHtml(){
   var up=UPD||{};
@@ -518,7 +522,7 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.12";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.13";}
 function modVer(){return "Alone_panel "+verCore();}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
 function verGt(a,b){
