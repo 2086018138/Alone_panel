@@ -96,18 +96,20 @@ notify(){
 }
 
 spawn_and_probe(){
-  local best="" u vv
+  local best="" u vv _pts
+  _pts=$(date +%s)
   for u in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
-    vv=$(curl -fsSL --max-time 6 "$u/update.json" 2>/dev/null | sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
+    vv=$(curl -fsSL --max-time 6 "$u/update.json?t=$_pts" 2>/dev/null | sed -n 's/.*"version"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -1)
     [ -n "$vv" ] && { ver_gt "$vv" "$best" && best="$vv"; }
   done
   printf '%s' "$best"
 }
 
 fetch_notes_quick(){
-  local ver="$1" raw u
+  local ver="$1" raw u _fts
+  _fts=$(date +%s)
   for u in "$CDN_1@$ver" "$PROXY_RAW" "$PROXY_RAW2"; do
-    raw=$(curl -fsSL --max-time 6 "$u/update.json" 2>/dev/null)
+    raw=$(curl -fsSL --max-time 6 "$u/update.json?t=$_fts" 2>/dev/null)
     [ -n "$raw" ] && { printf '%s' "$raw"; return 0; }
   done
   return 1

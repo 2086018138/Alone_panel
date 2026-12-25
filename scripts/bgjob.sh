@@ -71,8 +71,9 @@ sync_trust(){ # ver
   [ -n "$(trusted_of "$_stv")" ] && return 0
   _sth=""
   # 多源逐个尝试，直到某个源的白名单里确实包含目标版本（CDN 可能缓存旧版白名单）
+  _stts=$(date +%s)
   for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
-    _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256" 2>/dev/null)
+    _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256?t=$_stts" 2>/dev/null)
     [ -n "$_str" ] || continue
     _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^[vV]/,"",k); w=v; sub(/^[vV]/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
     [ -n "$_sth" ] && break
@@ -92,10 +93,10 @@ probe_latest(){
   _plbest=""
   _pld="$BASE/.probe.$$"
   rm -rf "$_pld"; mkdir -p "$_pld" 2>/dev/null
-  _pli=0
+  _pli=0; _plts=$(date +%s)
   for _plu in "$CDN_1@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH"; do
     _pli=$((_pli + 1))
-    ( curl -fsSL --max-time 5 "$_plu/update.json" 2>/dev/null > "$_pld/$_pli" ) &
+    ( curl -fsSL --max-time 5 "$_plu/update.json?t=$_plts" 2>/dev/null > "$_pld/$_pli" ) &
   done
   wait
   for _plf in "$_pld"/*; do
@@ -108,9 +109,9 @@ probe_latest(){
 }
 
 fetch_notes(){
-  _fnver="$1"
+  _fnver="$1"; _fnts=$(date +%s)
   for _fnu in "$CDN_1@$_fnver" "$CDN_2@$_fnver" "$CDN_3@$_fnver" "$PROXY_RAW" "$PROXY_RAW2" "$CDN_1@$BRANCH"; do
-    _fnraw=$(curl -fsSL --max-time 6 "$_fnu/update.json" 2>/dev/null)
+    _fnraw=$(curl -fsSL --max-time 6 "$_fnu/update.json?t=$_fnts" 2>/dev/null)
     [ -n "$_fnraw" ] && { printf '%s' "$_fnraw"; return 0; }
   done
   return 1

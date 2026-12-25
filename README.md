@@ -224,6 +224,7 @@ Alone_panel/
 
 ### V2.0.13
 - **更新通道改为国内镜像**：`update.sh` / `bgjob.sh` 的候选源移除 `raw.githubusercontent.com` 与 `github.com` 直链，改为 jsDelivr CDN（`cdn` / `fastly` / `gcore`）+ `gh-proxy.com` + `ghproxy.net`，检查更新、同步白名单、下载安装包、查看发布页全程国内可达
+- 读取 `update.json` / `trusted.sha256` 统一带时间戳参数 `?t=`，避开镜像缓存旧版本（jsDelivr `@main` 缓存最长 12 小时、代理缓存 60~300 秒），发布后立即能检测到新版本
 - `update.json` 的 `url` / `download` 指向 `gh-proxy.com` 镜像；安装说明同步改为国内镜像链接
 - 重新生成当前版本界面截图（`screenshots/`）
 - 版本号 V2.0.13（versionCode 213）
