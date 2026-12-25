@@ -72,7 +72,7 @@ sync_trust(){ # ver
   _sth=""
   # 多源逐个尝试，直到某个源的白名单里确实包含目标版本（CDN 可能缓存旧版白名单）
   _stts=$(date +%s)
-  for _stu in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
+  for _stu in "$CDN_1@$_stv" "$CDN_2@$_stv" "$CDN_3@$_stv" "$PROXY_RAW" "$PROXY_RAW2" "$CDN_1@$BRANCH" "$CDN_2@$BRANCH"; do
     _str=$(curl -fsSL --max-time 6 "$_stu/trusted.sha256?t=$_stts" 2>/dev/null)
     [ -n "$_str" ] || continue
     _sth=$(printf '%s\n' "$_str" | awk -v v="$_stv" '/^[[:space:]]*#/ {next} NF>=2 {k=$1; sub(/^[vV]/,"",k); w=v; sub(/^[vV]/,"",w); if(tolower(k)==tolower(w) && $2 ~ /^[0-9a-fA-F]+$/ && length($2)==64) print $2}' | head -1)
@@ -123,18 +123,18 @@ fetch_notes(){
 # 下载候选：@main 优先（CDN 已缓存，立即可用），再 @tag，再代理/GitHub
 # 每个候选最多重试 2 次，应对 CDN 首次建缓存的瞬时 404
 dl_candidates(){
-  _dcver="$1"
+  _dcver="$1"; _dcts=$(date +%s)
   # 仓库内发布包文件名带 v（Alone_panel-v1.4.1.zip），直接用原始版本号拼接
-  # tag 精确路径优先（对应版本的文件，CDN 缓存最准）
+  # tag 精确路径优先（对应版本的文件，CDN 缓存最准）；全部带 ?t= 时间戳，避开镜像缓存旧包
   for _dcc in "$CDN_1@$_dcver" "$CDN_2@$_dcver" "$CDN_3@$_dcver"; do
-    printf '%s/release/Alone_panel-%s.zip\n' "$_dcc" "$_dcver"
+    printf '%s/release/Alone_panel-%s.zip?t=%s\n' "$_dcc" "$_dcver" "$_dcts"
   done
   # 分支路径兜底
   for _dcc in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$CDN_3@$BRANCH"; do
-    printf '%s/release/Alone_panel-%s.zip\n' "$_dcc" "$_dcver"
+    printf '%s/release/Alone_panel-%s.zip?t=%s\n' "$_dcc" "$_dcver" "$_dcts"
   done
-  printf '%s/%s/Alone_panel-%s.zip\n' "$PROXY_REL" "$_dcver" "$_dcver"
-  printf '%s/%s/Alone_panel-%s.zip\n' "$PROXY_REL2" "$_dcver" "$_dcver"
+  printf '%s/%s/Alone_panel-%s.zip?t=%s\n' "$PROXY_REL" "$_dcver" "$_dcver" "$_dcts"
+  printf '%s/%s/Alone_panel-%s.zip?t=%s\n' "$PROXY_REL2" "$_dcver" "$_dcver" "$_dcts"
 }
 
 job_check(){
@@ -208,10 +208,8 @@ job_download(){
         fi
         if [ "$_dlhash" != "$_dltrust" ]; then
           rm -f "$_dlout"
-          printf '{"state":"failed","ver":"%s","err":"sha256 mismatch"}' "$_dlver" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
-          ulog "bgdownload: sha256 mismatch $_dlver got=$_dlhash want=$_dltrust"
-          rm -f "$BASE/update.dl.lock"
-          return 0
+          ulog "bgdownload: sha256 mismatch $_dlver from $_dlurl got=$_dlhash want=$_dltrust, try next"
+          break
         fi
         mv "$_dlout" "$_dlfinal" || return 1
         printf '{"state":"done","ver":"%s","path":"%s","sha256":"%s"}' "$_dlver" "$_dlfinal" "$_dlhash" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"

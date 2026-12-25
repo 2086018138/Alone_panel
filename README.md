@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载安装包（国内镜像，二选一）：[gh-proxy 加速](https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/download/V2.0.13/Alone_panel-V2.0.13.zip) / [jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.13/release/Alone_panel-V2.0.13.zip)（仓库内路径 `release/Alone_panel-V2.0.13.zip`）
+2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.13/release/Alone_panel-V2.0.13.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.13/Alone_panel-V2.0.13.zip)（仓库内路径 `release/Alone_panel-V2.0.13.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -151,7 +151,7 @@
 | gh-proxy | `gh-proxy.com` | 读取 `update.json` / `trusted.sha256`，下载 Release 安装包 |
 | ghproxy | `ghproxy.net` | 同上，备用 |
 
-`update.json` 的 `url` / `download` 均指向 `gh-proxy.com` 镜像；面板「检查更新」「下载更新」「查看发布页」都不访问 GitHub 直链。
+`update.json` 的 `url` 指向 `gh-proxy.com` 的发布页、`download` 指向 jsDelivr 标签路径；面板「检查更新」「下载更新」「查看发布页」都不访问 GitHub 直链。所有镜像请求带 `?t=` 时间戳参数，下载到 sha256 不匹配的旧缓存包会自动换下一个候选。
 
 ---
 
@@ -224,7 +224,8 @@ Alone_panel/
 
 ### V2.0.13
 - **更新通道改为国内镜像**：`update.sh` / `bgjob.sh` 的候选源移除 `raw.githubusercontent.com` 与 `github.com` 直链，改为 jsDelivr CDN（`cdn` / `fastly` / `gcore`）+ `gh-proxy.com` + `ghproxy.net`，检查更新、同步白名单、下载安装包、查看发布页全程国内可达
-- 读取 `update.json` / `trusted.sha256` 统一带时间戳参数 `?t=`，避开镜像缓存旧版本（jsDelivr `@main` 缓存最长 12 小时、代理缓存 60~300 秒），发布后立即能检测到新版本
+- 读取 `update.json` / `trusted.sha256` / 安装包统一带时间戳参数 `?t=`，避开镜像缓存（jsDelivr `@main` 缓存最长 12 小时、代理缓存 60~300 秒），发布后立即检测到新版本
+- 白名单同步改为版本标签优先（新版本标签内容不可变、无缓存滞后）；下载包 sha256 不匹配时自动换下一个候选源，不直接判失败
 - `update.json` 的 `url` / `download` 指向 `gh-proxy.com` 镜像；安装说明同步改为国内镜像链接
 - 重新生成当前版本界面截图（`screenshots/`）
 - 版本号 V2.0.13（versionCode 213）
