@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.25** (versionCode 200250) |
+| 当前版本 | **V2.0.26** (versionCode 200280) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.25.zip](release/Alone_panel-V2.0.25.zip) |
+| 安装包 | [release/Alone_panel-V2.0.26.zip](release/Alone_panel-V2.0.26.zip) |
 
 ---
 
@@ -96,7 +96,7 @@
 ### 10. 可视化面板 · 一切可还原
 - KernelSU 原生 WebUI（不占端口）
 - **Android 视界风格界面**：渐变底 + 悬浮卡片 + 底部悬浮导航（总览 / 性能 / 后台 / 调试）
-- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.25 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；日用/均衡/省电三档及各自说明；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
+- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.26 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；日用/均衡/省电三档及各自说明；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
 - 性能页：温度与温控、游戏满帧 + 降温限频、屏幕刷新率、智能刷新率、精简性能组件（小米）、CPU 升降频反应速度（全部为折叠卡片，默认收起；卡片统一「标题行 + 状态行」两段式）
 - 后台页：后台运行策略、消息白名单、游戏临时保护、精简后台服务、后台应用编译限速
 - 调试页：运行情况（后台服务、自动重启守护、最近一次响应、最近一次还原）、实际效果检查、操作记录（默认收起，点击展开最近 40 条中文操作记录）、日志降噪、版本更新、恢复与还原、关于与免责声明、**赞赏支持**（微信 / 支付宝原始收款码，仅静态展示，不自动扫码、不自动付款）
@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.25/release/Alone_panel-V2.0.25.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.25/Alone_panel-V2.0.25.zip)（仓库内路径 `release/Alone_panel-V2.0.25.zip`）
+2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.26/release/Alone_panel-V2.0.26.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.26/Alone_panel-V2.0.26.zip)（仓库内路径 `release/Alone_panel-V2.0.26.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -184,7 +184,7 @@
 bash build.sh
 ```
 
-`release/Alone_panel-V2.0.25.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.25.zip`。
+`release/Alone_panel-V2.0.26.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.26.zip`。
 
 ---
 
@@ -192,7 +192,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.25 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.26 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -221,6 +221,15 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### V2.0.26
+- **卸载还原重构（重要）**：KernelSU 不扫描 `service.d` / `post-fs-data.d`，延迟还原入口实际并不存在。改为「卸载前必须还原 + 卸载当场还原」双保险：卸载脚本当场逐项还原并回读确认，未确认完不写卸载标记；面板「调试 → 卸载模块」会先还原再卸载。**不要再在 KernelSU 里直接删模块**，否则系统改动可能残留。
+- **状态改为回读系统真值**：面板状态不再只信本地配置，全部回读系统实际值；关是灰、真生效才是绿；没有本模块快照的改动不再标「已生效」。
+- **功能开关一次点击即真实写入**：清掉「无需修改」「已跳过」这类后端返回词；游戏降温开关打开时按本机 `scaling_max_freq` 自动各降一档写入，不再空转。
+- **生效范围纠正**：帧率防护属系统全局长期生效，移出「游戏模式」归入「系统底层」并标注长期生效；游戏侧只保留进游戏才生效的项。
+- **效果检查修正**：诊断页 12 项状态因读错键名全部误标「未开启」，改为读短名并与卡片标题一一对应。
+- **界面与交互重做**：圆角卡片统一、长列表收进二级页、选择弹层居中、数值一律读本机实时档位（不再出现「本机无此档」与 120.00 Hz）、一键应用独占一行并列出 9 项、还原与卸载拆成两张卡。
+- 版本号 V2.0.26（versionCode 200280）
 
 ### V2.0.25
 - **卸载还原修复**：卸载脚本在 post-fs-data 阶段当场还原属性类改动（`persist.*` / `ro.*` 降帧闸、日志 tag），不再把这部分全押在延迟还原上

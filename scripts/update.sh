@@ -173,6 +173,21 @@ case "${1:-info}" in
     spawn install
     echo started;;
   notify) notify;;
+  notice)
+    # 远程公告：只读缓存 + 过期才后台刷。毫秒级返回，绝不阻塞面板。
+    _nlock="$BASE/notice.lock"
+    _nat=$(cat "$BASE/notice.at" 2>/dev/null); case "$_nat" in ''|*[!0-9]*) _nat=0;; esac
+    # 没有公告时 30 分钟复查一次（撤下/上线都能较快生效）；已有公告时 6 小时复查
+    _nttl=1800
+    if [ -s "$BASE/notice.json" ] && grep -q '"text"' "$BASE/notice.json" 2>/dev/null; then _nttl=21600; fi
+    if [ $(( $(date +%s) - _nat )) -ge $_nttl ]; then
+      if ! { [ -f "$_nlock" ] && [ $(( $(date +%s) - $(stat -c %Y "$_nlock" 2>/dev/null || echo 0) )) -lt 300 ]; }; then
+        touch "$_nlock" 2>/dev/null
+        spawn notice
+      fi
+    fi
+    [ -s "$BASE/notice.json" ] && cat "$BASE/notice.json" || printf '{}'
+    echo;;
   trust)
     # 手工信任某版本的 sha256：update.sh trust <ver> <sha256>
     valid_ver "$2" || { echo badver; exit 2; }

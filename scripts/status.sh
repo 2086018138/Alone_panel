@@ -139,8 +139,12 @@ live_state_json(){
     _mds=$(sed -n 's/^daemon_state=//p' "$MODSTATUS" 2>/dev/null | head -1)
   fi
   case "$_mfeat" in ''|*[!0-9]*) _mfeat=null;; esac
-  printf '"state":"%s","daemon":%s,"cpulive":%s,"restorejob":{"state":"%s","code":"%s","summary":"%s"},' \
-    "$_state" "$(jobj "$_dj")" "$(jobj "$_cj")" "$(json_escape "$_jst")" "$(json_escape "$_jcode")" "$(json_escape "$_jsum")"
+  # 还原任务带起止时间：面板要能回答"什么时候还原的"
+  _js=$(sed -n 's/^started=//p' "$RJOBF" 2>/dev/null | head -1)
+  _jf=$(sed -n 's/^finished=//p' "$RJOBF" 2>/dev/null | head -1)
+  printf '"state":"%s","daemon":%s,"cpulive":%s,"restorejob":{"state":"%s","code":"%s","summary":"%s","started":"%s","finished":"%s"},' \
+    "$_state" "$(jobj "$_dj")" "$(jobj "$_cj")" "$(json_escape "$_jst")" "$(json_escape "$_jcode")" "$(json_escape "$_jsum")" \
+    "$(json_escape "$_js")" "$(json_escape "$_jf")"
   printf '"oplock":%s,' "$(jobj "$(op_lock_json 2>/dev/null)")"
   printf '"modstat":{"present":%s,"updated":"%s","last":"%s","features_on":%s,"job_state":"%s","op_lock":"%s","daemon_state":"%s"}' \
     "$(jbit "$_present")" "$(json_escape "$_mupd")" "$(json_escape "$_mlast")" "$(jnum "$_mfeat")" \
@@ -421,8 +425,19 @@ jfreq(){
     printf "["; for(i=1;i<=n;i++) printf "%s%d",(i>1?",":""),v[i]; printf "]"}'
 }
 truth_load
+# 快照事实：某项有没有本模块留下的原值记录，决定「已生效」能不能说、还原有没有东西可还
+snap_count(){ # feat -> 行数
+  _sf="$BASE/snap/$1.kv"
+  [ -f "$_sf" ] || { printf 0; return 0; }
+  awk 'NF>0{n++} END{printf "%d", n+0}' "$_sf" 2>/dev/null
+}
+snap_pm_json(){ # feat -> ["pkg",...]（只取 kind=pm 的键）
+  _sf="$BASE/snap/$1.kv"
+  [ -f "$_sf" ] || { printf '[]'; return 0; }
+  awk -F'\t' 'BEGIN{printf "["} $2=="pm"&&$3!=""{if(n++)printf ","; printf "\"%s\"", $3} END{printf "]"}' "$_sf" 2>/dev/null
+}
 printf '{'
-printf '"ver":"V2.0.25",'
+printf '"ver":"V2.0.26",'
 printf '"profile":"%s",' "$PROFILE"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
@@ -456,6 +471,7 @@ printf '"walt":{"cfg_up":%s,"cfg_down":%s,"p0":{"up":%s,"down":%s},"p6":{"up":%s
 printf '"dex":{"cfg_shares":%s,"cfg_idle":%s,"cfg_uclamp":"%s","eff_shares":%s,"shares":"%s","idle":"%s","uclamp":"%s"},' \
   "$(jnum "$DEX_SHARES")" "$(jnum "$DEX_IDLE")" "$DEX_UCLAMP" "$(jnum "$( [ "$DEX_IDLE" = 1 ] && printf 3 || printf '%s' "$DEX_SHARES")")" "$DX_SHARES_V" "$DX_IDLE_V" "$DX_UCLAMP_V"
 printf '"cpufreq":%s,' "$(jobj "$(cf_json)")"
+printf '"notice":%s,' "$(jobj "$(cat "$BASE/notice.json" 2>/dev/null)")"
 printf '"cpulive":%s,' "$(jobj "$(cf_live_json)")"
 printf '"msgwl":%s,' "$(jarr "$(msgwl_json)")"
 printf '"gametemp_on":%s,"gametemp_min":%s,"gametemp":{"pkg":"%s","left":%s},' "$(jnum "$GAME_TEMP_ON")" "$(jnum "$GAME_TEMP_MIN")" "$(json_escape "$GT_PKG")" "$(jnum "$GT_LEFT")"
@@ -469,6 +485,11 @@ else
   _opc=null
 fi
 printf '"oplog":{"count":%s,"last":"%s"},' "$(jnum "$_opc")" "$(json_escape "$_opl")"
+printf '"snapn":{"debloat":%s,"services":%s,"sf":%s,"smart":%s,"walt":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s},' \
+  "$(snap_count debloat)" "$(snap_count services)" "$(snap_count sf)" "$(snap_count smart)" \
+  "$(snap_count walt)" "$(snap_count keep)" "$(snap_count dex)" "$(snap_count logs)" \
+  "$(snap_count game)" "$(snap_count cool)" "$(snap_count cpufreq)" "$(snap_count blur)"
+printf '"snappm":{"debloat":%s,"services":%s},' "$(snap_pm_json debloat)" "$(snap_pm_json services)"
 printf '"debloat":%s,' "$(jarr "$(pm_json "$DEBLOAT_PKGS")")"
 printf '"services":%s,' "$(jarr "$(pm_json "$SERVICES_PKGS")")"
 # 孤儿（只读）：当前被禁用、不在 debloat/services 快照、也不在 keep 白名单。

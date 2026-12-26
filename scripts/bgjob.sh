@@ -137,6 +137,38 @@ dl_candidates(){
   printf '%s/%s/Alone_panel-%s.zip?t=%s\n' "$PROXY_REL2" "$_dcver" "$_dcver" "$_dcts"
 }
 
+probe_notice(){
+  # 公告必须读可变分支(main)，不能读版本标签：标签内容永久不变，推不了新公告
+  _pn=$(date +%s); _pr=""
+  for _u in "$CDN_1@$BRANCH" "$CDN_2@$BRANCH" "$PROXY_RAW" "$PROXY_RAW2"; do
+    _pr=$(curl -fsSL --max-time 6 "$_u/update.json?t=$_pn" 2>/dev/null)
+    [ -n "$_pr" ] && { printf '%s' "$_pr"; return 0; }
+  done
+  return 1
+}
+save_notice(){
+  # 取顶层 "notice":{...} 单层对象；必须含 "text" 才落盘（半截 JSON 一律丢弃）
+  _nj=$(printf '%s' "${1:-}" | tr -d '\n' | sed -n 's/.*"notice"[[:space:]]*:[[:space:]]*\([^}]*\}\).*/\1/p' | head -1)
+  case "$_nj" in
+    *'"text"'*)
+      printf '%s' "$_nj" > "$BASE/notice.json.tmp.$$" 2>/dev/null && mv "$BASE/notice.json.tmp.$$" "$BASE/notice.json" 2>/dev/null
+      date +%s > "$BASE/notice.at" 2>/dev/null
+      ulog "notice: saved ($(printf '%s' "$_nj" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1))"
+      return 0;;
+    '') ulog "notice: no notice in update.json"; ;;
+    *)  ulog "notice: malformed, dropped"; ;;
+  esac
+  # 没有公告也要更新时间戳，避免每 5 分钟重拉一次
+  date +%s > "$BASE/notice.at" 2>/dev/null
+  return 1
+}
+job_notice(){
+  # 拉不到也盖时间戳：避免守护每次心跳都重试，退成 6 小时一次
+  _raw=$(probe_notice) || { ulog "notice: no source reachable"; date +%s > "$BASE/notice.at" 2>/dev/null; rm -f "$BASE/notice.lock"; return 0; }
+  save_notice "$_raw"
+  rm -f "$BASE/notice.lock"
+  return 0
+}
 job_check(){
   _jccv=""; _jcnew=""; _jcraw=""; _jctitle=""; _jcnotes=""; _jcurl=""; _jcmand=""; _jcdl=""
   cv="$_jccv"; new="$_jcnew"; raw="$_jcraw"; title="$_jctitle"; notes="$_jcnotes"; url="$_jcurl"; mand="$_jcmand"; dl="$_jcdl"
@@ -261,6 +293,7 @@ job_install(){
 
 case "${1:-check}" in
   check) job_check;;
+  notice) job_notice;;
   download) job_download "$2";;
   install) job_install;;
   *) job_check;;

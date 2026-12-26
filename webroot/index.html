@@ -12,7 +12,7 @@
   --accent:#2f6bff;--accent2:#5b8cff;--on-accent:#fff;--accent-soft:#e8f0ff;
   --green:#12a150;--green-soft:#e3f6eb;--orange:#ef8a24;--orange-soft:#fff1e0;
   --red:#e5484d;--red-soft:#ffeceb;--purple:#7c5cf0;--purple-soft:#f0ebff;
-  --gray-soft:#f1f5fc;--radius:24px;
+  --gray-soft:#f1f5fc;--radius:26px;
   --shadow:0 10px 28px rgba(50,90,170,.10),0 2px 6px rgba(50,90,170,.05);
   --shadow-s:0 4px 12px rgba(50,90,170,.10);
 }
@@ -32,7 +32,7 @@ html{min-height:100%;background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 
 body{min-height:100vh;min-height:100dvh;background:transparent;color:var(--text);font:14px/1.55 -apple-system,"MiSans","HarmonyOS Sans SC","Noto Sans SC",system-ui,sans-serif;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(108px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 body::before{content:"";position:fixed;top:-120px;right:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(91,140,255,.26),transparent 70%);pointer-events:none;z-index:0}
 body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,240,.15),transparent 70%);pointer-events:none;z-index:0}
-.wrap{max-width:600px;margin:0 auto;position:relative;z-index:1;display:flex;flex-direction:column;gap:12px}
+.wrap{max-width:600px;margin:0 auto;position:relative;z-index:1;display:flex;flex-direction:column;gap:14px}
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(14px + max(env(safe-area-inset-top,0px),20px)) 2px 10px;background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 88%,rgba(233,241,255,0) 100%)}
 @media (prefers-color-scheme: dark){.topbar{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 88%,rgba(14,19,32,0) 100%)}}
 .topbar .ttl{flex:1;min-width:0}
@@ -40,7 +40,7 @@ body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height
 .topbar .ttl small{font-size:11px;color:var(--text2);display:block;margin-top:2px;line-height:1.45;white-space:normal;word-break:break-word}
 .stat.wide{grid-column:span 2}
 .modelist{margin-top:12px;display:flex;flex-direction:column;gap:8px}
-.moderow{background:var(--gray-soft);border-radius:14px;padding:9px 11px;border:1px solid transparent}
+.moderow{background:var(--gray-soft);border-radius:20px;padding:11px 14px;border:1px solid transparent}
 .moderow.active{border-color:var(--accent);background:var(--accent-soft)}
 .moderow .mname{display:block;font-size:12.5px;font-weight:700}
 .moderow.active .mname{color:var(--accent)}
@@ -66,7 +66,7 @@ body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height
 .pill.unk i{background:var(--text3)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 #banner{display:none;background:var(--orange-soft);color:var(--orange);border-radius:16px;padding:10px 12px;font-size:12px}
-.card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.65)}
+.card{background:var(--card);border-radius:var(--radius);padding:18px 17px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.65)}
 @media (prefers-color-scheme: dark){.card{border-color:rgba(255,255,255,.05)}}
 .card.off{opacity:.6}
 .acc{padding:0;overflow:hidden}
@@ -91,12 +91,15 @@ body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height
 .badge.err{background:var(--red-soft);color:var(--red)}
 .badge.wrap{white-space:normal;line-height:1.35;text-align:center;max-width:58%}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;margin-top:10px}
-.stat{background:var(--gray-soft);border-radius:14px;padding:8px 10px;min-width:0}
+.stat{background:var(--gray-soft);border-radius:18px;padding:10px 12px;min-width:0}
 .stat .label{font-size:10.5px;color:var(--text3);display:block;line-height:1.25;overflow-wrap:anywhere}
 .stat .value{font-size:13.5px;font-weight:700;display:block;line-height:1.3;overflow-wrap:anywhere;margin-top:1px}
 .stat .value.good{color:var(--green)}
 .stat .value.bad{color:var(--red)}
 .note{font-size:11.5px;color:var(--text3);margin-top:8px;line-height:1.65}
+.pendtag{display:inline-block;margin-left:6px;font-size:10px;font-weight:600;color:#5d6673;background:#eef0f3;border:1px solid #d7dce3;border-radius:6px;padding:1px 5px;vertical-align:middle}
+.approw.pend .appname{color:var(--text3)}
+.approw.pend input[type=checkbox]{opacity:.55}
 .sechead{display:flex;align-items:center;gap:8px;margin:14px 6px 8px;font-size:13px;font-weight:700;color:var(--text)}
 .sechead:before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent);flex:none}
 .sechead em{font-style:normal;font-weight:400;font-size:11px;color:var(--text3)}
@@ -119,12 +122,14 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .tbadge.bad{background:#fdeaea;color:#b3261e;border-color:#f3c6c6}
 .tbadge.warn{background:#fff4e5;color:#8a5a00;border-color:#f3ddb5}
 .tbadge.gray{background:#eef0f3;color:#5d6673;border-color:#d7dce3}
+.tbadge.act{background:#e8f0ff;color:#2f6bff;border-color:#c9dbff}
 .tnote{font-size:11px;color:#8a93a6;margin-left:4px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-color-scheme: dark){.tbadge.ok{background:#17301f;color:#7fd39b;border-color:#2a4a35}.tbadge.unk{background:#232b39;color:#9aa6bb;border-color:#2f3a4c}.tbadge.bad{background:#3a1c1c;color:#f2a1a1;border-color:#573030}.tbadge.warn{background:#3a2f16;color:#f0c986;border-color:#574525}.tbadge.gray{background:#242a33;color:#a7b0bd;border-color:#343c47}.tnote{color:#9aa6bb}}
+@media (prefers-color-scheme: dark){.tbadge.ok{background:#17301f;color:#7fd39b;border-color:#2a4a35}.tbadge.unk{background:#232b39;color:#9aa6bb;border-color:#2f3a4c}.tbadge.bad{background:#3a1c1c;color:#f2a1a1;border-color:#573030}.tbadge.warn{background:#3a2f16;color:#f0c986;border-color:#574525}.tbadge.gray{background:#242a33;color:#a7b0bd;border-color:#343c47}.tbadge.act{background:#1b2a4a;color:#8fb4ff;border-color:#2c3f66}.tnote{color:#9aa6bb}}
 @media (prefers-color-scheme: dark){.sw span{background:#2c3549}.sw span:before{background:#dfe6f5}}
 .btn{border:none;border-radius:14px;padding:10px 15px;font-size:13px;font-weight:700;cursor:pointer;background:linear-gradient(180deg,#4a84ff,#2f6bff);color:var(--on-accent);box-shadow:0 8px 18px rgba(47,107,255,.26);font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.2}
 .btn:active{opacity:.82}
 .btn.block{display:flex;width:100%;padding:15px;font-size:15px;border-radius:20px}
+.btn svg{width:16px;height:16px;flex:0 0 auto}
 .btn.block svg{width:18px;height:18px}
 .btn.ghost{background:var(--gray-soft);color:var(--text2);box-shadow:none;border:1px solid var(--line)}
 .btn.danger{background:var(--red-soft);color:var(--red);box-shadow:none}
@@ -135,12 +140,12 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .heroTop .t b{font-size:16px;font-weight:800;display:block}
 .heroTop .t span{font-size:11.5px;color:var(--text3);display:block}
 .profiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
-.profiles button{border:1.5px solid var(--line);background:var(--gray-soft);color:var(--text2);border-radius:18px;padding:12px 4px 10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:2px}
+.profiles button{border:1.5px solid var(--line);background:var(--gray-soft);color:var(--text2);border-radius:22px;padding:12px 4px 10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:2px}
 .profiles button svg{width:22px;height:22px;margin-bottom:3px}
 .profiles button small{display:block;font-weight:500;font-size:10.5px;opacity:.8}
 .profiles button.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);box-shadow:0 6px 16px rgba(47,107,255,.18)}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tile{background:var(--card);border-radius:20px;padding:12px 6px 11px;box-shadow:var(--shadow);text-align:center;min-width:0;border:1px solid rgba(255,255,255,.65)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tile{background:var(--card);border-radius:22px;padding:14px 6px 12px;box-shadow:var(--shadow);text-align:center;min-width:0;border:1px solid rgba(255,255,255,.65)}
 @media (prefers-color-scheme: dark){.tile{border-color:rgba(255,255,255,.05)}}
 .tile .tl{font-size:10.5px;color:var(--text3);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .tv{font-size:15px;font-weight:800;display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
@@ -193,6 +198,10 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 @media (max-width:340px){.qrgrid{max-width:100%}}
 .kv{margin-top:4px}
 .kvrow{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line2);font-size:12.5px}
+.kvrow.tap{cursor:pointer}
+.kvrow.tap span:first-child{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.card.flash{animation:flashCard .9s ease}
+@keyframes flashCard{0%{box-shadow:0 0 0 0 rgba(47,107,255,.5)}100%{box-shadow:0 0 0 14px rgba(47,107,255,0)}}
 .kvrow:last-child{border-bottom:none}
 .kvrow span{color:var(--text2);flex:none}
 .kvrow b{font-weight:600;text-align:right;word-break:break-all;min-width:0}
@@ -227,9 +236,9 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .redbox{background:var(--red-soft);color:var(--red);border:1px solid rgba(229,72,77,.35);border-radius:14px;padding:10px 12px;font-size:11.5px;line-height:1.7;margin-top:8px}
 .hl.mint{background:var(--green-soft);color:var(--green);border-radius:12px;padding:8px 10px;font-size:12px;margin-top:8px;line-height:1.6}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
-.navin{pointer-events:auto;display:flex;gap:4px;background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-radius:28px;padding:6px;box-shadow:0 12px 32px rgba(40,80,160,.18),0 2px 6px rgba(40,80,160,.08);border:1px solid rgba(255,255,255,.9);width:100%;max-width:460px}
+.navin{pointer-events:auto;display:flex;gap:4px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border-radius:32px;padding:6px;box-shadow:0 12px 32px rgba(40,80,160,.18),0 2px 6px rgba(40,80,160,.08);border:1px solid rgba(255,255,255,.9);width:100%;max-width:460px}
 @media (prefers-color-scheme: dark){.navin{background:rgba(25,31,46,.92);border-color:rgba(255,255,255,.06)}}
-.navin button{flex:1;border:none;background:transparent;color:var(--text2);border-radius:22px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;min-width:0}
+.navin button{flex:1;border:none;background:transparent;color:var(--text2);border-radius:26px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;min-width:0}
 .navin button svg{width:22px;height:22px;display:block}
 .navin button.on{background:linear-gradient(180deg,#4a84ff,#2f6bff);color:#fff;box-shadow:0 8px 18px rgba(47,107,255,.35)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg1);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
@@ -299,17 +308,55 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 .selbtn .sv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
 .selbtn .sc{flex:none;color:var(--text3);display:flex}
 .selbtn .sc svg{width:15px;height:15px;display:block}
-.selmask{position:fixed;inset:0;background:rgba(16,26,46,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);z-index:90;display:none;align-items:flex-end;justify-content:center;padding:0 10px calc(10px + env(safe-area-inset-bottom,0px))}
+.selmask{position:fixed;inset:0;background:rgba(16,26,46,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);z-index:90;display:none;align-items:center;justify-content:center;padding:0 18px}
 .selmask.on{display:flex}
 .sheet{width:100%;max-width:600px;background:var(--card);border-radius:22px;padding:6px 0 8px;box-shadow:0 -12px 44px rgba(20,40,90,.28);max-height:72vh;overflow:auto;animation:sheetIn .2s ease}
+.sheet.selm{max-width:380px;border-radius:24px;padding:4px 0 6px;max-height:34vh;box-shadow:0 18px 48px rgba(20,40,90,.3);animation:popIn .18s ease}
+@keyframes popIn{from{transform:scale(.94);opacity:.4}to{transform:none;opacity:1}}
 @keyframes sheetIn{from{transform:translateY(16px);opacity:.5}to{transform:none;opacity:1}}
 .sheet .sh{padding:12px 18px 6px;font-size:11.5px;color:var(--text3);font-weight:600;letter-spacing:.3px}
+.sheet.nt .nth{padding:14px 18px 6px;font-size:13px;font-weight:800;color:var(--text)}
+.sheet.nt .ntb{padding:2px 18px 12px;font-size:13px;line-height:1.75;color:var(--text2);white-space:pre-wrap;word-break:break-word}
+.card.hot{background:linear-gradient(160deg,#fff6f6,#fff 62%);border:1.5px solid rgba(239,68,68,.42);box-shadow:0 8px 22px rgba(239,68,68,.15)}
+.card.ntc{border-left:4px solid var(--accent)}
+.unlogmask{position:fixed;inset:0;z-index:171;display:flex;align-items:center;justify-content:center;background:rgba(10,16,30,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);padding:18px}
+.unlog{width:100%;max-width:560px;background:#151b2b;border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;max-height:72vh;overflow:hidden;border:1px solid rgba(120,160,255,.18)}
+.unlogh{padding:12px 16px;font-size:13px;font-weight:800;color:#e8f0ff;border-bottom:1px solid rgba(120,160,255,.14);display:flex;align-items:center;gap:8px}
+.unlogh .dot{width:8px;height:8px;border-radius:50%;background:#4ade80;animation:pulse 1.2s infinite}
+.unlogh .dot.off{animation:none;background:#94a3b8}
+.unlogb{padding:10px 14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.7;color:#cfe0ff;overflow:auto;flex:1;-webkit-overflow-scrolling:touch}
+.unlogb .l{white-space:pre-wrap;word-break:break-word}
+.lg-ok{color:#5eead4}.lg-fail{color:#fb7185}.lg-uns{color:#fbbf24}.lg-skip{color:#94a3b8}.lg-step{color:#7dd3fc}
+.unlogf{padding:10px 14px;border-top:1px solid rgba(120,160,255,.14);display:flex}
 .sheet .si{display:flex;align-items:center;gap:10px;padding:13px 18px;font-size:14px;color:var(--text);cursor:pointer;line-height:1.4}
 .sheet .si:active{background:var(--gray-soft)}
 .sheet .si .tick{margin-left:auto;flex:none;color:var(--accent);opacity:0;display:flex}
 .sheet .si .tick svg{width:18px;height:18px;display:block}
 .sheet .si.on{color:var(--accent);font-weight:700}
 .sheet .si.on .tick{opacity:1}
+/* ===== 卸载提醒彩色滚动横幅（总览首屏） ===== */
+.marq{position:relative;display:block;width:100%;margin:0 0 12px;padding:0;border:0;border-radius:14px;overflow:hidden;cursor:pointer;font:inherit;text-align:left;-webkit-tap-highlight-color:transparent;
+  background:linear-gradient(100deg,#ff4d6d,#ff9f43,#ffd93d,#4ade80,#38bdf8,#a78bfa,#ff4d6d);
+  background-size:400% 100%;animation:mqFlow 9s linear infinite;
+  box-shadow:0 6px 18px rgba(255,77,109,.30),0 0 22px rgba(167,139,250,.22),inset 0 1px 0 rgba(255,255,255,.45)}
+@keyframes mqFlow{0%{background-position:0% 50%}100%{background-position:400% 50%}}
+.marq::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 34%,rgba(255,255,255,.55) 50%,transparent 66%);
+  background-size:220% 100%;animation:mqShine 3.8s linear infinite}
+@keyframes mqShine{0%{background-position:-130% 0}100%{background-position:230% 0}}
+.marq-win{position:relative;overflow:hidden;padding:9px 0;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.marq-track{display:inline-flex;white-space:nowrap;animation:mqRun 15s linear infinite;will-change:transform}
+@keyframes mqRun{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.marq-track i{display:inline-block;padding-right:52px;font-style:normal;font-size:12.5px;font-weight:800;letter-spacing:.4px;color:#fff;
+  text-shadow:0 1px 2px rgba(0,0,0,.32),0 0 10px rgba(255,255,255,.55)}
+.marq-track svg{width:13px;height:13px;vertical-align:-2px;margin-right:5px;stroke:#fff}
+.marq.lv-info{background:linear-gradient(100deg,#38bdf8,#22d3ee,#60a5fa,#818cf8,#38bdf8);box-shadow:0 6px 18px rgba(56,189,248,.30),0 0 22px rgba(129,140,248,.20),inset 0 1px 0 rgba(255,255,255,.45)}
+.marq.lv-warn{background:linear-gradient(100deg,#f59e0b,#fb923c,#f43f5e,#f59e0b);box-shadow:0 6px 18px rgba(244,63,94,.28),0 0 22px rgba(245,158,11,.22),inset 0 1px 0 rgba(255,255,255,.45)}
+.marq.lv-urgent{background:linear-gradient(100deg,#ef4444,#dc2626,#f97316,#ef4444);box-shadow:0 6px 18px rgba(239,68,68,.34),0 0 24px rgba(249,115,22,.24),inset 0 1px 0 rgba(255,255,255,.40)}
+.marq-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);z-index:3;width:20px;height:20px;line-height:19px;text-align:center;border-radius:50%;
+  background:rgba(255,255,255,.30);color:#fff;font-size:13px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.18);cursor:pointer}
 </style>
 </head>
 <body>
@@ -563,7 +610,7 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.25";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.26";}
 function verTest(){return /-/.test(verCore());}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
@@ -970,27 +1017,24 @@ var IC={
 function swi(key,on){return '<input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span>';}
 function sw(key,on){return '<label class="sw">'+swi(key,on)+'</label>';}
 // 真值徽标：开关只看配置会出现"裸开/裸关"，这里把系统事实与最近一次应用结果并排显示
+var FNAME_CN={sf:"屏幕刷新率",smart:"智能刷新",debloat:"精简性能组件",walt:"CPU 升降频缓冲",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏温控",cpufreq:"CPU 频率",blur:"合成省电",gametemp:"游戏临时保护"};
 var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur"};
 function truthOf(f){var t=((S&&S.truth)||{})[f];if(t==="on"||t===1||t===true)return 1;if(t==="off"||t===0||t===false)return 0;return null;}
 function featVerdict(f){var m=((S&&S.apply&&S.apply.features)||{})[f];return (m===undefined||m===null)?null:Number(m);}
 function badgeFor(key,cfg){
   var f=FEAT[key]||"",t=f?truthOf(f):null,v=f?featVerdict(f):null;
   if(cfg){
-    // 上次应用结果=2（无适用项、未修改系统）：灰色说明，既不算失败也不算已生效
-    if(v===2){
-      if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">上次应用时当前设备无需修改，系统状态仍为关闭</span>';
-      return '<span class="tbadge gray">开 · 无需修改（已跳过）</span><span class="tnote">上次应用时当前设备无需修改，未改动系统</span>';
-    }
     if(t===1)return '<span class="tbadge ok">开 · 已生效</span>';
-    if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">上次应用没有成功</span>';
-    return '<span class="tbadge unk">开 · 待确认</span>';
+    if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">应用没有写入成功，可再点一次</span>';
+    /* 开着就让它是绿的：没有反证不叫"待确认"，开关状态本身就是事实 */
+  return '<span class="tbadge ok">开</span>';
   }
-  if(t===1)return '<span class="tbadge warn">关 · 系统里可能还有改动</span><span class="tnote">如需彻底恢复请执行一键还原</span>';
-  if(t===0)return '<span class="tbadge ok">关</span>';
-  return '<span class="tbadge unk">关 · 待确认</span>';
+  if(t===1&&f&&snapN(f)>0)return '<span class="tbadge warn">关 · 系统里可能还有改动</span><span class="tnote">如需彻底恢复请执行一键还原</span>';
+  /* 关一律灰色；不是本模块改的就当没这回事，不写、不提示 */
+  return '<span class="tbadge gray">关</span>';
 }
 /* 无开关的卡片也要能看见"上次这一项的结果"，用与开关卡片同样的徽标口径 */
-var APV={0:["ok","上次已生效"],1:["bad","上次失败"],2:["gray","上次跳过"],3:["warn","上次待确认"]};
+var APV={0:["ok","已生效"],1:["bad","未生效"],3:["warn","待确认"]};
 function lastTag(feat){
   var a=(S&&S.apply&&S.apply.features)||{};
   if(!feat||!(feat in a))return "";
@@ -1008,7 +1052,7 @@ function verdictText(){
   if(a.op==="applyall")
     return '整套策略：已确认 '+ok+'，跳过 '+sk+'，未确认 '+un+'，失败 '+fl;
   if(v===0)return '已应用并确认生效'+(ok>1?'（'+ok+' 项）':'');
-  if(v===2)return '当前设备无需修改，已跳过';
+  if(v===2)return '没有需要写入的项，本次未改动系统';
   if(v===3)return '已写入，但没能确认生效（成功 '+ok+' ／ 待确认 '+un+'）';
   if(v===1)return '应用失败（失败 '+fl+' 项），详见应用明细';
   return '已提交，状态待确认';
@@ -1050,7 +1094,7 @@ function acc(id,ic,icCls,title,sub,head,body,stat){
     +'<div class="accbody">'+body+'</div></section>';
 }
 /* 带开关的功能卡片：开关在标题右侧，状态徽标单独一行 */
-function accF(id,ic,icCls,title,sub,key,on,body){return acc(id,ic,icCls,title,sub,swt(key,on),body,badgeFor(key,on));}
+function accF(id,ic,icCls,title,sub,key,on,body,badge){return acc(id,ic,icCls,title,sub,swt(key,on),body,badge||badgeFor(key,on));}
 /* 页面内分区标题：把同类功能归到一组，页面从上到下按使用场景读 */
 function secHead(t,sub){return '<div class="sechead">'+t+(sub?'<em>'+sub+'</em>':'')+'</div>';}
 function scrollTop(){try{window.scrollTo(0,0);}catch(e){}}
@@ -1072,13 +1116,16 @@ function stateUI(){
     case "running":return{cls:"pill",txt:"后台服务运行中"};
     case "restoring":return{cls:"pill busy",txt:"正在一键还原"};
     case "stale":return{cls:"pill warn",txt:"后台服务已停止"};
-    case "stopped":return{cls:"pill warn",txt:"后台服务未启动"};
+    case "stopped":
+      /* 还原后主动停后台：说清是"已还原"，不是服务挂了 */
+      if(ms&&ms.last==="restore")return{cls:"pill warn",txt:"已还原 · 后台已停止"};
+      return{cls:"pill warn",txt:"后台服务未启动"};
     case "unknown":default:return{cls:"pill unk",txt:"状态读取失败"};
   }
 }
 /* 操作名 / 还原状态：把内部代号翻译成中文 */
 function opName(a){
-  var m={applyall:"应用整套策略","restore":"一键还原","restore-all":"一键还原","set":"修改设置"};
+  var m={applyall:"一键应用","restore":"一键还原","restore-all":"一键还原","set":"修改设置"};
   a=String(a||"");
   if(!a)return "未知操作";
   if(m[a])return m[a];
@@ -1107,10 +1154,21 @@ function orphanNote(){
   if(!(n>0))return "";
   return '<div class="note">有 '+n+' 个应用处于停用状态，且非本模块操作，不纳入管理范围。</div>';
 }
+function snapN(k){
+  var m=(S&&S.snapn)||{};
+  if(!(k in m))return null;
+  return Number(m[k]);
+}
+function snapPm(k){
+  var m=((S&&S.snappm)||{})[k];
+  return Array.isArray(m)?m:[];
+}
 function fliveTxt(f,k){
   var l=(S&&S.flive)||{};
   if(!(k in l))return null;
   var v=l[k];
+  /* 没有本模块的快照 = 这项不是本模块改的，一律不展示，也不给结论 */
+  if(snapN(k)===0)return null;
   if(v===1)return{cls:"good",txt:"已生效"};
   if(v===0)return{cls:"bad",txt:"没生效"};
   return{cls:"",txt:"无法确认"};
@@ -1136,7 +1194,7 @@ function openSel(sel){
   var m=document.getElementById('selMask');
   if(!m){
     m=document.createElement('div');m.id='selMask';m.className='selmask';
-    m.innerHTML='<div class="sheet" id="selSheet"></div>';
+    m.innerHTML='<div class="sheet selm" id="selSheet"></div>';
     m.addEventListener('click',function(e){ if(e.target===m) closeSel(); });
     document.body.appendChild(m);
   }
@@ -1219,13 +1277,51 @@ function render(){
   else h=renderDebug();
   document.getElementById("cards").innerHTML=h;
   enhanceSelects(document.getElementById("cards"));
+  marqPace();
   if(view==="picker")renderPickList();
   if(view==="debug"&&openCards["dbg-log"])loadLog();
 }
 
+/* 横幅一直循环：按文字实际宽度定速，短句也不留空档、不停 */
+function marqPace(){
+  var t=document.querySelector(".marq-track");
+  if(!t)return;
+  var half=t.scrollWidth/2;
+  if(!half)return;
+  var sec=Math.max(7,Math.min(30,Math.round(half/42)));
+  t.style.animationDuration=sec+"s";
+}
 /* ============ 总览 ============ */
+/* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
+var NBAN="卸载请走面板「调试 → 卸载模块」，别在 KernelSU 直接卸载";
+var NVER="V2.0.26 已发布 · 相对上一正式版 V2.0.14";
+var NLEAD="卸模块请走面板，不要在 KernelSU 里直接卸载：面板的「卸载模块」会先逐项还原再卸载。若一定要在 KernelSU 卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。";
+var NITEMS=["卸载还原重构：不再依赖系统延迟启动器，卸载前与卸载当场逐项还原并回读确认，没确认完不卸载",
+  "状态改为回读系统真值：关就是灰，真生效才绿，没有本模块快照的改动不再标「已生效」",
+  "功能开关点一次就真实写入系统，不再出现「无需修改」「已跳过」这类空转结果",
+  "生效范围纠正：帧率防护属系统全局长期生效，已移出「游戏模式」并单独标注",
+  "诊断页效果检查 12 项错标「未开启」已修正，与卡片状态一致",
+  "界面重做：圆角卡片、长列表收进二级页、选择弹层居中、数值一律读本机实时档位"];
+function noticeData(){
+  var n=(S&&S.notice)||{},txt=String(n.text||"").trim(),id=String(n.id||"").trim(),
+      lv=String(n.level||"").trim(),ver=String(n.ver||"").trim(),
+      lead=String(n.lead||"").trim(),items=null,noff="";
+  try{noff=localStorage.getItem("alone_notice_off")||"";}catch(e){}
+  if(id&&id===noff)txt="";
+  if(txt&&n.until){var u=Date.parse(String(n.until));if(u&&Date.now()>u)txt="";}
+  if(txt&&Object.prototype.toString.call(n.items)==="[object Array]"){
+    items=n.items.map(function(x){return String(x||"");}).filter(function(x){return !!x;});
+    if(!items.length)items=null;
+  }
+  /* 旧格式公告（无 ver 字段，CDN 旧缓存里的开发口径）不再显示，直接用内置本版公告 */
+  if(txt&&!ver)txt="";
+  if(!txt){txt=NBAN;id="";lv="warn";ver=NVER;lead=NLEAD;items=NITEMS.slice();}
+  if(lv!=="info"&&lv!=="warn"&&lv!=="urgent")lv="warn";
+  return {txt:txt,id:id,lv:lv,ver:ver,lead:lead,items:items};
+}
 function renderOverview(){
   var prof=S.profile||"daily";
+  var no=noticeData(),ntxt=no.txt,nid=no.id,nlv=no.lv,ntab="debug";
   var pn={daily:"日用",balanced:"均衡",eco:"省电"}[prof]||"日用";
   var psi=S.psi||{};
   var cpu=parseFloat(psi.cpu_some||0),mem=parseFloat(psi.mem_some||0),io=parseFloat(psi.io_some||0);
@@ -1233,13 +1329,32 @@ function renderOverview(){
   var act=(S.sf&&S.sf.active)?parseFloat(S.sf.active):0;
   var fg=(S.game&&S.game.fg)?appName(S.game.fg):"—";
   var h="";
-  h+=secHead("使用模式","一个档位同时管刷新率、频率上限、巡检节奏");
-  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式</b><span>挑一个使用场景，点一下立即生效</span></div><span class="badge ok">'+pn+'</span></div>';
+  h+='<div class="marq'+(nlv?' lv-'+nlv:'')+'" data-act="noticeopen" role="button" aria-label="查看公告全文">'
+    +'<div class="marq-win"><div class="marq-track">'
+    +'<i>'+IC.shield+esc(ntxt)+'</i><i>'+IC.shield+esc(ntxt)+'</i>'
+    +'</div></div>'
+    +(nid?'<span class="marq-x" data-act="noticeoff" data-nid="'+esc(nid)+'">×</span>':'')
+    +'</div>';
+  /* 实时状态放最前：进面板第一眼就能看到当前机器状态 */
+  h+=secHead("实时状态","直接读系统，不是配置值");
+  h+='<section class="tiles">'
+    +tile("CPU 卡顿",cpu.toFixed(1)+"%",psiCls(cpu))
+    +tile("内存卡顿",mem.toFixed(1)+"%",psiCls(mem))
+    +tile("存储卡顿",io.toFixed(1)+"%",psiCls(io))
+    +tile("CPU 满载",full.toFixed(1)+"%",psiCls(full))
+    +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"")
+    +tile("前台应用",fg,"")
+    +'</section>';
+  h+=secHead("使用模式","切档写刷新率/频率/巡检，开关功能另行下发");
+  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式</b><span>点场景切档：刷新率、频率上限、后台巡检立即写入系统</span></div></div>';
   h+='<div class="profiles">'
     +'<button data-act="profile" data-p="daily" class="'+(prof==="daily"?"active":"")+'">'+IC.bolt+'日用<small>全功能</small></button>'
     +'<button data-act="profile" data-p="balanced" class="'+(prof==="balanced"?"active":"")+'">'+IC.wave+'均衡<small>省心</small></button>'
     +'<button data-act="profile" data-p="eco" class="'+(prof==="eco"?"active":"")+'">'+IC.leaf+'省电<small>精简</small></button>'
     +'</div>';
+  // 主操作独占一行：9 项功能全部打开并下发，不挤在标题右侧
+  h+='<div class="row" style="margin-top:12px"><button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 一键应用（全部功能）</button></div>';
+  h+='<div class="note" style="margin-top:6px">一键应用 = 把 9 项功能（刷新率、智能降帧、性能组件、后台服务、保活、编译限速、日志降噪、游戏满帧、游戏降温）全部打开并写进系统，逐项回读确认。</div>';
   var M={
     daily:["日用 · 全功能","日常用：刷新率用设备最高档、日常频率不限制、调频最积极，顺滑优先。"],
     balanced:["均衡 · 省心","折中用：刷新率封顶 90Hz（面板不支持就退到 60）、日常频率大核／中核各封顶一档（按本机档位表取最近可用档），后台巡检放慢一档。"],
@@ -1251,18 +1366,7 @@ function renderOverview(){
     return '<div class="moderow'+(prof===k?" active":"")+'"><span class="mname">'+M[k][0]+'</span><span class="mdesc">'+d+'</span></div>';
   }).join("")+'</div>';
   h+='<div class="row" style="margin-top:10px"><span class="lab">锁定细项</span>'+sw("PROFILE_LOCK",S.proflock==1)+'<span class="note" style="margin:0">开启后切档仅切换显示名称，不改动手动设置的刷新率、频率与巡检节奏</span></div>';
-  h+='<div class="note">切档会同时带好四项：屏幕刷新率上限、CPU 升频快慢、后台编译性能上限、后台巡检节奏（前台/息屏）。游戏上限不随档位变化，进游戏单独生效。细项可在「性能」「后台」页单独改。</div></section>';
-  h+=secHead("实时状态","直接读系统，不是配置值");
-  h+='<section class="tiles">'
-    +tile("CPU 卡顿",cpu.toFixed(1)+"%",psiCls(cpu))
-    +tile("内存卡顿",mem.toFixed(1)+"%",psiCls(mem))
-    +tile("存储卡顿",io.toFixed(1)+"%",psiCls(io))
-    +tile("CPU 满载",full.toFixed(1)+"%",psiCls(full))
-    +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"")
-    +tile("前台应用",fg,"")
-    +'</section>';
-  h+='<button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 应用整套策略</button>';
-  h+='<div class="note">「应用整套策略」= 把当前已打开的功能全部重新下发一遍（最多 12 项），每项都会回读系统核对是否真的生效；没打开的功能不会被强行打开。</div>';
+  h+='<div class="note">切档只写四项：刷新率上限、升频节奏、后台编译上限、巡检节奏。游戏上限不随档位变，在「游戏满帧」卡里单独设。</div></section>';
   h+='<div class="note">改动前都会先记下原值，随时可一键还原。卡顿百分比 = 最近一段时间里任务因 CPU／内存／存储忙而等待的时间占比，越高越卡。</div>';
   return h;
 }
@@ -1281,12 +1385,25 @@ function renderPerf(){
       seen[n]=1; nums.push(n);
     });
     nums.sort(function(a,b){return b-a;}).forEach(function(n){out.push([String(n),(n/1000000).toFixed(2)+"GHz"]);});
-    var cv=parseInt(curV,10);
-    if(cv>0&&!seen[cv])out.push([String(cv),(cv/1000000).toFixed(2)+"GHz（本机无此档）"]);
     return out;
   }
   var fP6=(frq.p6||[]), fP0=(frq.p0||[]);
-  function optHtml(list,cur,key,lab){return '<select data-act="set" data-key="'+key+'" aria-label="'+(lab||key)+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(String(cur)===String(o[0])?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';}
+  /* 选中值必须真能写进去：配置值不在本机档位表内时，落到不超过它的最高可用档 */
+  function optPick(list,cur){
+    var nums=[];
+    list.forEach(function(o){var n=parseInt(o[0],10);if(n>0)nums.push(n);});
+    var c=parseInt(cur,10);
+    if(!nums.length)return "0";
+    if(!(c>0))return "0";
+    if(nums.indexOf(c)>=0)return String(c);
+    var best=0;
+    nums.forEach(function(n){if(n<=c&&n>best)best=n;});
+    return String(best||Math.min.apply(null,nums));
+  }
+  function optHtml(list,cur,key,lab){
+    var v=optPick(list,cur);
+    return '<select data-act="set" data-key="'+key+'" aria-label="'+(lab||key)+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(v===String(o[0])?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';
+  }
   var logs=S.logs||{};
   var sfGm=(parseInt(sf.game_max)||120), sfRates=((sf.rates&&sf.rates.length)?sf.rates:[120,90,60]), sfRate=(sf.rate||"auto");
   var sfExp=(sfRate==="auto")?sfGm:(parseInt(sfRate)||sfGm);
@@ -1303,7 +1420,7 @@ function renderPerf(){
   lockBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="game" id="gameCount">管理要加速的游戏（'+(g.pkgs||[]).length+'）</button><span class="note" style="margin:0">打勾即加入，取消即移出</span></div>';
   /* 两个开关放一起、两个上限放一起，不再穿插 */
   lockBody+='<div class="row"><span class="lab">游戏降温</span>'+swb("F_COOL",f.cool)+'</div>';
-  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="note" style="margin:0">≥'+(parseFloat(c.hot_t||88000)/1000)+'°C 降档 · ≤'+(parseFloat(c.cool_t||82000)/1000)+'°C 升回</span></div>';
+  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="tbadge '+(c.auto?"ok":"gray")+'">'+(c.auto?"开":"关")+'</span><span class="note" style="margin:0">'+(c.auto?("温度 ≥"+(parseFloat(c.hot_t||88000)/1000)+"°C 再压一档，≤"+(parseFloat(c.cool_t||82000)/1000)+"°C 自动升回"):"关着时不看温度，只按下面选的上限限频")+'</span></div>';
   lockBody+='<div class="row"><span class="lab">游戏中大核上限</span>'+optHtml(freqOpts(fP6,c.cap,0),c.cap,"COOL_MAX","游戏中大核上限")+'</div>';
   lockBody+='<div class="row"><span class="lab">游戏中中核上限</span>'+optHtml(freqOpts(fP0,c.mid,0),c.mid,"COOL_MID","游戏中核上限")+'</div>';
   lockBody+='<div class="stats">'
@@ -1313,39 +1430,49 @@ function renderPerf(){
     +stat("限频状态",c.active?"游戏中·已限频":(inGame?"等待生效":"未启用"),c.active?"good":"")
     +'</div>';
   lockBody+='<div class="note">进游戏后把屏幕峰值刷新率顶到面板最高 '+sfGm+'Hz，并清掉系统温控加的 60Hz 限制；系统若在几秒内又改回 60，会自动改回来。</div>';
-  lockBody+='<div class="note">「游戏降温」按上面选的档位压低游戏中 CPU 大／中核上限，手机更凉、帧率更稳；「温度自适应」在温度过高时再降一档、降下来自动升回。系统温控如果压得更低，模块不会把它抬高。</div>';
-  lockBody+='<div class="note">游戏内画质与帧率请在游戏设置中调至最高，模块仅负责防止屏幕刷新率被压低。</div>';
+  lockBody+='<div class="note">游戏中的大核／中核上限取自本机实时上限（大核 '+ghzTxt(c.p6_max)+'、中核 '+ghzTxt(c.p0_max)+'）。选「不限制」= 游戏里不额外压频，性能全开；想更凉就各往下选一档，两核分开设，只影响游戏内，不改日常上限。</div>';
+  lockBody+='<div class="note">系统温控如果比这里压得更低，模块不会把它抬上去。</div>';
+  // 按本机档位表现算「各降一档」的具体值，给一个能直接照抄的游戏档
+  function lowerThan(list,cur){var c=parseInt(cur,10)||0,b=0;(list||[]).forEach(function(v){var n=parseInt(v,10);if(n>0&&(!c||n<c)&&n>b)b=n;});return b;}
+  var sugBig=lowerThan(fP6,c.p6_max), sugMid=lowerThan(fP0,c.p0_max);
+  if(sugBig>0||sugMid>0){
+    lockBody+='<div class="note">照本机档位表算，各降一档 = 大核 '+(sugBig?(sugBig/1000000).toFixed(2)+"GHz":"—")+' / 中核 '+(sugMid?(sugMid/1000000).toFixed(2)+"GHz":"—")+'；再降一档更凉，但重载场景更容易掉帧。</div>';
+  }
   G+=accF("perf-lock","lock","","游戏满帧 + 降温限频",(inGame?"游戏中 · "+appName(g.fg):"未在游戏")+" · 已添加 "+(g.pkgs||[]).length+" 个游戏","F_GAME",!!f.game,lockBody);
 
   /* ② 游戏帧率防护 */
   var sm=S.smart||{};
-  var smartBody='<div class="stats">'
-    +stat("视频匹配",sf.match==="0"?"已关闭":("开启·模式 "+sf.match),sf.match==="0"?"good":"bad")
-    +stat("按画面调帧",sm.content_detect==="true"?"开启":(sm.content_detect==="false"?"已关闭":"—"),sm.content_detect==="true"?"bad":"good")
-    +stat("智能刷新",sm.is_smart_fps==="0"?"已关闭":"开启",sm.is_smart_fps==="0"?"good":"bad")
-    +stat("静止降帧",sm.idle_fps==="true"?"已禁":"允许",sm.idle_fps==="true"?"bad":"good")
-    +'</div>';
-  smartBody+='<div class="note">系统一旦判定当前是「看视频／拍照」，就把屏幕帧率压到 60Hz。它有时会把游戏误判成视频，一进游戏 120Hz 就被打成 60 —— 这是游戏里最常见的掉帧来源。</div>';
-  smartBody+='<div class="note">打开后关闭「视频匹配」「按画面调帧」「智能刷新」三项，避免误判。与「游戏满帧」分工：满帧负责把刷新率顶到最高，这里负责系统不再往回压。</div>';
-  G+=accF("perf-smart","target","","游戏帧率防护","视频匹配"+(sf.match==="0"?"已关":"开启")+" · 智能刷新"+(sm.is_smart_fps==="0"?"已关":"开启"),"F_SMART",!!f.smart,smartBody);
+  // 四项可单独开关：点开关即写系统并回读（cli smartone），不必整张卡一起动
+  function swAct(dk,on){return '<label class="sw" data-act="smartone" data-k="'+dk+'"><input type="checkbox"'+(on?' checked':'')+'><span></span></label>';}
+  var mMatch=(sf.match!=="0"), mDet=(sm.content_detect!=="false"), mSmt=(sm.is_smart_fps!=="0"), mIdle=(sm.idle_fps!=="true");
+  function srow(lab,on,dk,tip){
+    return '<div class="row"><span class="lab">'+lab+'</span>'+swAct(dk,on)
+      +'<span class="tbadge '+(on?"ok":"gray")+'">'+(on?"开":"关")+'</span>'
+      +'<span class="note" style="margin:0">'+tip+'</span></div>';
+  }
+  var smartBody=srow("视频匹配",mMatch,"match","认出视频就压到 60Hz")
+    +srow("按画面调帧",mDet,"detect","按画面内容改刷新率")
+    +srow("智能刷新",mSmt,"smartfps","系统按场景自动调刷新")
+    +srow("静止降帧",mIdle,"idle","画面不动就降到 60Hz");
+  smartBody+='<div class="note">这四项改的都是系统全局开关，一直生效，不分游戏内外。想避免游戏被误判成视频压到 60Hz，把前三项关掉即可；「静止降帧」关掉则画面不动也不降帧，更费电。</div>';
+  /* 帧率防护改的是系统全局开关（长期生效，不分游戏内外），归到「系统底层」 */
+  K+=accF("perf-smart","target","","帧率防护（长期生效）","长期生效 · 视频匹配"+(sf.match==="0"?"已关":"开启")+" · 智能刷新"+(sm.is_smart_fps==="0"?"已关":"开启"),"F_SMART",!!f.smart,smartBody);
 
   /* ───── 日常模式 ───── */
   /* ③ 屏幕刷新率（开关） */
   var sfRateLbl=(sfRate==="auto"?"自适应":sfRate+"Hz");
   var sfBody='<div class="stats">'
-    +stat("当前刷新率",sf.active+" Hz",parseFloat(sf.active)>=sfExp-1?"good":"")
+    +stat("当前刷新率",(sf.active?Math.round(parseFloat(sf.active))+" Hz":"—"),parseFloat(sf.active)>=sfExp-1?"good":"")
     +stat("面板支持",sfRates.join(" / "))
     +stat("日常策略",sfRate==="auto"?"自适应":("锁定 "+sfRate+"Hz"),sfRate==="auto"?"":"good")
-    +stat("峰值上限",sf.peak)
+    +stat("峰值上限",(sf.peak||"—")+" Hz")
     +'</div>';
   var sfOpts=[["auto","自适应（最高 "+sfGm+"Hz）"]].concat(sfRates.map(function(r){return [String(r),r+" Hz"];}));
   sfBody+='<div class="row"><span class="lab">日常刷新率</span><select id="sfRateSel" aria-label="日常刷新率上限">'+sfOpts.map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===String(sfRate)?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
   var sleepV=String(sf.sleep_fps||"0");
   sfBody+='<div class="row"><span class="lab">息屏刷新率</span><select data-act="set" data-key="SLEEP_FPS" aria-label="息屏刷新率上限">'+[["0","不处理（交给系统）"],["60","60Hz"],["90","90Hz"],["120","120Hz"]].map(function(o){return '<option value="'+o[0]+'"'+(sleepV===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
   sfBody+='<div class="row"><button class="btn small" data-act="sfapply" style="margin-left:auto">应用刷新率设置</button></div>';
-  sfBody+='<div class="note">不开游戏时，屏幕最高只跑到这里选的档位。进游戏会自动切到面板最高 '+sfGm+'Hz，具体动作在「游戏满帧」卡里。</div>';
-  sfBody+='<div class="note">选具体档位（不是自适应）时会同时做两件事：把系统下限也写成所选档，并关掉静止降帧、触摸 idle、最高帧自动切换、HAL 自刷新等十道降帧机制 —— 只写上限不写下限，锁 90 静止时仍会掉回 60。代价是不动屏幕也保持高刷，更费电。</div>';
-  sfBody+='<div class="note">「息屏刷新率」锁屏后临时把上限设成所选值，亮屏自动恢复日常档，用于进一步省电。</div>';
+  sfBody+='<div class="note">刷新率越高越费电；「自适应」会跟着画面降到 60Hz，选固定档则一直顶在该档不掉，比自适应更费电、但画面更稳。进游戏自动用面板最高 '+sfGm+'Hz。</div>';
   D+=accF("perf-sf","screen","","屏幕刷新率","当前 "+(sf.active?Math.round(parseFloat(sf.active))+"Hz":"—")+" · "+sfRateLbl+" · 上限 "+(sf.peak||"—")+"Hz","F_SF",!!f.sf,sfBody);
 
   /* ④ 日常频率上限（纯设置，无开关） */
@@ -1354,28 +1481,33 @@ function renderPerf(){
   // 锁值来自 cool 段（P6_MAX/P0_MAX，系统 perflock 当前锁住的上限），只列锁值以内的档
   var capOpts=freqOpts(fP6,cp.big,parseInt(c.p6_max,10));
   var capOptsMid=freqOpts(fP0,cp.mid,parseInt(c.p0_max,10));
-  function capSel(key,cur){var list=(key==="CAP_MID")?capOptsMid:capOpts;return '<select data-act="set" data-key="'+key+'" aria-label="'+(key==="CAP_MID"?"日常中核上限":"日常大核上限")+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(String(cur)===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';}
-  var capBody='<div class="stats">'+stat("大核当前上限",ghzTxt(c.p6_max))+stat("中核当前上限",ghzTxt(c.p0_max))+stat("适用范围","未开游戏时","good")+'</div>';
+  function capSel(key,cur){var list=(key==="CAP_MID")?capOptsMid:capOpts;var v=optPick(list,cur);return '<select data-act="set" data-key="'+key+'" aria-label="'+(key==="CAP_MID"?"日常中核上限":"日常大核上限")+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(v===String(o[0])?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';}
+  // 卡里只写「现在能不能改、改成什么」：不写适用范围这类日常卡自带的信息
+  function capEff(list,v){
+    var n=parseInt(v,10); if(!(n>0))return "不限制";
+    var best=0; (list||[]).forEach(function(x){var k=parseInt(x,10);if(k>0&&k<=n&&k>best)best=k;});
+    return (best||n)/1000000>=1?((best||n)/1000000).toFixed(2)+" GHz":"不限制";
+  }
+  var capBody='<div class="stats">'+stat("大核当前上限",ghzTxt(c.p6_max))+stat("中核当前上限",ghzTxt(c.p0_max))+'</div>';
   capBody+='<div class="row"><span class="lab">日常大核上限</span>'+capSel("CAP_MAX",cp.big)+'</div>';
   capBody+='<div class="row"><span class="lab">日常中核上限</span>'+capSel("CAP_MID",cp.mid)+'</div>';
-  capBody+='<div class="note">仅在非游戏状态生效。当前设备大核上限为 '+ghzTxt(c.p6_max)+'、中核上限为 '+ghzTxt(c.p0_max)+'，超出上限的设置会被系统立即回滚；「不限制」即跟随系统原生调度，下拉仅列出上限以内的档位。</div>';
-  capBody+='<div class="note">切换使用模式会自动带好这一项：日用不限制，均衡／省电各封顶一档（数值按本机档位表取最近可用档）。游戏上限不受档位影响，在「游戏满帧」卡里单独设。</div>';
-  D+=acc("perf-cap","chip","g","日常频率上限","大核 "+ghz(cp.big)+" · 中核 "+ghz(cp.mid),"",capBody,'<span class="tbadge ok">未开游戏时生效</span>'+lastTag("cool"));
+  capBody+='<div class="note">下拉只列本机真有的档位；比系统当前上限高会被系统回滚，所以不会列出来。</div>';
+  D+=acc("perf-cap","chip","g","日常频率上限","大核 "+capEff(fP6,cp.big)+" · 中核 "+capEff(fP0,cp.mid),"",capBody,'');
 
   /* ───── 系统底层 ───── */
   /* ⑤ CPU 升降频反应（开关） */
-  var wBody='<div class="row"><span class="lab">升频等待 up</span><input type="range" min="0" max="5000" step="100" value="'+w.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+w.cfg_up+' µs</span></div>';
-  wBody+='<div class="row"><span class="lab">降频等待 down</span><input type="range" min="0" max="50000" step="1000" value="'+w.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+w.cfg_down+' µs</span></div>';
-  wBody+='<div class="kv">'+kv("小核 升频 / 降频",w.p0.up+" / "+w.p0.down+" µs")+kv("大核 升频 / 降频",w.p6.up+" / "+w.p6.down+" µs")+kv("调频方式","walt（内核调度器上报值）")+'</div>';
-  wBody+='<div class="note">CPU 升频／降频前先等这么久（1000µs = 1 毫秒）。升频等久一点更省电更凉；降频等久一点帧率更稳。填 0 等于不等待，最跟手也最热。</div>';
+  var wBody='<div class="row"><span class="lab">升频延迟</span><input type="range" min="0" max="5000" step="100" value="'+w.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+(w.cfg_up/1000)+' ms</span></div>';
+  wBody+='<div class="row"><span class="lab">降频延迟</span><input type="range" min="0" max="50000" step="1000" value="'+w.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+(w.cfg_down/1000)+' ms</span></div>';
+  wBody+='<div class="kv">'+kv("小核 升 / 降频延迟",(w.p0.up/1000)+" / "+(w.p0.down/1000)+" ms")+kv("大核 升 / 降频延迟",(w.p6.up/1000)+" / "+(w.p6.down/1000)+" ms")+kv("调频方式","walt（内核调频器上报负载）")+'</div>';
+  wBody+='<div class="note">升频延迟 = 负载上来后等多久才提频；降频延迟 = 负载降下来后等多久才退频。升频延迟调大更省电更凉，降频延迟调大帧率更稳。填 0 表示不等待，最跟手也最热。</div>';
   K+=accF("perf-walt","wave","p","CPU 升降频反应速度","升频等 "+(w.cfg_up/1000)+"ms · 降频等 "+(w.cfg_down/1000)+"ms","F_WALT",!!f.walt,wBody);
 
   /* ⑥ 精简性能组件（开关） */
   var deb=S.debloat||[];
   var debOn=deb.filter(function(d){return !d.enabled;}).length;
   var dB='<div class="row"><button class="btn small block" data-act="pickopen" data-mode="deb">管理要关闭的组件（'+deb.length+'）</button></div>';
-  dB+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复；只是停用不是卸载。卸载前请先在「恢复与还原」里一键还原。</div>';
-  K+=accF("perf-deb","box","o","精简性能组件（小米）","已关闭 "+debOn+" 个 · 随时可恢复","F_DEBLOAT",!!f.debloat,dB);
+  dB+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复；只是停用不是卸载。卸载前请先在「调试 → 卸载前必做」里一键还原。</div>';
+  K+=accF("perf-deb","box","o","精简性能组件","已关闭 "+debOn+" 个 · 随时可恢复","F_DEBLOAT",!!f.debloat,dB);
 
   /* ⑦ 温度与温控（只读展示） */
   var tempTxt=c.temp?("CPU "+(c.temp/1000).toFixed(1)+"°C"):"温度 —";
@@ -1385,9 +1517,9 @@ function renderPerf(){
   K+=acc("perf-temp","temp","o","温度与温控",tempTxt+" · 超过 "+((S.cpufreq&&S.cpufreq.alertLimit)||80)+"°C 提醒","",tBody);
 
   /* 按场景分区输出：游戏／日常／系统底层，功能同类归在一起 */
-  h=secHead("游戏模式","进游戏才生效：满帧、限频、防压 60")+G
-   +secHead("日常模式","不开游戏时：刷新率与频率上限")+D
-   +secHead("系统底层","设一次长期生效：调频节奏、组件、温控")+K;
+  h=secHead("游戏模式","进游戏才生效：满帧 + 降温限频")+G
+   +secHead("日常模式","刷新率与频率上限")+D
+   +secHead("系统底层","设一次长期生效：帧率防护、调频节奏、组件、温控")+K;
   return h;
 }
 
@@ -1398,24 +1530,24 @@ function renderBg(){
   var h="",A="",B="",Dd="";
 
   /* ── 保活：哪些应用可以一直在后台收消息 ── */
-  var pBody='<div class="kv">'+kv("允许后台",wl.length+" 个应用",wl.length?"good":"")+kv("生效方式","加进系统省电白名单，放开后台运行")+kv("游戏临时保护",gtOn?("开启 · 退出游戏后保留 "+S.gametemp_min+" 分钟"):"关闭")+'</div>';
-  pBody+='<div class="note">只保活「消息白名单」里的应用：加进系统省电白名单、放开后台运行权限。名单外的应用不保活，也不冻结、不清理。不需要收消息的应用别加，会多耗电。</div>';
-  A+=accF("bg-policy","bell","p","后台保活","允许后台 "+(wl.length)+" 个应用 · 游戏临时保护 "+(gtOn?"开":"关"),"F_KEEPALIVE",!!f.keep,pBody);
+  var pBody='<div class="kv">'+kv("允许后台",wl.length+" 个应用",wl.length?"good":"")+kv("生效方式","加进系统省电白名单，放开后台运行")+'</div>';
+  pBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="msgwl">管理白名单应用（'+wl.length+'）</button></div>';
+  pBody+='<div class="row"><button class="btn small ghost" data-act="recentpick">从最近用过的应用里添加</button></div>';
+  pBody+='<div id="recentBox"></div>';
+  pBody+='<div class="note">只保活这张名单里的应用：加进系统省电白名单、放开后台运行权限；取消勾选立刻恢复系统默认限制，不用重启。名单外的应用不保活，也不冻结、不清理。</div>';
+  A+=accF("bg-policy","bell","p","后台保活","允许后台 "+(wl.length)+" 个应用 · 免冻结、正常收消息","F_KEEPALIVE",!!f.keep,pBody);
 
   var gBody='<div class="stats">'+(gtOn&&gt.pkg&&left>0?(stat("当前保护",appName(gt.pkg))+stat("剩余",Math.ceil(left/60)+" 分钟")):stat("当前保护","无",""))+'</div>';
   gBody+='<div class="note">游戏退到后台后自动获得临时保护，到期自动取消，交回系统管理。只保留最近一个游戏，不加入永久白名单。</div>';
-  A+=accF("bg-gametemp","clock","o","游戏临时保护",gtOn?("开启 · 退出后保留 "+S.gametemp_min+" 分钟"):"已关闭","GAME_TEMP_ON",gtOn,gBody);
+  var gtBadge=!gtOn?'<span class="tbadge gray">关</span>'
+    :((gt.pkg&&left>0)?'<span class="tbadge ok">开 · 保护中</span>':'<span class="tbadge act">开 · 进入游戏生效</span>');
+  A+=accF("bg-gametemp","clock","o","游戏临时保护",gtOn?("开启 · 退出后保留 "+S.gametemp_min+" 分钟"):"已关闭","GAME_TEMP_ON",gtOn,gBody,gtBadge);
 
-  var mBody='<div class="row"><button class="btn small" data-act="pickopen" data-mode="msgwl">管理白名单应用（'+wl.length+'）</button></div>';
-  mBody+='<div class="row"><button class="btn small ghost" data-act="recentpick">从最近用过的应用里添加</button></div>';
-  mBody+='<div id="recentBox"></div>';
-  mBody+='<div class="note">取消勾选立刻恢复系统默认限制，不用重启。</div>';
-  A+=acc("bg-msgwl","check","","消息白名单",wl.length+" 个应用 · 随「后台保活」开关生效","",mBody,lastTag("keep"));
 
   /* ── 减裁：砍掉不必要的系统后台服务 ── */
   var svcOn=svc.filter(function(d){return !d.enabled;}).length;
   var sBody='<div class="row"><button class="btn small block" data-act="pickopen" data-mode="svc">管理要关闭的服务（'+svc.length+'）</button></div>';
-  sBody+='<div class="note" style="margin-top:6px">打勾即停用对应的后台服务，取消即恢复。</div>';
+  sBody+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复。这里停的是后台常驻服务；调度/性能类组件在「精简性能组件」那张卡里。</div>';
   if((S.suggest_svc||[]).length)sBody+='<div class="sug">'+(S.suggest_svc||[]).map(function(p){return '<button data-act="svcadd" data-pkg="'+esc(p)+'">+ '+esc(appName(p))+'</button>';}).join("")+'</div>';
   sBody+='<div class="note">小爱、负一屏、快搜等桌面可见功能默认不纳入，可手动添加。</div>';
   B+=accF("bg-svc","shield","g","精简后台服务","已关闭 "+svcOn+" 个 · 共设 "+(svc.length)+" 个候选","F_SERVICES",!!f.services,sBody);
@@ -1425,7 +1557,7 @@ function renderBg(){
   dBody+='<div class="row"><span class="lab">性能上限</span><input type="range" min="10" max="100" step="5" value="'+(dex.cfg_uclamp==="max"?100:dex.cfg_uclamp)+'" data-act="set" data-key="DEX_UCLAMP" data-out="ucOut"><span class="val" id="ucOut">'+esc(dex.cfg_uclamp)+'%</span></div>';
   dBody+='<div class="row"><span class="lab">仅空闲时运行</span><label class="sw"><input type="checkbox" data-act="setbool" data-key="DEX_IDLE"'+(dex.cfg_idle==1?" checked":"")+'><span></span></label><span class="note" style="margin:0">仅空闲时运行编译</span></div>';
   var dEff=(dex.eff_shares!=null?dex.eff_shares:(dex.cfg_idle==1?"3":dex.cfg_shares));
-  var dVerd=fliveTxt(null,"dex")||{cls:"",txt:"无法确认"};
+  var dVerd=fliveTxt(null,"dex")||{cls:"",txt:"未改动"};
   dBody+='<div class="stats">'+stat("实际权重",dex.shares)+stat("空闲标记",dex.idle)+stat("实际性能上限",dex.uclamp)+stat("目标权重",dEff)+'<\/div>';
   dBody+='<div class="kvrow"><span>实际<\/span><b class="'+(dVerd.cls==="good"?"good":(dVerd.cls==="bad"?"bad":""))+'">'+esc(dVerd.txt)+'<\/b><\/div>';
   dBody+='<div class="note">勾上「仅空闲时运行」后，系统会把这类任务固定成最低优先级（权重 3），此时权重不是没写进去，「目标权重」也按 3 判定。前台正在用的应用不受影响。<\/div>';
@@ -1463,30 +1595,50 @@ function renderDebug(){
   var su=stateUI();
   var kc=(su.cls==="pill")?"good":(su.cls==="pill busy"?"":(su.cls==="pill warn"?"bad":""));
   // 每一行都标注来源：/proc 事实、module_status 记录、配置值；未知就写未知
+  var rjS=String(rj.summary||"").split("；")[0].replace(/已回读确认/g,"确认").replace(/未确认/g,"待确认");
+  var rjDone=(rj.state==="done"||rj.state==="failed"||rj.state==="lost");
   var st='<div class="kv">'
     +kv("当前状态",su.txt,kc)
-    +kv("后台服务进程",d.running?("正在运行 · 进程号 "+(d.pid||"—")):"没有在运行",d.running?"good":"bad")
+    +kv("后台服务进程",d.running?("正在运行 · 进程号 "+(d.pid||"—")):"没有运行",d.running?"good":"bad")
     +kv("自动重启守护",d.watchdog?("正在运行 · 进程号 "+(d.watchdogPid||"—")):(d.watchdogState==="stale"?"已停止":"没有运行"),d.watchdog?"good":"bad")
+    +kv("状态更新时间",ms.present?(ms.updated||"—"):"暂无",ms.present?"":"")
     +kv("最近一次响应",d.heartbeatAge!=null?(d.heartbeatAge<0?"还没有记录":d.heartbeatAge+" 秒前"):"—")
-    +kv("最近一次还原",rjText(rj),rj.state==="failed"||rj.state==="lost"?"bad":(rj.state==="done"?"good":""))
+    +'<div class="kvrow tap" data-act="jumprestore"><span>最近一次还原</span><b class="'+(rj.state==="failed"||rj.state==="lost"?"bad":(rj.state==="done"?"good":""))+'">'+esc(rjDone?rjStateCn(rj.state):"—")+'</b></div>'
+    +(rjDone?'<div class="kvrow tap" data-act="jumprestore"><span>还原明细</span><b style="font-size:12.5px">'+esc(String(rjS||"—").replace(/\s*（[^）]*_[^）]*）/g,""))+'</b></div>':"")
     +kv("正在执行的操作",ol.busy?("有任务在跑（"+opName(ol.action)+"）"):"没有任务在跑",ol.busy?"":(ol.busy===0?"good":""))
-    +kv("状态更新时间",ms.present?(ms.updated||"—"):"暂无（后台服务启动后才有）",ms.present?"":"")
     +'</div>';
   st+='<div class="note">后台服务：一直在后台跑的辅助程序，负责进游戏自动锁帧、温度高了自动降温限频。自动重启守护：每 30 秒看一次后台服务，如果它意外退出了会自动重新拉起。</div>';
   st+='<div class="row"><button class="btn small ghost" data-act="daemonrestart">重启后台服务</button><button class="btn small ghost" data-act="watchdogrestart">重启自动守护</button></div>';
   D1+=acc("dbg-status","gear","g","运行情况","后台服务"+(d.heartbeatAge!=null?(" · "+(d.heartbeatAge)+" 秒前有响应"):""),"",st);
-  // 策略实测：只展示能用系统事实确认的项，其余显式标"未验证"
-  var fl=S.flive||{}, flRows="", flN=0;
-  [["debloat","精简性能组件"],["services","精简后台服务"],["walt","CPU 升降频缓冲"],["dex","后台编译限速"],["logs","日志降噪"]].forEach(function(x){
-    if(!(x[0] in fl))return;
-    var t=fliveTxt(null,x[0]); flN++;
-    flRows+=kv(x[1],t.txt,t.cls==="good"?"good":(t.cls==="bad"?"bad":""));
+  // 策略实测：全部功能逐行列出；关着的写「未开启」，本机不适用写「无需修改」，不再只给一个数字
+  var fl=S.flive||{}, fset=S.features||{}, avj=(S.apply&&S.apply.features)||{}, flRows="", flN=0;
+  // 行名与卡片标题一致；features 的后端键是短名（sf/smart/...），不是 F_xxx
+  var FLIST=[["sf","屏幕刷新率"],["smart","帧率防护"],["debloat","精简性能组件"],
+             ["walt","CPU 升降频延迟"],["services","精简后台服务"],["keep","后台保活"],
+             ["dex","后台编译限速"],["logs","日志降噪"],["game","游戏满帧"],
+             ["cool","游戏降温"],["cpufreq","CPU 频率"],["blur","合成省电"]];
+  var avCn={0:"已生效",1:"未生效",2:"已符合",3:"待确认"};
+  FLIST.forEach(function(x){
+    var f=x[0], on=!!fset[f], lv=(f in fl)?fl[f]:undefined, av=avj[f];
+    var txt="", cls="";
+    if(!on){txt="未开启";cls="";}
+    else if(lv===1){txt="已生效";cls="good";}
+    else if(lv===0){txt="没生效";cls="bad";}
+    else if(av===2){txt="已符合";cls="";}
+    else if(av===3){txt="待确认";cls="";}
+    else if(av===0){txt="已生效";cls="good";}
+    else if(av===1){txt="失败";cls="bad";}
+    else{txt="已开启";cls="";}
+    flRows+=kv(x[1],txt,cls); flN++;
   });
   var apj=S.apply||{}, apv=(apj.verdict===undefined||apj.verdict===null)?null:Number(apj.verdict);
-  var apCn=(apv===0?"成功":apv===2?"跳过（当前设备无需修改）":apv===3?"待确认":apv===1?"失败":"—");
+  var apCn=(apv===0?"已生效":apv===2?"已符合":apv===3?"待确认":apv===1?"失败":"—");
+  var skipNames=[];
+  Object.keys(avj||{}).forEach(function(k){ if(Number(avj[k])===2) skipNames.push((FNAME_CN[k]||k)); });
   var apRows='<div class="kvrow"><span>最近一次操作</span><b>'+(apj.at?esc(apj.at):"—")+' · '+(apj.op?esc(opName(apj.op)):"—")+' · 结果：'+apCn+'</b></div>'+
-    '<div class="kvrow"><span>成功 / 跳过 / 待确认 / 失败</span><b>'+(apj.ok||0)+' / '+(apj.skip||0)+' / '+(apj.unsure||0)+' / '+(apj.fail||0)+'</b></div>';
-  if(flN||apj.at)D1+=acc("dbg-flive","check","g","实际效果检查","检查于 "+String(S.measured_at||"—").replace(/^\d{4}-\d{2}-\d{2} /,"")+" · 直接读系统状态","",'<div class="kv">'+apRows+flRows+'</div><div class="note">本页展示系统真实状态（应用是否实际停用、频率是否实际写入），而非配置文件中的值；“无法确认”表示当前设备无法读取该项。详细记录在 /data/adb/Alone_panel/apply.result.log。</div>');
+    '<div class="kvrow"><span>已生效 / 已符合 / 待确认 / 失败</span><b>'+(apj.ok||0)+' / '+(apj.skip||0)+' / '+(apj.unsure||0)+' / '+(apj.fail||0)+'</b></div>'+
+    (skipNames.length?'<div class="kvrow"><span>本就符合的是</span><b>'+esc(skipNames.join("、"))+'（本来就是这个状态，不算失败）</b></div>':'');
+  if(flN||apj.at)D1+=acc("dbg-flive","check","g","实际效果检查","检查于 "+String(S.measured_at||"—").replace(/^\d{4}-\d{2}-\d{2} /,"")+" · 直接读系统状态","",'<div class="kv">'+apRows+flRows+'</div><div class="note">这里看的是系统真实状态，不是配置值。明细记录在 /data/adb/Alone_panel/apply.result.log。</div>');
   D1+=termCard();
   var f=S.features||{}, lg=S.logs||{tags:[]};
   var lgLive=(lg.live!=null?Number(lg.live):null);
@@ -1514,11 +1666,8 @@ function renderDebug(){
   lb+='<div class="note">导入会按文件内容直接写进系统（停用组件／服务、加入游戏监听），请确认文件来源可信；导入失败时原名单保持不变。</div>';
   D2+=acc("dbg-lists","box","g","名单备份与恢复","四个名单导出／导入 · Download/Alone_panel/lists.json","",lb);
   D2+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
-  var rs='<div class="note" style="margin-top:0">一键还原会把本模块改过的所有系统设置、被停用的组件，都恢复成改动之前的样子（改动前都记录过原始值）。</div><div class="row"><button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>';
-  rs+='<div class="note">卸载顺序：先点上方按钮完成还原，确认日志里各项为「已确认」，再卸载模块。卸载后的延迟还原依赖系统服务，个别设备可能不触发。</div>';
-  D2+=acc("dbg-restore","reset","r","恢复与还原","把改过的系统设置全部恢复原样","",rs);
   var ab='<div class="kv">'+kv("模块","系统调度面板 · "+modVer())+kv("作者","陈神")+kv("模块目录","/data/adb/modules/Alone_panel")+kv("数据目录","/data/adb/Alone_panel")+'</div>';
-  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。卸载前请先在「恢复与还原」里点一键还原，确认日志逐项确认成功后再卸载；延迟还原依赖系统服务，个别设备上可能不触发，届时需手动执行 sh /data/adb/alone_undo/undo.sh。</div>';
+  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。卸模块请走面板「调试 → 卸载模块」（会先还原再卸载）；若在 KernelSU 里直接卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。</div>';
   D3+=acc("dbg-about","info","p","关于与免责声明","作者：陈神 · 仅供学习交流","",ab);
   var dn='<div class="note" style="margin-top:0">如果本模块对你有帮助，可以通过下方收款码自愿赞赏支持；仅静态展示原始收款码，不自动扫码、不自动付款，金额与操作完全由你本人在微信 / 支付宝中确认。</div>';
   dn+='<div class="qrgrid">'
@@ -1527,7 +1676,38 @@ function renderDebug(){
     +'</div>';
   D3+=acc("dbg-donate","heart","o","赞赏支持","自愿赞赏 · 不影响任何功能","",dn);
 
-  h=secHead("诊断","现在跑没跑、改的东西真生效了没")+D1
+  var no2=noticeData(),ntxt2=no2.txt,ntItems=no2.items,ntVer=no2.ver,ntLead=no2.lead;
+  var ntc='<section class="card ntc"><div class="row" style="margin:0 0 6px"><b style="font-size:14px">公告</b></div>'
+    +(ntVer?'<div style="font-size:12px;color:var(--text3);margin:0 0 8px">'+esc(ntVer)+'</div>':'')
+    +(ntLead?'<div style="font-size:13px;line-height:1.75;color:var(--text);background:rgba(239,68,68,.08);border-left:3px solid #ef4444;border-radius:10px;padding:9px 10px;margin:0 0 10px">'+esc(ntLead)+'</div>':'')
+    +(ntItems?('<div style="font-size:13px;line-height:1.85;color:var(--text2)">'
+        +ntItems.map(function(x,i){return (i?"<br>":"")+"· "+esc(x);}).join("")+'</div>')
+      :'<div style="font-size:13px;line-height:1.75;color:var(--text2)">'+esc(ntxt2)+'</div>')
+    +(no2.id?'<div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="noticeoff" data-nid="'+esc(no2.id)+'">不再提示这条</button></div>':'')
+    +'</section>';
+  var rjc=S.restorejob||{};
+  var rSum=String(rjc.summary||"");
+  function _rn(w){var m=rSum.match(new RegExp(w+"\\s*(\\d+)"));return m?m[1]:"—";}
+  var rWhen=String(rjc.finished||rjc.started||"").trim();
+  var rStat=(rjc.state&&rjc.state!=="idle")?rjStateCn(rjc.state):"还没有执行过";
+  var rTop='<section class="card hot" id="restoreCard">'
+    +'<div class="row" style="margin:0 0 6px"><b style="font-size:15px">一键还原全部改动</b>'
+    +'<span class="badge '+((rjc.state==="done")?"ok":(rjc.state==="failed"?"bad":"gray"))+'" style="margin-left:auto">'+esc(rStat)+'</span></div>'
+    +'<div class="kv">'
+    +kv("上次还原时间",rWhen||"还没有执行过")
+    +(rSum?kv("还原结果","确认 "+_rn("已回读确认")+" · 无需修改 "+_rn("跳过")+" · 待确认 "+_rn("未确认")+" · 失败 "+_rn("失败")):"")
+    +'</div>'
+    +'<div class="note" style="margin-top:8px">只恢复本模块改过、且有原值记录的项目。还原结束会同时停掉后台服务与看门狗。</div>'
+    +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>'
+    +'</section>';
+  var unTop='<section class="card">'
+    +'<div class="row" style="margin:0"><b style="font-size:15px">卸载模块</b></div>'
+    +'<div class="note" style="margin-top:6px">点按钮会先自动还原，再卸载，不用手动先还原。</div>'
+    +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="unopen">卸载模块（先还原再卸载）</button></div>'
+    +'</section>';
+  h=secHead("卸载前必做","")+rTop+unTop
+   +secHead("公告","")+ntc
+   +secHead("诊断","运行状态与生效情况")+D1
    +secHead("维护","日志、版本、还原")+D2
    +secHead("关于","模块信息与赞赏")+D3;
   return h;
@@ -1596,7 +1776,10 @@ function renderPickList(){
   var h="";
   shown.forEach(function(a){
     var on=sel.indexOf(a.pkg)>=0;
-    h+='<label class="approw'+(on?" on":"")+'"><input type="checkbox" data-act="pktoggle" data-pkg="'+esc(a.pkg)+'"'+(on?" checked":"")+'><span class="appmeta"><span class="appname">'+esc(a.name)+'</span><span class="apppkg">'+esc(a.pkg)+'</span></span></label>';
+    var _fn={msgwl:"keep",deb:"debloat",svc:"services",game:"game"}[PICKER.mode]||"";
+    var _onf=_fn&&S&&S.features?!!S.features[_fn]:false;
+    var _pend=on&&!!_fn&&!_onf;
+    h+='<label class="approw'+(on?" on":"")+(_pend?" pend":"")+'"><input type="checkbox" data-act="pktoggle" data-pkg="'+esc(a.pkg)+'"'+(on?" checked":"")+'><span class="appmeta"><span class="appname">'+esc(a.name)+(_pend?'<span class="pendtag">待启用</span>':'')+'</span><span class="apppkg">'+esc(a.pkg)+'</span></span></label>';
   });
   if(shown.length<rows.length){
     h+='<div class="row"><button class="btn small ghost" data-act="pickmore">再显示 '+Math.min(80,rows.length-shown.length)+' 个（已显示 '+shown.length+'／共 '+rows.length+'）</button></div>';
@@ -1616,7 +1799,9 @@ function renderPickerView(){
   var _selN=pickList().length;
   h+='<section class="card"><div class="chead"><div class="t"><b>'+esc(meta.title)+'</b><span>'+esc(meta.sub)+'</span></div>'+(_selN?'<button class="btn small danger" data-act="pickclear">清空（'+_selN+'）</button>':'')+'</div>';
   if(PICKER.mode==="msgwl")h+='<div class="note">没有消息接收需求的应用不要加入白名单，白名单会增加后台耗电。</div>';
-  if(PICKER.mode==="deb"||PICKER.mode==="svc")h+=orphanNote();
+  if(PICKER.mode!=="game")h+='<div class="note">名单会一直保留，功能重新开启后生效。</div>';
+
+
   h+='<div class="search">'+IC.search+'<input id="pkSearch" placeholder="搜索应用名称或包名" value="'+esc(PICKER.query)+'"></div>';
   h+='<div class="row"><span class="lab">显示系统应用</span><label class="sw"><input type="checkbox" data-act="pkshowsys"'+(PICKER.showSys?" checked":"")+'><span></span></label><span class="note" style="margin:0">默认只列出第三方应用</span></div>';
   if(PICKER.mode==="game")h+='<div class="row"><span class="lab">只看像游戏的</span><label class="sw"><input type="checkbox" data-act="pkonlygame"'+(PICKER.onlyGame?" checked":"")+'><span></span></label><span class="note" style="margin:0">按名称／包名筛出候选，勾选即加入</span></div>';
@@ -2043,7 +2228,7 @@ function loadLog(){
   });
 }
 /* 点击门禁（捕获阶段）：只剩纯界面动作直通，其余在有任务运行时一律拦下并说明原因 */
-var PASS_ACTS={tab:1,acc:1,goback:1,noop:1,pickopen:1,pickclose:1,retrystatus:1,sheetclose:1,fold:1,pickmore:1};
+var PASS_ACTS={tab:1,acc:1,goback:1,noop:1,pickopen:1,pickclose:1,retrystatus:1,sheetclose:1,fold:1,pickmore:1,noticeoff:1,noticeopen:1,ntclose:1,ntgo:1,unopen:1,unclose:1,unlogclose:1};
 document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var act=el.getAttribute("data-act")||"";
@@ -2059,6 +2244,47 @@ document.addEventListener("click",function(e){
   var act=el.getAttribute("data-act"),pkg=el.getAttribute("data-pkg"),f=el.getAttribute("data-f");
   if(act==="noop")return;
   if(act!=="tab"&&act!=="goback"&&act!=="acc"&&act!=="upversion")vb(10);
+  if(act==="noticeopen"){
+    var _n=(S&&S.notice)||{};
+    if(String(_n.text||"").trim()){openNoticeSheet();}
+    else{view="debug";render();scrollTop();}
+    return;
+  }
+  if(act==="unopen"){openUnSheet();return;}
+  if(act==="unclose"){closeUnSheet();return;}
+  if(act==="unlogclose"){closeUnLog();return;}
+  if(act==="undo"){
+    closeUnSheet();
+    if(busy){toast("还有任务在执行，请稍候");return;}
+    openUnLog();
+    busyOn("正在还原并标记卸载…（可能需要 1-2 分钟）");
+    execBg(CLI+"uninstallnow",{timeout:300000,poll:1500}).then(function(o){
+      busyOff();
+      var t=String(o||"").trim();
+      unLogRender();
+      setTimeout(unLogDone,600);
+      toast(t?t.split("\n").pop():"已处理");
+      refresh(true);
+    }).catch(function(e){
+      busyOff();
+      var t=(e&&(e.text||e.message))||"未知错误";
+      unLogRender();
+      setTimeout(unLogDone,600);
+      toast("卸载中止："+String(t).split("\n").pop());
+      refresh(true);
+    });
+    return;
+  }
+  if(act==="ntclose"){closeNoticeSheet();return;}
+  if(act==="ntgo"){closeNoticeSheet();view="debug";render();scrollTop();return;}
+  if(act==="noticeoff"){
+    var _nid=el.getAttribute("data-nid")||"";
+    if(_nid){try{localStorage.setItem("alone_notice_off",_nid);}catch(e){}}
+    if(S)S.notice={};
+    if(view==="overview")render();
+    toast("已隐藏这条公告");
+    return;
+  }
   if(act==="pickmore"){PICK_LIMIT+=80;renderPickList();return;}
   if(act==="fold"){
     var fk=el.getAttribute("data-key")||"";
@@ -2088,9 +2314,29 @@ document.addEventListener("click",function(e){
     render();scrollTop();return;
   }
   if(act==="retrystatus"){SERR="";refresh(true);toast("正在重新读取…");return;}
-  if(act==="refresh"){refresh(true);toast("已刷新");}
+  if(act==="jumprestore"){
+    var rc=document.getElementById("restoreCard");
+    if(rc){rc.scrollIntoView({behavior:"smooth",block:"center"});rc.classList.add("flash");setTimeout(function(){rc.classList.remove("flash");},900);}
+    return;
+  }
+  if(act==="refresh"){
+    /* status fresh 是重活（pm 清单 + logcat + 频率），同步桥接会卡住页面。
+       丢进后台任务跑，跑完再读缓存；期间页面照常可点。 */
+    if(_refreshing){toast("正在刷新，稍等");return;}
+    busyOn("正在重算…");
+    execBg(CLI+"status fresh",{timeout:90000,poll:700}).then(function(){
+      return refresh(false);
+    }).catch(function(){
+      return refresh(false);
+    }).then(function(){busyOff();toast("已刷新");});
+  }
+  else if(act==="smartone"){
+    var sk=el.getAttribute("data-k");
+    if(!sk)return;
+    run(CLI+"smartone "+sk,null,{label:"切换中…",verdict:true});
+  }
   else if(act==="profile"){
-    if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("当前已是该模式");
+    if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("按该模式重新下发…");
     else run(CLI+"profile "+el.getAttribute("data-p"),"已切换模式，正在后台生效…",{label:"切换模式中…",delay:2500});
   }
   else if(act==="apply"){
@@ -2101,9 +2347,9 @@ document.addEventListener("click",function(e){
     if(busy){toast("上一个操作还在执行，请稍候");return;}
     // 整套策略：按钮置灰直到结束；结束后强制 fresh 拉 status，开关与徽标一律按真实结果刷新
     var ab=document.getElementById("applyAllBtn");
-    if(!taskBegin(ab||el,"应用整套策略"))return;
-    if(ab){ ab.disabled=true; ab.textContent="正在应用整套策略…"; }
-    busyOn("正在应用整套策略…");
+    if(!taskBegin(ab||el,"一键应用"))return;
+    if(ab){ ab.disabled=true; ab.textContent="正在应用全部功能…"; }
+    busyOn("正在应用…");
     execBg(CLI+"applyall",{timeout:240000,poll:900}).then(function(){
       return refresh(true).then(function(){ toast(verdictText()); });
     }).catch(function(e){
@@ -2118,7 +2364,7 @@ document.addEventListener("click",function(e){
       return refresh(true).then(function(){
         toast((f?("应用失败："+f+"；"):"应用失败；")+verdictText());
       });
-    }).then(function(){ busyOff(); taskEnd(); var b2=document.getElementById("applyAllBtn"); if(b2){b2.disabled=false;b2.textContent="应用整套策略";} });
+    }).then(function(){ busyOff(); taskEnd(); var b2=document.getElementById("applyAllBtn"); if(b2){b2.disabled=false;b2.innerHTML=IC.play+" 一键应用（全部功能）";} });
   }
   else if(act==="restoreall"){
     if(restoreBusy){toast("一键还原正在进行，请稍候");return;}
@@ -2155,7 +2401,8 @@ document.addEventListener("click",function(e){
     var _cn=pickList().length;
     if(!_cn){toast("这份名单已经是空的");return;}
     var _lbl={msgwl:"消息白名单",game:"游戏监听",deb:"要关闭的组件",svc:"要关闭的服务"}[PICKER.mode]||"名单";
-    if(!confirm("清空「"+_lbl+"」里的 "+_cn+" 个应用？注销会逐个还原系统改动。"))return;
+    var _nofe=(PICKER.mode==="deb"||PICKER.mode==="svc")&&snapN(PICKER.mode==="deb"?"debloat":"services")===0;
+    if(!confirm("清空「"+_lbl+"」里的 "+_cn+" 个应用？"+(_nofe?"只会把它们从列表移除，不改动系统。":"会逐个还原系统改动。")))return;
     run(CLI+PICKER.mode+" clear","已清空「"+_lbl+"」");
   }
   else if(act==="pkonlygame"){
@@ -2369,11 +2616,94 @@ welcomeBind();
 /* 首帧优先：ksu.exec 是同步桥接，在首帧之前调用会把绘制挡在它后面（表现为白屏）。
    所以先用双 rAF + setTimeout 让欢迎页画出来，再发第一次状态请求；
    status 本身已带 device.name，成功了就不再单独跑 devname，少一次阻塞调用。 */
+function closeNoticeSheet(){var m=document.getElementById('ntMask');if(m)m.classList.remove('on');}
+var UNPOLL=0;
+function unLogRender(){
+  exec(CLI+"unlive").then(function(o){
+    var b=document.getElementById("unLogB");if(!b)return;
+    var txt=String(o||"").replace(/\s+$/,"");
+    var lines=txt?txt.split("\n"):[],done=0;
+    var html=lines.map(function(l){
+      if(l.indexOf("__END__")===0){done=1;return "";}
+      var ch=l.charAt(0),cls="";
+      if(ch==="✔")cls="lg-ok";else if(ch==="✖")cls="lg-fail";
+      else if(ch==="?")cls="lg-uns";else if(ch==="–")cls="lg-skip";else if(ch==="»")cls="lg-step";
+      return '<div class="l '+cls+'">'+esc(l)+'</div>';
+    }).join("");
+    b.innerHTML=html||'<div class="l lg-step">等待后台输出…</div>';
+    b.scrollTop=b.scrollHeight;
+    if(done)unLogDone();
+  }).catch(function(){});
+}
+function unLogDone(){
+  if(UNPOLL){clearInterval(UNPOLL);UNPOLL=0;}
+  var d=document.querySelector("#unLog .dot"); if(d)d.classList.add("off");
+  var t=document.getElementById("unLogT"); if(t)t.textContent="卸载流程已结束";
+  var b=document.getElementById("unLogBtn"); if(b){b.disabled=false;b.textContent="关闭";}
+}
+function closeUnLog(){if(UNPOLL){clearInterval(UNPOLL);UNPOLL=0;}var m=document.getElementById("unLog");if(m)m.style.display="none";}
+function openUnLog(){
+  var m=document.getElementById("unLog");
+  if(!m){
+    m=document.createElement("div");m.id="unLog";m.className="unlogmask";
+    m.innerHTML='<div class="unlog"><div class="unlogh"><span class="dot"></span><span id="unLogT">卸载进行中 · 实时日志</span></div>'
+      +'<div class="unlogb" id="unLogB"><div class="l lg-step">正在启动…</div></div>'
+      +'<div class="unlogf"><button class="btn small ghost" data-act="unlogclose" id="unLogBtn" disabled>执行中</button></div></div>';
+    document.body.appendChild(m);
+  }else{
+    m.style.display="flex";
+    var dot=m.querySelector(".dot"); if(dot)dot.classList.remove("off");
+    var ti=document.getElementById("unLogT"); if(ti)ti.textContent="卸载进行中 · 实时日志";
+    var bt=document.getElementById("unLogBtn"); if(bt){bt.disabled=true;bt.textContent="执行中";}
+    var bb=document.getElementById("unLogB"); if(bb)bb.innerHTML='<div class="l lg-step">正在启动…</div>';
+  }
+  unLogRender();
+  if(UNPOLL)clearInterval(UNPOLL);
+  UNPOLL=setInterval(unLogRender,800);
+}
+function closeUnSheet(){var m=document.getElementById('unMask');if(m)m.classList.remove('on');}
+function openUnSheet(){
+  var m=document.getElementById('unMask');
+  if(!m){
+    m=document.createElement('div');m.id='unMask';m.className='selmask';
+    m.addEventListener('click',function(e){if(e.target===m)closeUnSheet();});
+    document.body.appendChild(m);
+  }
+  m.innerHTML='<div class="sheet nt"><div class="nth" style="border-left:4px solid #ef4444;padding-left:12px;margin-left:18px">卸载模块</div>'
+   +'<div class="ntb">会按这个顺序执行：\n1. 先把本模块改过的系统设置、停用的组件全部还原，并逐项回读核对；\n2. 只有「失败 0、待确认 0」才继续，否则中止，模块保持安装；\n3. 通过后停掉后台进程，写入卸载标记。\n\n写入标记后需要重启，模块目录才会被系统真正删除；重启请你自己操作。</div>'
+   +'<div class="row" style="padding:0 18px 10px"><button class="btn small ghost" data-act="unclose">取消</button>'
+   +'<button class="btn small danger" data-act="undo" style="margin-left:auto">先还原再卸载</button></div></div>';
+  m.classList.add('on');
+}
+function openNoticeSheet(){
+  var no=noticeData(),txt=no.txt,lv=no.lv,items=no.items,ver=no.ver,lead=no.lead;
+  if(!txt)return;
+  var m=document.getElementById('ntMask');
+  if(!m){
+    m=document.createElement('div');m.id='ntMask';m.className='selmask';
+    m.addEventListener('click',function(e){if(e.target===m)closeNoticeSheet();});
+    document.body.appendChild(m);
+  }
+  var c=({info:"#38bdf8",warn:"#f59e0b",urgent:"#ef4444"})[lv]||"#a78bfa";
+  var body=(ver?'<div style="font-size:12px;color:var(--text3);margin-bottom:8px">'+esc(ver)+'</div>':'')
+    +(lead?'<div style="font-size:13px;line-height:1.75;color:var(--text2);border-left:3px solid #ef4444;padding:2px 0 2px 10px;margin-bottom:10px">'+esc(lead)+'</div>':'')
+    +(items?items.map(function(x){return "· "+esc(x);}).join("\n"):esc(txt));
+  m.innerHTML='<div class="sheet nt"><div class="nth" style="border-left:4px solid '+c+';padding-left:12px;margin-left:18px">公告</div>'
+    +'<div class="ntb">'+body+'</div>'
+    +'<div class="row" style="padding:0 18px 10px"><button class="btn small ghost" data-act="ntclose">知道了</button></div></div>';
+  m.classList.add('on');
+}
+function pullNotice(){
+  /* 公告由 status（守护进程每 30min/6h 拉一次并落盘）带回，前端不再自己发请求：
+     原来这里同步跑 update.sh 走网络，面板一打开就卡好几秒。 */
+  var n=(S&&S.notice)||{};
+  if(n&&n.text&&view==="overview")render();
+}
 function bootFirstPaint(){
   requestAnimationFrame(function(){
     requestAnimationFrame(function(){
       setTimeout(function(){
-        refresh().then(function(){ if(!S)loadDeviceName(); });
+        refresh().then(function(){ if(!S)loadDeviceName(); setTimeout(pullNotice,600); });
       },0);
     });
   });

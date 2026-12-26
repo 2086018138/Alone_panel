@@ -27,8 +27,16 @@ daemon_detach_groups
 umask 077
 echo $$ > "$PIDF"
 awk '{print $22}' /proc/$$/stat > "$BASE/daemon.start"
+notice_tick(){
+  # 公告 TTL 6h：只判时间戳，命中就退，零网络开销
+  _na=$(cat "$BASE/notice.at" 2>/dev/null); case "$_na" in ''|*[!0-9]*) _na=0;; esac
+  [ $(( $(date +%s) - _na )) -lt 1800 ] && return 0
+  [ -f "$BASE/notice.lock" ] && return 0
+  sh "$MODDIR/scripts/update.sh" notice >/dev/null 2>&1
+}
 daemon_heartbeat(){
   date +%s > "$BASE/daemon.heartbeat.tmp.$$" && mv "$BASE/daemon.heartbeat.tmp.$$" "$BASE/daemon.heartbeat"
+  notice_tick
   log_trim
   # pid/start 文件可能被外部清理或丢失：守护每轮自愈补写，
   # 避免 status 显示"未运行"、看门狗误判后反复拉起失败。

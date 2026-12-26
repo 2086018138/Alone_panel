@@ -5,12 +5,15 @@
 #   KSU 在 post-fs-data 阶段执行本脚本（点"卸载"只写 remove 标记，实际在下次开机跑）。
 #   此时 system_server 未起，settings / pm / cmd appops / dumpsys 全部不可用，
 #   同步执行带重试的还原只会把开机硬拖几分钟，且写入静默失败。
-#   → 撤销挪到 service.d，在 activity 服务就绪后再跑（见 scripts/undo.sh）。
+#   能做的只有 resetprop / setprop / sysfs（属性类见到就当场还原）。
+#   settings / pm / appops 类必须等 system_server 起来。
+#   注意：KernelSU 只执行模块目录内的 post-fs-data.sh 与 service.sh，不会扫描
+#   /data/adb/service.d、/data/adb/post-fs-data.d（那是 Magisk 的全局目录）。
+#   因此卸载后不存在任何能被自动触发的脚本入口，settings 类只能手动跑或卸载前先还原。
 
 MODDIR=${0%/*}
 BASE=/data/adb/Alone_panel
 UNDO=/data/adb/alone_undo
-SD=/data/adb/service.d
 LOGD=/data/adb/Alone_panel_uninstall.log
 BB=/data/adb/ksu/bin/busybox
 RP=/data/adb/ksu/bin/resetprop
@@ -86,30 +89,19 @@ restore_props_now(){
 }
 restore_props_now
 
-# ---------- 4) 布置延迟执行（service.d 在 late_start service 阶段跑） ----------
-mkdir -p "$SD" /data/adb/post-fs-data.d 2>/dev/null
-# 启动器双写 service.d 与 post-fs-data.d：不同管理器/分支对这两个目录的支持不一样，
-# 而且同一轮开机里枚举时机可能早于本脚本写入，双写 + 每次开机重查能把这两个坑都绕开。
-# 幂等：只看 /data/adb/alone_undo 是否还在，不在就自清；在就跑一次。
-LAUNCH='#!/system/bin/sh
-U=/data/adb/alone_undo
-S1=/data/adb/service.d/alone_undo.sh
-S2=/data/adb/post-fs-data.d/alone_undo.sh
-[ -d "$U" ] || { rm -f "$S1" "$S2" 2>/dev/null; exit 0; }
-[ -x "$U/undo.sh" ] || exit 0
-P="$U/undo.pid"
-o=$(cat "$P" 2>/dev/null)
-case "$o" in ""|*[!0-9]*) ;; *) [ -r "/proc/$o/cmdline" ] && exit 0;; esac
-setsid sh "$U/undo.sh" >/dev/null 2>&1 &
-echo $! > "$P" 2>/dev/null
-exit 0'
-for d in "$SD" /data/adb/post-fs-data.d; do
-  printf '%s\n' "$LAUNCH" > "$d/alone_undo.sh" 2>/dev/null
-  chmod 755 "$d/alone_undo.sh" 2>/dev/null
-done
-ulog "uninstall: undo scheduled at $SD/alone_undo.sh + /data/adb/post-fs-data.d"
-ulog "uninstall: 延迟还原已布置；若下次开机 2 分钟后 /data/adb/alone_undo 仍存在，"
-ulog "uninstall: 说明自动还原未触发，手动执行 sh /data/adb/alone_undo/undo.sh 即可"
+# ---------- 4) 留下手动还原入口（不写无效的全局启动器） ----------
+# 历史方案曾写 /data/adb/service.d 与 /data/adb/post-fs-data.d 启动器做延迟还原，
+# 实测在 KernelSU 上两个目录都不会被扫描，启动器从未执行、也从未自删。
+# 本版删掉这段，改为：把 undo.sh 与快照留在 /data/adb/alone_undo，
+# 由日志给出可直接复制的手动命令；桌面端的引导交给 WebUI 横幅。
+if [ -x "$UNDO/undo.sh" ]; then
+  ulog "uninstall: 属性类改动已当场还原；settings / pm / appops 类需系统就绪后才能还原"
+  ulog "uninstall: KernelSU 卸载后没有自动执行入口，请在开机后手动执行下面这条命令完成剩余还原："
+  ulog "uninstall:     sh $UNDO/undo.sh"
+  ulog "uninstall: 完成后 $UNDO 会自动删除；想直接放弃还原则执行 rm -rf $UNDO"
+else
+  ulog "uninstall: WARN undo.sh 未就位，无法提供手动还原入口"
+fi
 ulog "uninstall: done (elapsed $(( $(date +%s) - T0 ))s, fast path)"
 
 exit 0

@@ -769,19 +769,18 @@ restore_all_full(){
   sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
   sh "$MODDIR/scripts/thermal.sh" thermald resume >/dev/null 2>&1
   # 所有功能开关复位为关闭，确保守护/开机都不会再重放策略
-  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_CPULOCK F_CPULOCK_AGGR COOL_AUTO; do
+  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
     conf_set "$k" 0
   done
   # 清理运行期临时文件（游戏临时保护 / 温控护档记录）
   rm -f "$BASE/game_temp.pkg" "$BASE/game_temp.until" "$BASE/cool.step" "$BASE/cool.last_down" "$BASE/msgwl.migrate.need"
   load_conf
   rm -f "$BASE/status.cache"
-  # 守护仅保留心跳（所有开关为 0，不会重放任何策略），面板状态仍可正常查看
-  if [ "$_nod" = 1 ]; then
-    log "restore all: --no-daemon，不重启守护"
-  else
-    daemon_start >/dev/null 2>&1
-  fi
+  # 还原的语义 = 模块完全退出干预：守护与看门狗都不再拉起，
+  # 免得"点了还原后台还在跑"被当成没还原干净。需要时由面板「重启后台服务」或开机 service.sh 拉起。
+  daemon_halt >/dev/null 2>&1
+  watchdog_halt >/dev/null 2>&1
+  log "restore all: 守护与看门狗已停止（开关全 0，不会再下发任何策略）"
   module_status_write restore >/dev/null 2>&1
   _sum="已回读确认 ${RST_OK:-0} 项，跳过 ${RST_SKIP:-0} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL:-0} 项（verify_retry_saved=${RST_RETRY:-0} poll_fail=${RST_POLLFAIL:-0}）"
   if [ "${RST_FAIL:-0}" -gt 0 ]; then
@@ -792,7 +791,7 @@ restore_all_full(){
   if [ "${RST_UNSURE:-0}" -gt 0 ]; then
     oplog "一键还原：${_sum}；未确认项的快照已保留，可再次还原重试"
   else
-    oplog "一键还原：${_sum}；所有开关已关闭，守护不再重放策略"
+    oplog "一键还原：${_sum}；所有开关已关闭，后台服务与守护已停止"
   fi
   rst_job_write done "$$" "${_rc:-0}" "$_sum" "$_nod" "$_start"
   return 0

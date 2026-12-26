@@ -333,6 +333,50 @@ case "$cmd" in
     printf 'skipped:boot-apply\n' >&2
     daemon_start
     exit 0;;
+  smartone)
+    # 帧率防护四项单独开关：只改这一项并回读，不动其它项，也不动功能总开关
+    _k="${1:-}"
+    case "$_k" in match|detect|smartfps|idle) ;; *) echo "bad key" >&2; exit 2;; esac
+    op_begin "smartone-$_k"
+    ap_result_reset
+    _rc=0
+    case "$_k" in
+      match)
+        _pm=$(match_pref); _pm=${_pm:-0}
+        if [ "$_pm" = 0 ]; then _to=1; else _to=0; fi
+        cmd display set-match-content-frame-rate-pref "$_to" >/dev/null 2>&1; _rc=$?
+        _now=$(match_pref); _now=${_now:-x}
+        [ "$_now" = "$_to" ] || _rc=3
+        _cn="视频匹配";;
+      detect)
+        _cur=$(gp_c ro.surface_flinger.use_content_detection_for_refresh_rate)
+        case "$_cur" in false|0) _to=true;; *) _to=false;; esac
+        $RP ro.surface_flinger.use_content_detection_for_refresh_rate "$_to" >/dev/null 2>&1; _rc=$?
+        _now=$(gp_c ro.surface_flinger.use_content_detection_for_refresh_rate)
+        [ "$_now" = "$_to" ] || _rc=3
+        _cn="按画面调帧";;
+      smartfps)
+        _cur=$(settings get system is_smart_fps 2>/dev/null | tr -d ' \r')
+        case "$_cur" in 0) _to=1;; *) _to=0;; esac
+        settings put system is_smart_fps "$_to" >/dev/null 2>&1; _rc=$?
+        _now=$(settings get system is_smart_fps 2>/dev/null | tr -d ' \r')
+        [ "$_now" = "$_to" ] || _rc=3
+        _cn="智能刷新";;
+      idle)
+        # 开=允许静止降帧（disable_idle_fps=0），关=禁掉静止降帧（=1）
+        _cur=$(gp_c persist.vendor.disable_idle_fps)
+        case "$_cur" in 1|true) _to=0;; *) _to=1;; esac
+        setprop persist.vendor.disable_idle_fps "$_to" >/dev/null 2>&1; _rc=$?
+        _now=$(gp_c persist.vendor.disable_idle_fps)
+        case "$_to:$_now" in 1:1|0:0) ;; *) _rc=3;; esac
+        _cn="静止降帧";;
+    esac
+    cache_refresh
+    case "$_rc" in
+      0) oplog "${_cn}：已切换，回读确认"; echo ok;;
+      3) oplog "${_cn}：已写入但回读未确认"; echo unsure;;
+      *) oplog "${_cn}：切换失败"; exit 1;;
+    esac;;
   apply)
     # 只允许按功能名应用，未传功能名时报错，避免误触发全局整套
     case "${1:-}" in
@@ -357,14 +401,14 @@ case "$cmd" in
         exit 1;;
     esac;;
   applyall)
-    # 整套策略 = 10 项全部打开并逐项下发。CPU频率调试是独立功能：不在此列，
-    # 不写配置、不下发、不改持续重写锁定，也不出现在这一批的计数、输出和日志里。
+    # 整套策略 = 9 项全部打开并逐项下发。CPU 频率调试与 CPU 升降频缓冲都是独立功能：
+    # 不在此列，不写配置、不下发、不出现这一批的计数/输出/日志里（要开请到性能页单独开）。
     # · 每一项都走 P4 已有单 feature 路径（feat_on_one → apply_feature），不新造批量逻辑
     op_begin applyall
     ok_n=0; skip_n=0; unsure_n=0; fail_n=0; fail_list=""
     ap_result_reset
     oplog "整套策略：开始应用，当前模式：$(profile_cn "$PROFILE")"
-    for f in sf smart walt debloat services keep dex logs game cool; do
+    for f in sf smart debloat services keep dex logs game cool; do
       _nm=$(feat_cn "$f")
       feat_on_one "$f"; _rrc=$?
       case "$_rrc" in
@@ -546,6 +590,23 @@ case "$cmd" in
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         f=$(feat_of "$k")
         _nm=$(key_cn "$k")
+        # 开「游戏降温」但两个上限都还是不限制时，等于没限频（会显示成"无需修改"）。
+        # 按本机档位表各降一档落成默认值，让这个开关真的起作用；用户随后可在下拉里再改。
+        if [ "$k" = F_COOL ] && [ "$v" = 1 ] && [ "${COOL_MAX:-0}" = 0 ] && [ "${COOL_MID:-0}" = 0 ]; then
+          _d6=/sys/devices/system/cpu/cpufreq/policy6
+          _d0=/sys/devices/system/cpu/cpufreq/policy0
+          _n6=$(cat "$_d6/scaling_max_freq" 2>/dev/null)
+          _n0=$(cat "$_d0/scaling_max_freq" 2>/dev/null)
+          _s6=$(awk -v t="${_n6:-0}" '{b=0;for(i=1;i<=NF;i++){n=$i+0; if(n>0 && (!t || n<t) && n>b) b=n} if(b>0) print b}' "$_d6/scaling_available_frequencies" 2>/dev/null)
+          _s0=$(awk -v t="${_n0:-0}" '{b=0;for(i=1;i<=NF;i++){n=$i+0; if(n>0 && (!t || n<t) && n>b) b=n} if(b>0) print b}' "$_d0/scaling_available_frequencies" 2>/dev/null)
+          case "$_s6" in ''|*[!0-9]*) _s6=0;; esac
+          case "$_s0" in ''|*[!0-9]*) _s0=0;; esac
+          if [ "$_s6" -gt 0 ] || [ "$_s0" -gt 0 ]; then
+            [ "$_s6" -gt 0 ] && conf_set COOL_MAX "$_s6"
+            [ "$_s0" -gt 0 ] && conf_set COOL_MID "$_s0"
+            load_conf
+          fi
+        fi
         if [ "$v" = 1 ]; then
           # 先 apply 再落配置（与整套策略共用 feat_on_one）：0/2/3 才写 conf_set=1；
           # 1 时配置保持原值并阻断
@@ -922,6 +983,19 @@ case "$cmd" in
       balanced) up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; capbig=2841600; capmid=2400000; smart=1;;
       eco)      up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; capbig=2246400; capmid=1996800; smart=1;;
     esac
+    # 档位里的频率上限必须落在本机真实档位表内：否则面板会显示一个永远写不进去的值
+    # （如 2.84GHz「本机无此档」）。取不超过目标值的最高可用档，没有可用档就按不限制。
+    capfit(){ # dir target
+      local d="$1" t="$2" best=0 f
+      case "$t" in ''|*[!0-9]*|0) printf 0; return 0;; esac
+      for f in $(cat "$d/scaling_available_frequencies" 2>/dev/null); do
+        case "$f" in ''|*[!0-9]*) continue;; esac
+        [ "$f" -le "$t" ] && [ "$f" -gt "$best" ] && best="$f"
+      done
+      printf '%s' "$best"
+    }
+    capbig=$(capfit /sys/devices/system/cpu/cpufreq/policy6 "$capbig")
+    capmid=$(capfit /sys/devices/system/cpu/cpufreq/policy0 "$capmid")
     # 90Hz 这类档位不是每台设备都支持：不支持就退到 60（宁可更省，不回落到最高刷）
     if [ "$rate" != auto ]; then
       case " $(sf_rates) " in *" $rate "*) ;; *) rate=60;; esac
@@ -1125,6 +1199,9 @@ case "$cmd" in
     esac;;
   logtail) tail -n 30 "$LOG" 2>/dev/null;;
   oplogtail) tail -n 40 "$OPLOG" 2>/dev/null;;
+  uninstallnow) sh "$MODDIR/scripts/uninstall_now.sh";;
+  unlive) tail -n 40 "$BASE/uninstall.live" 2>/dev/null;;
+  notice) sh "$MODDIR/scripts/update.sh" notice 2>/dev/null || printf '{}';;
   logtags) logtag_scan "${1:-20}";;
   *) echo "unknown cmd"; exit 2;;
 esac
