@@ -412,6 +412,7 @@ printf '%s\n' "$n" > "$TRIES" 2>/dev/null
 # 删除放到后台延迟执行：本脚本自身就在 $UNDO 内，边执行边删自己会让部分
 # shell 实现读不到后续行，留下空壳目录并干扰"目录无残留"判据。
 cd / 2>/dev/null
+rm -f "$UNDO/undo.pid" 2>/dev/null
 cleanup_state(){ rm -rf "$UNDO" 2>/dev/null; rmdir "$UNDO" 2>/dev/null; }
 if [ "$ready" = 1 ] && [ "$N_UNSURE" = 0 ] && [ "$N_FAIL" = 0 ]; then
   ( sleep 2; cleanup_state ) >/dev/null 2>&1 &

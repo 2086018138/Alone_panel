@@ -13,6 +13,8 @@ UNDO=/data/adb/alone_undo
 SD=/data/adb/service.d
 LOGD=/data/adb/Alone_panel_uninstall.log
 BB=/data/adb/ksu/bin/busybox
+RP=/data/adb/ksu/bin/resetprop
+TAB=$(printf '\t')
 T0=$(date +%s)
 
 ulog(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOGD" 2>/dev/null; }
@@ -55,21 +57,59 @@ else
 fi
 chmod 755 "$UNDO/undo.sh" 2>/dev/null
 
+# ---------- 3.5) 当场还原属性类改动 ----------
+# post-fs-data 阶段 system_server 未起，settings 写不了；但 resetprop / setprop 可用。
+# 所以先把「属性类」改动当场还原（persist.* / ro.* 那批降帧闸、日志 tag 指纹），
+# 这部分正是第三方检测最常读的；settings 类留给延迟撤销。
+# 尽力而为：失败不阻塞，延迟撤销还会再处理一遍（两边都幂等）。
+restore_props_now(){
+  local f n=0 k ty v feat
+  [ -d "$UNDO/state/snap" ] || { ulog "uninstall: no snapshot, props skip"; return 0; }
+  for f in "$UNDO/state/snap"/*.kv; do
+    [ -f "$f" ] || continue
+    while IFS="$TAB" read -r feat ty k v; do
+      [ "$ty" = prop ] || continue
+      [ -n "$k" ] || continue
+      case "$k" in *[!A-Za-z0-9._-]*) continue;; esac
+      if [ -z "$v" ]; then
+        "$RP" --delete "$k" >/dev/null 2>&1
+      else
+        case "$k" in
+          persist.*) setprop "$k" "$v" >/dev/null 2>&1;;
+          *) "$RP" "$k" "$v" >/dev/null 2>&1;;
+        esac
+      fi
+      n=$((n + 1))
+    done < "$f"
+  done
+  ulog "uninstall: props restored in-place ($n)"
+}
+restore_props_now
+
 # ---------- 4) 布置延迟执行（service.d 在 late_start service 阶段跑） ----------
-mkdir -p "$SD" 2>/dev/null
-cat > "$SD/alone_undo.sh" <<EOF
-#!/system/bin/sh
-# Alone_panel 延迟撤销（卸载时生成）
-# 必须后台跑：ksud 在开机约 6s 就遍历 service.d，那时 activity 未起，
-# undo.sh 要轮询等几十秒；前台执行会把后面的 service.d 脚本一起堵住。
-# 本启动器不自删 —— undo.sh 成功时删掉 \$UNDO，下次开机本脚本检测不到即自清；
-# undo.sh 失败时保留 \$UNDO，下次开机自动重试，最多 3 次。
-[ -x $UNDO/undo.sh ] || { rm -f $SD/alone_undo.sh; exit 0; }
-setsid sh $UNDO/undo.sh >/dev/null 2>&1 &
-exit 0
-EOF
-chmod 755 "$SD/alone_undo.sh" 2>/dev/null
-ulog "uninstall: undo scheduled at $SD/alone_undo.sh"
+mkdir -p "$SD" /data/adb/post-fs-data.d 2>/dev/null
+# 启动器双写 service.d 与 post-fs-data.d：不同管理器/分支对这两个目录的支持不一样，
+# 而且同一轮开机里枚举时机可能早于本脚本写入，双写 + 每次开机重查能把这两个坑都绕开。
+# 幂等：只看 /data/adb/alone_undo 是否还在，不在就自清；在就跑一次。
+LAUNCH='#!/system/bin/sh
+U=/data/adb/alone_undo
+S1=/data/adb/service.d/alone_undo.sh
+S2=/data/adb/post-fs-data.d/alone_undo.sh
+[ -d "$U" ] || { rm -f "$S1" "$S2" 2>/dev/null; exit 0; }
+[ -x "$U/undo.sh" ] || exit 0
+P="$U/undo.pid"
+o=$(cat "$P" 2>/dev/null)
+case "$o" in ""|*[!0-9]*) ;; *) [ -r "/proc/$o/cmdline" ] && exit 0;; esac
+setsid sh "$U/undo.sh" >/dev/null 2>&1 &
+echo $! > "$P" 2>/dev/null
+exit 0'
+for d in "$SD" /data/adb/post-fs-data.d; do
+  printf '%s\n' "$LAUNCH" > "$d/alone_undo.sh" 2>/dev/null
+  chmod 755 "$d/alone_undo.sh" 2>/dev/null
+done
+ulog "uninstall: undo scheduled at $SD/alone_undo.sh + /data/adb/post-fs-data.d"
+ulog "uninstall: 延迟还原已布置；若下次开机 2 分钟后 /data/adb/alone_undo 仍存在，"
+ulog "uninstall: 说明自动还原未触发，手动执行 sh /data/adb/alone_undo/undo.sh 即可"
 ulog "uninstall: done (elapsed $(( $(date +%s) - T0 ))s, fast path)"
 
 exit 0

@@ -422,7 +422,7 @@ jfreq(){
 }
 truth_load
 printf '{'
-printf '"ver":"V2.0.24",'
+printf '"ver":"V2.0.25",'
 printf '"profile":"%s",' "$PROFILE"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \

@@ -563,7 +563,7 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.24";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.25";}
 function verTest(){return /-/.test(verCore());}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
@@ -1374,7 +1374,7 @@ function renderPerf(){
   var deb=S.debloat||[];
   var debOn=deb.filter(function(d){return !d.enabled;}).length;
   var dB='<div class="row"><button class="btn small block" data-act="pickopen" data-mode="deb">管理要关闭的组件（'+deb.length+'）</button></div>';
-  dB+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复；只是停用不是卸载，卸载模块也会自动还原。</div>';
+  dB+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复；只是停用不是卸载。卸载前请先在「恢复与还原」里一键还原。</div>';
   K+=accF("perf-deb","box","o","精简性能组件（小米）","已关闭 "+debOn+" 个 · 随时可恢复","F_DEBLOAT",!!f.debloat,dB);
 
   /* ⑦ 温度与温控（只读展示） */
@@ -1515,9 +1515,10 @@ function renderDebug(){
   D2+=acc("dbg-lists","box","g","名单备份与恢复","四个名单导出／导入 · Download/Alone_panel/lists.json","",lb);
   D2+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
   var rs='<div class="note" style="margin-top:0">一键还原会把本模块改过的所有系统设置、被停用的组件，都恢复成改动之前的样子（改动前都记录过原始值）。</div><div class="row"><button class="btn danger" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>';
+  rs+='<div class="note">卸载顺序：先点上方按钮完成还原，确认日志里各项为「已确认」，再卸载模块。卸载后的延迟还原依赖系统服务，个别设备可能不触发。</div>';
   D2+=acc("dbg-restore","reset","r","恢复与还原","把改过的系统设置全部恢复原样","",rs);
   var ab='<div class="kv">'+kv("模块","系统调度面板 · "+modVer())+kv("作者","陈神")+kv("模块目录","/data/adb/modules/Alone_panel")+kv("数据目录","/data/adb/Alone_panel")+'</div>';
-  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。出问题时卸载本模块就会自动还原全部改动。</div>';
+  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。卸载前请先在「恢复与还原」里点一键还原，确认日志逐项确认成功后再卸载；延迟还原依赖系统服务，个别设备上可能不触发，届时需手动执行 sh /data/adb/alone_undo/undo.sh。</div>';
   D3+=acc("dbg-about","info","p","关于与免责声明","作者：陈神 · 仅供学习交流","",ab);
   var dn='<div class="note" style="margin-top:0">如果本模块对你有帮助，可以通过下方收款码自愿赞赏支持；仅静态展示原始收款码，不自动扫码、不自动付款，金额与操作完全由你本人在微信 / 支付宝中确认。</div>';
   dn+='<div class="qrgrid">'
@@ -1606,7 +1607,7 @@ function renderPickerView(){
   var meta={
     msgwl:{title:"消息白名单",sub:"勾选后允许一直在后台运行、正常收消息，不受省电策略限制"},
     game:{title:"要加速的游戏",sub:"勾选的游戏一打开，自动锁到本机最高刷新率并降温限频"},
-    deb:{title:"要关闭的性能组件",sub:"勾选后临时停用（不是卸载），随时可恢复，卸载模块也会自动恢复"},
+    deb:{title:"要关闭的性能组件",sub:"勾选后临时停用（不是卸载），随时可恢复；卸载前请先一键还原"},
     svc:{title:"要关闭的后台服务",sub:"勾选后停用对应后台服务，随时可恢复"}
   }[PICKER.mode]||{title:"应用选择",sub:""};
   PICKER.title=meta.title;
