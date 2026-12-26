@@ -5,5 +5,11 @@
   "url": "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/tag/V2.0.25",
   "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.25/release/Alone_panel-V2.0.25.zip",
   "mandatory": false,
-  "published": "2026-12-27"
+  "published": "2026-12-27",
+  "notice": {
+    "id": "20261227-remote-check",
+    "level": "warn",
+    "tab": "debug",
+    "text": "远程公告已接通：这条来自仓库 main 的 update.json，改它即可全网同步，不用发新版本。卸载模块前请先一键还原。"
+  }
 }
