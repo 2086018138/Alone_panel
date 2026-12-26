@@ -25,14 +25,44 @@ case "${1:-}" in
     case "${2:-list}" in
       live|json) shift; exec sh "$MODDIR/scripts/cpufreq.sh" "$@";;
     esac;;
+  bg)
+    # 后台执行：把一条写操作丢进独立会话的进程里跑，本命令立刻返回 job id。
+    # WebUI 因此不用等命令执行完，点击后页面仍然可以滚动、可以切页。
+    _id="${2:-}"; shift 2 2>/dev/null
+    case "$_id" in ''|*[!A-Za-z0-9]*) echo bad-id; exit 2;; esac
+    _jd=/data/adb/Alone_panel/job
+    mkdir -p "$_jd" 2>/dev/null
+    find "$_jd" -maxdepth 1 -name '*.log' -mmin +60 -delete 2>/dev/null
+    find "$_jd" -maxdepth 1 -name '*.rc' -mmin +60 -delete 2>/dev/null
+    rm -f "$_jd/$_id.rc" "$_jd/$_id.log" 2>/dev/null
+    _cmd="sh $MODDIR/scripts/cli.sh $*"
+    if command -v setsid >/dev/null 2>&1; then
+      setsid sh -c "$_cmd > $_jd/$_id.log 2>&1; echo \$? > $_jd/$_id.rc" >/dev/null 2>&1 &
+    else
+      sh -c "$_cmd > $_jd/$_id.log 2>&1; echo \$? > $_jd/$_id.rc" >/dev/null 2>&1 &
+    fi
+    printf '%s\n' "$_id"
+    exit 0;;
+  jobstat)
+    # 查询后台任务：未完成回 run；完成回 done <rc> 并把标准输出附在后面
+    _id="${2:-}"
+    case "$_id" in ''|*[!A-Za-z0-9]*) echo bad-id; exit 2;; esac
+    _jd=/data/adb/Alone_panel/job
+    if [ -f "$_jd/$_id.rc" ]; then
+      printf 'done %s\n' "$(cat "$_jd/$_id.rc" 2>/dev/null)"
+      cat "$_jd/$_id.log" 2>/dev/null
+    else
+      printf 'run\n'
+    fi
+    exit 0;;
 esac
 . "$MODDIR/scripts/util.sh"
 . "$MODDIR/scripts/apply.sh"
 . "$MODDIR/scripts/restore.sh"
 load_conf
 
-feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; F_CPUFREQ) echo cpufreq;; esac; }
-key_of(){ case "$1" in sf) echo F_SF;; smart) echo F_SMART;; debloat) echo F_DEBLOAT;; walt) echo F_WALT;; services) echo F_SERVICES;; keep) echo F_KEEPALIVE;; dex) echo F_DEX2OAT;; logs) echo F_LOGS;; game) echo F_GAME;; cool) echo F_COOL;; cpufreq) echo F_CPUFREQ;; esac; }
+feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; F_CPUFREQ) echo cpufreq;; F_BLUR) echo blur;; esac; }
+key_of(){ case "$1" in sf) echo F_SF;; smart) echo F_SMART;; debloat) echo F_DEBLOAT;; walt) echo F_WALT;; services) echo F_SERVICES;; keep) echo F_KEEPALIVE;; dex) echo F_DEX2OAT;; logs) echo F_LOGS;; game) echo F_GAME;; cool) echo F_COOL;; cpufreq) echo F_CPUFREQ;; blur) echo F_BLUR;; esac; }
 
 # 布尔项打开：先 apply 再落配置（0/2/3 才置 1；1 时配置保持原值并返回 1）。
 # 整套策略与 `set F_* 1` 共用这一条路径，不另造批量逻辑。
@@ -148,6 +178,17 @@ case "$cmd" in
     orphan_json
     exit $?;;
   applist) exec sh "$MODDIR/scripts/applist.sh";;
+  recent)
+    # 只读：最近使用过的应用包名（每行一个），给面板"从最近使用里添加"用。
+    # 面板自身的前台是 KernelSU 管理器，所以不能用"当前前台"当候选。
+    _r=$(dumpsys activity lru 2>/dev/null \
+      | awk '{for(i=1;i<=NF;i++) if($i ~ /\/u[0-9a-zA-Z]+$/){sub(/\/.*/,"",$i); print $i}}')
+    # 部分 ROM 没有 activity lru 段，退回最近任务里的 realActivity
+    [ -n "$_r" ] || _r=$(dumpsys activity recents 2>/dev/null \
+      | grep -o 'realActivity=[A-Za-z0-9._]*' | sed 's/^realActivity=//')
+    printf '%s\n' "$_r" | awk 'NF && !seen[$0]++' \
+      | grep -vE '^(com\.android\.systemui|com\.miui\.home|com\.android\.settings|me\.weishu\.kernelsu|com\.topjohnwu\.magisk|android|Alone_panel)$' \
+      | head -10;;
   msgwl)
     sub="${1:-}"; p="${2:-}"
     case "$sub" in
@@ -229,6 +270,32 @@ case "$cmd" in
     # 所以 boot-apply 期间守护根本不运行，也就不存在"守护首轮 drift 与本次下发抢同一批节点"。
     BOOT_LOCK_WAIT=${BOOT_LOCK_WAIT:-5}
     BOOT_RETRY_DELAYS=${BOOT_RETRY_DELAYS:-5:15}
+    # 就绪门：boot_completed 之后立刻下发时，system_server 的 settings/appops 常未
+    # publish 完，此时写入把错误写进 stdout 而退出码仍为 0。先用写探针确认可写，
+    # 最多等 BOOT_READY_WAIT 秒（需连续 2 轮通过）；仍未就绪则按原流程继续，
+    # 结论写进 boot.apply.state，由守护首轮补执行兜底。
+    BOOT_READY_WAIT=${BOOT_READY_WAIT:-60}
+    _ba_unready=0
+    case "$BOOT_READY_WAIT" in ''|*[!0-9]*) BOOT_READY_WAIT=60;; esac
+    if [ "$BOOT_READY_WAIT" -gt 0 ]; then
+      _ba_wi=0; _ba_hit=0
+      while [ "$_ba_wi" -lt "$BOOT_READY_WAIT" ]; do
+        if svc_write_ready; then
+          _ba_hit=$((_ba_hit + 1))
+          [ "$_ba_hit" -ge 2 ] && break
+        else
+          _ba_hit=0
+        fi
+        sleep 5
+        _ba_wi=$((_ba_wi + 5))
+      done
+      if [ "$_ba_hit" -ge 2 ]; then
+        oplog "开机应用：系统写路径就绪（写探针连续 2 轮通过，等待 ${_ba_wi}s）"
+      else
+        _ba_unready=1
+        oplog "开机应用：等待 ${BOOT_READY_WAIT}s 写路径仍未就绪，按原流程下发，未确认项由守护补执行"
+      fi
+    fi
     ap_result_reset
     _ba_got=0; _ba_try=0; _ba_hold=''
     if op_lock_acquire_wait boot-apply "$BOOT_LOCK_WAIT"; then
@@ -252,7 +319,7 @@ case "$cmd" in
       cache_refresh
       op_lock_release
       trap - EXIT
-      boot_state_write applied "verdict=${_ba_rc}"
+      boot_state_write applied "verdict=${_ba_rc} ready=$((1 - _ba_unready))"
       module_status_write boot-apply >/dev/null 2>&1
       oplog "开机应用：已完成（回读结论 ${_ba_rc}：0 已确认 / 1 失败 / 2 无适用项 / 3 未确认）"
       daemon_start
@@ -260,7 +327,7 @@ case "$cmd" in
     fi
     # 拿不到锁：不阻塞开机、不伪装成功；日志 + module_status + stderr 三处都留痕迹，
     # 守护启动后仍会按开关重放策略，属于可观测的降级而不是静默跳过。
-    boot_state_write skipped "holder=${_ba_hold:-unknown} tries=${_ba_try} wait=${BOOT_LOCK_WAIT}s"
+    boot_state_write skipped "reason=lock holder=${_ba_hold:-unknown} tries=${_ba_try} wait=${BOOT_LOCK_WAIT}s"
     module_status_write boot-apply >/dev/null 2>&1
     oplog "开机应用：跳过（skipped:boot-apply），锁持有者 ${_ba_hold:-unknown}，共重试 ${_ba_try} 次仍失败"
     printf 'skipped:boot-apply\n' >&2
@@ -475,7 +542,7 @@ case "$cmd" in
     k="$1"; v="$2"
     op_begin "set"
     case "$k" in
-      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|COOL_AUTO)
+      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|F_BLUR|COOL_AUTO)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         f=$(feat_of "$k")
         _nm=$(key_cn "$k")
@@ -579,10 +646,43 @@ case "$cmd" in
         ap_result_reset
         cool_uncap
         param_apply COOL_MID "$best" cool "游戏中核上限" " kHz" n || exit 1;;
+      CAP_MAX|CAP_MID)
+        # 日常（非游戏）上限：0 表示不限制；非 0 值对齐到该簇真实可用的最高档
+        case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
+        if [ "$k" = CAP_MAX ]; then _pol=6; _lbl="日常大核上限"; else _pol=0; _lbl="日常中核上限"; fi
+        if [ "$v" = 0 ]; then _best=0; else
+          _best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy$_pol/scaling_available_frequencies 2>/dev/null)
+          [ "$_best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
+        fi
+        ap_result_reset
+        cool_uncap
+        if [ "$_best" = 0 ]; then
+          conf_set "$k" 0; load_conf
+          apply_feature cool >/dev/null 2>&1; _rcc=$?
+          ap_flush "set-$k"
+          case "$_rcc" in
+            1) printf 'apply failed\n' >&2; exit 1;;
+            *) oplog "${_lbl}：已取消限制（不限制），回读确认";;
+          esac
+        else
+          param_apply "$k" "$_best" cool "$_lbl" " kHz" n || exit 1
+        fi;;
       DEX_SHARES)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         [ "$v" -ge 64 ] && [ "$v" -le 4096 ] || { echo "out of range"; exit 2; }
         param_apply "$k" "$v" dex "$(key_cn "$k")" "" "" 1 || exit 1;;
+      PROFILE_LOCK)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf; cache_refresh
+        if [ "$v" = 1 ]; then oplog "档位锁定：已开启，切使用模式只换名字、不动细项"; else oplog "档位锁定：已关闭，切档会重新带好刷新率／频率／巡检节奏"; fi;;
+      SF_FORCE)
+        case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf; cache_refresh
+        if [ "$v" = 1 ]; then oplog "实验刷新率：已允许写入系统未列出的档位（144／165），屏幕不支持时会自动回落到能用的档"; else oplog "实验刷新率：已关闭，只允许系统列出的档位"; fi;;
+      SLEEP_FPS)
+        case "$v" in 0|60|90|120) ;; *) echo "bad value"; exit 2;; esac
+        conf_set "$k" "$v"; load_conf; cache_refresh
+        if [ "$v" = 0 ]; then oplog "息屏刷新率：已关闭，息屏不做额外处理"; else oplog "息屏刷新率：息屏时上限设为 ${v}Hz，亮屏恢复日常档位"; fi;;
       DEX_IDLE)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         param_apply "$k" "$v" dex "编译cpu.idle" "" "" 1 || exit 1;;
@@ -615,7 +715,8 @@ case "$cmd" in
       SF_RATE)
         case "$v" in
           auto) ;;
-          60|90|120|144|165) case " $(sf_rates) " in *" $v "*) ;; *) echo "unsupported rate"; exit 2;; esac;;
+          60|90|120) case " $(sf_rates) " in *" $v "*) ;; *) echo "unsupported rate"; exit 2;; esac;;
+          144|165) [ "${SF_FORCE:-0}" = 1 ] || { echo "need force"; exit 2; };;
           *) echo "bad value"; exit 2;;
         esac
         _oldrate="${SF_RATE:-auto}"
@@ -673,7 +774,12 @@ case "$cmd" in
     echo ok;;
   svc|deb|game)
     sub="$1"; p="$2"
-    valid_token "$p" || { echo "bad pkg"; exit 2; }
+    # 只有带包名的子命令才校验包名；clear 不需要包名，否则 $2 为空会被判 bad pkg
+    case "$sub" in
+      add|remove) valid_token "$p" || { echo "bad pkg"; exit 2; };;
+      clear) ;;
+      *) echo "bad sub"; exit 2;;
+    esac
     op_begin "$cmd-pkg"
     case "$cmd" in svc) key=SERVICES_PKGS; f=services;; deb) key=DEBLOAT_PKGS; f=debloat;; game) key=GAME_PKGS; f=game;; esac
     eval "list=\$$key"
@@ -760,6 +866,41 @@ case "$cmd" in
                printf 'restore:3\n';;
           esac
         fi;;
+      clear)
+        # 清空 = 逐个走 remove 同一套还原（restore_pkg → 快照回读），不另写 enable；
+        RST_STOPPED=0
+        # 任一项还原失败就整体中止、配置不动，避免出现"列表清了但系统还禁用着"。
+        list=$(eval "echo \$$key")
+        _n=$(echo $list | wc -w)
+        if [ "$_n" -eq 0 ]; then echo ok; exit 0; fi
+        _cfail=0
+        for p in $list; do
+          RST_NOOP=0
+          restore_pkg "$f" "$p"
+          [ "$?" = 1 ] && _cfail=1
+        done
+        if [ "$_cfail" = 1 ]; then
+          case "$cmd" in
+            svc) oplog "后台服务精简：清空时有恢复失败项，配置未修改，见 restore.result.log";;
+            deb) oplog "性能组件精简：清空时有恢复失败项，配置未修改，见 restore.result.log";;
+            game) oplog "游戏锁帧：清空时有项未还原，配置未修改";;
+          esac
+          cache_refresh
+          printf 'restore failed\n' >&2
+          exit 1
+        fi
+        conf_set "$key" '""'
+        load_conf
+        # 有几个虽然启用了但系统仍带 stopped 标记：单独说一句，不混在"已恢复"里
+        _stn=${RST_STOPPED:-0}
+        if [ "$_stn" -gt 0 ]; then _stx="；其中 ${_stn} 个仍带 stopped 标记，隐式广播要等系统重新拉起后才恢复"; else _stx=""; fi
+        case "$cmd" in
+          svc) oplog "后台服务精简：已清空 ${_n} 个（逐个回读确认已恢复）${_stx}";;
+          deb) oplog "性能组件精简：已清空 ${_n} 个（逐个回读确认已恢复）${_stx}";;
+          game) oplog "游戏锁帧：已清空 ${_n} 个监听${_stx}";;
+        esac
+        cache_refresh
+        echo ok; exit 0;;
       *) echo "bad sub"; exit 2;;
     esac
     cache_refresh
@@ -770,39 +911,173 @@ case "$cmd" in
       daily|balanced|eco) ;;
       *) echo "bad profile"; exit 2;;
     esac
+    # 三档实际控制 5 组：屏幕刷新率上限、WALT 升频节奏、游戏内大/中核上限、
+    # dex2oat 性能上限、后台巡检节奏（前台/息屏）。
     case "$p" in
-      daily)    up=4000;  cool=3513600; mid=2745600; uclamp=50;;
-      balanced) up=6000;  cool=2649600; mid=1996800; uclamp=50;;
-      eco)      up=10000; cool=2246400; mid=1555200; uclamp=30;;
+      # 取值全部落在本机真实档位表内（见 policy6/policy0 的 scaling_available_frequencies）。
+      # 平台 perflock 只允许向下设上限，向上写会被立刻顶回，所以“给到最高”用 0（不设限）。
+      # 游戏上限（COOL_MAX/COOL_MID）不随使用模式变化：由「性能」页单独设定，切档不碰，
+      # 否则省电档会把游戏一起压到 2.25GHz，打游戏直接掉帧。
+      daily)    up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; capbig=0;       capmid=0;       smart=0;;
+      balanced) up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; capbig=2841600; capmid=2400000; smart=1;;
+      eco)      up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; capbig=2246400; capmid=1996800; smart=1;;
     esac
-    _oldp="$PROFILE"; _oldup="$WALT_UP"; _oldcool="$COOL_MAX"; _oldmid="$COOL_MID"; _olduc="$DEX_UCLAMP"
+    # 90Hz 这类档位不是每台设备都支持：不支持就退到 60（宁可更省，不回落到最高刷）
+    if [ "$rate" != auto ]; then
+      case " $(sf_rates) " in *" $rate "*) ;; *) rate=60;; esac
+    fi
+    # 档位锁定：只换名字，不改细项、不写系统。给"手调过一堆值、只想换标签"的场景用。
+    if [ "${PROFILE_LOCK:-0}" = 1 ]; then
+      _oldp="$PROFILE"
+      conf_set PROFILE "$p"; load_conf
+      cache_refresh
+      oplog "模式切换：已切到「$(profile_cn "$p")」，档位已锁定，刷新率／频率／巡检节奏保持手动设置的值"
+      echo ok
+      echo "提示：档位已锁定（PROFILE_LOCK=1），本次只切换了名称，刷新率／频率／巡检节奏均未改动。"
+      echo "      要让它真正写入系统，先执行：set PROFILE_LOCK 0 再切档。"
+      exit 0
+    fi
+    _oldp="$PROFILE"; _oldup="$WALT_UP"; _oldcool="$COOL_MAX"; _oldmid="$COOL_MID"
+    _olduc="$DEX_UCLAMP"; _oldrate="${SF_RATE:-auto}"
+    _oldfgnap="${DAEMON_FG_NAP:-6}"; _oldidlenap="${DAEMON_IDLE_NAP:-10}"
+    _oldcapbig="${CAP_MAX:-0}"; _oldcapmid="${CAP_MID:-0}"; _oldsmart="${F_SMART:-0}"
     conf_set PROFILE "$p"
     conf_set WALT_UP "$up"
-    conf_set COOL_MAX "$cool"
-    conf_set COOL_MID "$mid"
     conf_set DEX_UCLAMP "$uclamp"
+    conf_set SF_RATE "$rate"
+    conf_set DAEMON_FG_NAP "$fgnap"
+    conf_set DAEMON_IDLE_NAP "$idlenap"
+    conf_set CAP_MAX "$capbig"
+    conf_set CAP_MID "$capmid"
     load_conf
     ap_result_reset
+    apply_feature sf   >/dev/null 2>&1; _rs=$?
     apply_feature walt >/dev/null 2>&1; _rw=$?
-    apply_feature dex >/dev/null 2>&1; _rd=$?
-    ap_feat_note walt "$_rw"; ap_feat_note dex "$_rd"
-    AP_ACC=$_rw
+    apply_feature dex  >/dev/null 2>&1; _rd=$?
+    apply_feature cool >/dev/null 2>&1; _rc=$?
+    ap_feat_note sf "$_rs"; ap_feat_note walt "$_rw"; ap_feat_note dex "$_rd"; ap_feat_note cool "$_rc"
+    AP_ACC=$_rs
+    ap_acc "$_rw"
     ap_acc "$_rd"
+    ap_acc "$_rc"
+    # 合成省电（关窗口模糊 + 降动画）跟着档位走：省电档开，日用/均衡档关。
+    # 已经是目标状态就不碰系统，避免每次切档都重复写同一个值。
+    case "$p" in eco) _bl=1;; *) _bl=0;; esac
+    _oldbl="${F_BLUR:-0}"
+    _blfail=0
+    if [ "$_oldbl" != "$_bl" ]; then
+      if [ "$_bl" = 1 ]; then
+        apply_feature blur >/dev/null 2>&1; _rb=$?
+        ap_feat_note blur "$_rb"
+        ap_acc "$_rb"
+        case "$_rb" in
+          0|2|3) conf_set F_BLUR 1; load_conf;;
+          1) _blfail=1;;
+        esac
+      else
+        restore_feature blur >/dev/null 2>&1; _rb=$?
+        ap_feat_note blur "$_rb"
+        ap_acc "$_rb"
+        case "$_rb" in
+          1) _blfail=1;;
+          *) conf_set F_BLUR 0; load_conf;;
+        esac
+      fi
+    fi
+    # 智能降帧跟着档位走：日用放开（静止画面自动降到 60/30Hz），均衡与省电保持恒刷。
+    # 每次切档都按目标方向写一遍（幂等），不依赖上一次状态，避免快照原值被污染后回不去。
+    _sfail=0
+    if [ "$smart" = 1 ]; then
+      apply_feature smart >/dev/null 2>&1; _rsc=$?
+    else
+      apply_feature smarton >/dev/null 2>&1; _rsc=$?
+    fi
+    ap_feat_note smart "$_rsc"
+    ap_acc "$_rsc"
+    case "$_rsc" in
+      1) _sfail=1;;
+      *) conf_set F_SMART "$smart"; load_conf;;
+    esac
     ap_flush profile
-    if [ "$_rw" = 1 ] || [ "$_rd" = 1 ]; then
+    if [ "$_rs" = 1 ] || [ "$_rw" = 1 ] || [ "$_rd" = 1 ] || [ "$_rc" = 1 ] || [ "$_blfail" = 1 ] || [ "$_sfail" = 1 ]; then
       conf_set PROFILE "$_oldp"; conf_set WALT_UP "$_oldup"; conf_set COOL_MAX "$_oldcool"
-      conf_set COOL_MID "$_oldmid"; conf_set DEX_UCLAMP "$_olduc"; load_conf
+      conf_set COOL_MID "$_oldmid"; conf_set DEX_UCLAMP "$_olduc"
+      conf_set SF_RATE "$_oldrate"
+      conf_set DAEMON_FG_NAP "$_oldfgnap"; conf_set DAEMON_IDLE_NAP "$_oldidlenap"
+      conf_set F_BLUR "$_oldbl"
+      conf_set CAP_MAX "$_oldcapbig"; conf_set CAP_MID "$_oldcapmid"
+      conf_set F_SMART "$_oldsmart"
+      [ "$_blfail" = 1 ] && restore_feature blur >/dev/null 2>&1
+      [ "$_sfail" = 1 ] && restore_feature smart >/dev/null 2>&1
+      load_conf
       oplog "模式切换：写入失败，配置已回滚为「$(profile_cn "$_oldp")」，请查看调试日志"
       printf 'apply failed\n' >&2
       exit 1
     fi
     cache_refresh
-    log "profile applied -> $p (walt_up=$up cool=$cool mid=$mid uclamp=$uclamp)"
+    log "profile applied -> $p (rate=$rate walt_up=$up cool=$cool mid=$mid uclamp=$uclamp fgnap=$fgnap idlenap=$idlenap)"
+    if [ "$rate" = auto ]; then _rlab="最高(自适应)"; else _rlab="${rate}Hz"; fi
+    # eco/daily 档位不带 COOL_*（游戏上限不随模式变），留空会显示成「大核 / 中核 /」，这里补成文字
+    if [ -z "$cool" ]; then _clab="不限制"; else _clab="${cool}"; fi
+    if [ -z "$mid" ]; then _mlab="不限制"; else _mlab="${mid}"; fi
     case "$AP_ACC" in
-      0) oplog "模式切换：已切换到「$(profile_cn "$p")」，WALT ${up}µs / 大核 ${cool} / 中核 ${mid} / uclamp ${uclamp}% 已回读确认";;
+      0) oplog "模式切换：已切换到「$(profile_cn "$p")」，刷新率 ${_rlab} / WALT ${up}µs / 大核 ${_clab} / 中核 ${_mlab} / uclamp ${uclamp}% / 巡检 前台${fgnap}s·息屏${idlenap}s，回读确认";;
       2) oplog "模式切换：已切换到「$(profile_cn "$p")」（无适用项，未修改系统）";;
       *) oplog "模式切换：已切换到「$(profile_cn "$p")」，但回读未确认";;
     esac
+    echo ok;;
+  listexport)
+    # 名单备份：4 个名单原样写成一行 JSON，放下载目录，换机/重装后可直接导回
+    _d=/storage/emulated/0/Download/Alone_panel
+    mkdir -p "$_d" 2>/dev/null
+    _f="$_d/lists.json"
+    printf '{"at":"%s","game":"%s","deb":"%s","svc":"%s","msgwl":"%s"}\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$GAME_PKGS" "$DEBLOAT_PKGS" "$SERVICES_PKGS" "$MSG_WHITELIST" > "$_f" 2>/dev/null
+    if [ ! -s "$_f" ]; then echo "write failed"; exit 1; fi
+    oplog "名单：已导出到 $_f"
+    echo "$_f";;
+  listimport)
+    _d=/storage/emulated/0/Download/Alone_panel; _f="$_d/lists.json"
+    if [ ! -s "$_f" ]; then echo "no lists.json"; exit 2; fi
+    op_begin "listimport"
+    _g=$(sed -n 's/.*"game":"\([^"]*\)".*/\1/p' "$_f" | head -1)
+    _x=$(sed -n 's/.*"deb":"\([^"]*\)".*/\1/p' "$_f" | head -1)
+    _v=$(sed -n 's/.*"svc":"\([^"]*\)".*/\1/p' "$_f" | head -1)
+    _m=$(sed -n 's/.*"msgwl":"\([^"]*\)".*/\1/p' "$_f" | head -1)
+    _keep(){ for _p in $1; do valid_token "$_p" && pkg_installed "$_p" && printf '%s ' "$_p"; done; }
+    _g=$(_keep "$_g"); _x=$(_keep "$_x"); _v=$(_keep "$_v"); _m=$(_keep "$_m")
+    _cnt(){ echo $1 | wc -w; }
+    ap_result_reset
+    _rg=2; _rx=2; _rv=2
+    # 名单照文件写进配置；apply 返回 2（无适用项）只表示系统不用改，名单不能因此被清空
+    if [ "$(_cnt "$_g")" -gt 0 ]; then
+      conf_set GAME_PKGS "\"$(echo $_g)\""; load_conf
+      apply_feature game >/dev/null 2>&1; _rg=$?
+    else
+      conf_set GAME_PKGS '""'
+    fi
+    if [ "$(_cnt "$_x")" -gt 0 ]; then
+      conf_set DEBLOAT_PKGS "\"$(echo $_x)\""; load_conf
+      apply_feature debloat >/dev/null 2>&1; _rx=$?
+    else
+      conf_set DEBLOAT_PKGS '""'
+    fi
+    if [ "$(_cnt "$_v")" -gt 0 ]; then
+      conf_set SERVICES_PKGS "\"$(echo $_v)\""; load_conf
+      apply_feature services >/dev/null 2>&1; _rv=$?
+    else
+      conf_set SERVICES_PKGS '""'
+    fi
+    conf_set MSG_WHITELIST "\"$(echo $_m)\""; load_conf
+    if [ "${F_KEEPALIVE:-0}" = 1 ]; then for _p in $_m; do wl_grant_one "$_p"; done; fi
+    ap_feat_note game "$_rg"; ap_feat_note debloat "$_rx"; ap_feat_note services "$_rv"
+    AP_ACC=$_rg; ap_acc "$_rx"; ap_acc "$_rv"
+    ap_flush listimport
+    cache_refresh
+    case "$AP_ACC" in
+      1) oplog "名单：导入失败（游戏 $_rg / 组件 $_rx / 服务 $_rv），见 apply.result.log"; printf 'apply failed\n' >&2; exit 1;;
+    esac
+    oplog "名单：已导入 游戏 $(_cnt "$_g") 个 · 组件 $(_cnt "$_x") 个 · 服务 $(_cnt "$_v") 个 · 白名单 $(_cnt "$_m") 个"
     echo ok;;
   update)
     case "${1:-info}" in

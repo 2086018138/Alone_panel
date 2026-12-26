@@ -1,13 +1,13 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.14）"
+ui_print " 系统调度面板（Alone_panel V2.0.24）"
 ui_print " 作者：陈神"
 ui_print "********************************"
-ui_print "- 功能：游戏自动识别锁设备最高刷新率 / 日常可选刷新率 / 温控优先限频"
-ui_print "- 日常自适应降帧省电 / WALT 调频缓冲"
-ui_print "- 精简干预组件 / 手动消息白名单 / 编译降权 / 日志降噪"
-ui_print "- 首次应用自动快照原值，卸载自动还原"
+ui_print "- 刷新率：日常可选档位 · 息屏自动降帧 · 游戏自动提升至面板最高刷新率并防止被压低至 60Hz"
+ui_print "- 性能：日用/均衡/省电三档 · 游戏中降温限频 · 温度自适应 · WALT 调频节奏"
+ui_print "- 后台：消息白名单保活 · 精简后台服务与预装组件（可随时恢复）"
+ui_print "- 全部改动先快照原值，支持一键还原；卸载自动恢复"
 ui_print "- 在 KernelSU 管理器中打开本模块 WebUI 调节"
 ui_print "--------------------------------"
 ui_print " 【免责声明】"
@@ -20,13 +20,19 @@ ui_print "   设备损坏或其他损失承担责任。"
 ui_print " 4.本模块仅供学习交流，禁止二次售卖与冒名分发。"
 ui_print " 5.温控保护(mi_thermald)始终优先，请勿自行强解。"
 ui_print " 6.调频类功能受原版澎湃OS perflock 性能锁影响，" 
-ui_print "   设置大概率被系统回滚；暂停厂商温控会明显提升发热。"
+ui_print "   设置可能被系统回滚；暂停厂商温控会明显增加发热。"
 ui_print " 7.使用本工具带来的发热、重启、硬件损坏、失去保修等" 
 ui_print "   全部风险，由使用者自行承担。"
 ui_print " 如遇异常：卸载本模块即可自动还原全部改动；"
 ui_print " 无法开机请用救砖模块/ recovery 删除模块目录。"
 ui_print "--------------------------------"
 mkdir -p /data/adb/Alone_panel/snap
+# 2.0.14 起不再写 persist.logd.size（该键是「改过 logd 缓冲」的持久化指纹，
+# 第三方检测会读它）；安装/覆盖升级时顺手清掉旧版本可能遗留的值，失败不影响安装
+_rpb=/data/adb/ksu/bin/resetprop
+if [ -x "$_rpb" ] && [ -n "$(getprop persist.logd.size 2>/dev/null)$("$_rpb" -P persist.logd.size 2>/dev/null)" ]; then
+  "$_rpb" -p -d persist.logd.size >/dev/null 2>&1 || true
+fi
 sh "$MODPATH/scripts/cli.sh" init >/dev/null 2>&1
 # seed the local trust whitelist with this package's SHA-256 (KernelSU exports ZIPFILE)
 if [ -n "${ZIPFILE:-}" ] && [ -r "$ZIPFILE" ]; then
@@ -51,3 +57,9 @@ fi
 set_perm_recursive "$MODPATH/scripts" 0 0 0755 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
+# 数据目录只给 root：快照与配置里有本机包名、系统原值，不能对其他应用可读。
+# 已存在则只改权限，不删除原有快照与配置。
+mkdir -p /data/adb/Alone_panel 2>/dev/null
+set_perm /data/adb/Alone_panel 0 0 0700 || true
+if [ -d /data/adb/Alone_panel/snap ]; then set_perm /data/adb/Alone_panel/snap 0 0 0700 || true; fi
+true

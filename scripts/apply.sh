@@ -155,8 +155,8 @@ ap_props_clean(){ [ -n "$AP_PROPS_FILE" ] && rm -f "$AP_PROPS_FILE" 2>/dev/null;
 ap_read_state(){ # kind key -> v:<值> | n: | e:
   local ns out
   case "$1" in
-    setting_sys|setting_sec)
-      ns=system; [ "$1" = setting_sec ] && ns=secure
+    setting_sys|setting_sec|setting_global)
+      ns=system; [ "$1" = setting_sec ] && ns=secure; [ "$1" = setting_global ] && ns=global
       if out=$(sget "$ns" "$2"); then
         case "$out" in ''|null) printf 'v:';; *) printf 'v:%s' "$out";; esac
       else
@@ -184,7 +184,7 @@ ap_read_state(){ # kind key -> v:<值> | n: | e:
 ap_expect(){ # kind value
   case "$1" in
     displaymode) case "$2" in ''|null) printf '';; *) printf '%s' "$2";; esac ;;
-    setting_sys|setting_sec) case "$2" in null) printf '';; *) printf '%s' "$2";; esac ;;
+    setting_sys|setting_sec|setting_global) case "$2" in null) printf '';; *) printf '%s' "$2";; esac ;;
     *) printf '%s' "$2" ;;
   esac
 }
@@ -230,8 +230,8 @@ ap_verify(){ # kind key expected
 ap_rewrite(){ # kind key expected
   local k="$1" key="$2" v="$3" p op w h r
   case "$k" in
-    setting_sys|setting_sec)
-      local ns=system; [ "$k" = setting_sec ] && ns=secure
+    setting_sys|setting_sec|setting_global)
+      local ns=system; [ "$k" = setting_sec ] && ns=secure; [ "$k" = setting_global ] && ns=global
       if [ -z "$v" ]; then settings delete "$ns" "$key" >/dev/null 2>&1; else settings put "$ns" "$key" "$v" >/dev/null 2>&1; fi ;;
     prop)
       if [ -z "$v" ]; then prop_delete "$key"
@@ -279,6 +279,61 @@ ap_item(){ # feature kind key expected write_rc [detail]
   return 3
 }
 
+# 把系统"自动把帧率降下来"的几道闸关掉：静止降帧、触摸 idle 自动模式、最高帧自动切换、HAL 自刷新。
+# 只锁档（或进游戏）时才调用；auto 日常保持系统自适应，避免不动屏幕也顶高刷。
+# 降帧闸统一开关：锁档/进游戏 → 全部关掉（不动画面也不许降帧）；自适应 → 按快照还原。
+# 只读属性（ro.*）只能靠 resetprop 强改：这台机没有 resetprop 时按「无适用项」跳过，
+# 不当失败——否则整次应用会被判 fail 并把刷新率档位回滚，等于锁档白设。
+# 格式 key:value，persist.* 用 setprop，其余走 resetprop。
+SF_GATE_OFF='persist.vendor.disable_idle_fps:true
+ro.vendor.mi_sf.enable_tp_idle_automode:false
+ro.vendor.mi_sf.enable_automode_for_maxfps_setting:false
+ro.vendor.mi_sf.support_automode_for_normalfps:false
+vendor.display.enable_hal_self_refresh:0
+vendor.display.enable_idle_content_fps_hint:0
+ro.surface_flinger.use_content_detection_for_refresh_rate:false
+vendor.display.enable_optimal_refresh_rate:0
+vendor.display.enable_dpps_dynamic_fps:0
+ro.vendor.fps.switch.default:false'
+
+sf_prop_write(){ # key value
+  case "$1" in
+    persist.*) setprop "$1" "$2" >/dev/null 2>&1; ap_item sf prop "$1" "$2" $?; ap_acc $?;;
+    *) if [ -x "$RP" ]; then
+         "$RP" "$1" "$2" >/dev/null 2>&1
+         ap_item sf prop "$1" "$2" $?
+         ap_acc $?
+       else
+         ap_item sf prop "$1" "$2" 2 "这台机没有 resetprop，只读属性无法强改"
+         ap_acc $?
+       fi;;
+  esac
+}
+sf_snap_gate(){ # 首次进入时把 10 个闸的当前值记进 sf.kv（供自适应还原）
+  local line k v
+  for line in $SF_GATE_OFF; do
+    k=${line%%:*}
+    if ! grep -qF "$(printf 'sf\tprop\t%s\t' "$k")" "$SNAP/sf.kv" 2>/dev/null; then
+      v=$(getprop "$k" 2>/dev/null)
+      snap_add sf prop "$k" "$v"
+    fi
+  done
+}
+sf_idle_gate(){ # 1=关掉降帧闸(锁档/游戏) 0=按快照还原(自适应)
+  local line k want cur
+  sf_snap_gate
+  for line in $SF_GATE_OFF; do
+    k=${line%%:*}
+    if [ "$1" = 1 ]; then
+      sf_prop_write "$k" "${line#*:}"
+    else
+      cur=$(grep -F "$(printf 'sf\tprop\t%s\t' "$k")" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
+      [ -n "$cur" ] || continue
+      sf_prop_write "$k" "$cur"
+    fi
+  done
+  log "apply sf: idle gate $([ "$1" = 1 ] && echo off/pinned || echo restored)"
+}
 apply_sf(){
   local res w h pr mn pl ur mr tl pref snapv cur gm rate peak
   AP_ACC=2
@@ -288,7 +343,11 @@ apply_sf(){
   gm=$(sf_game_max)
   rate=${SF_RATE:-auto}
   if [ "$rate" != auto ]; then
-    case " $(sf_rates) " in *" $rate "*) ;; *) rate=auto;; esac
+    case " $(sf_rates) " in
+      *" $rate "*) ;;
+      *) # 不在系统列表里的档（144/165）：只有显式开了实验档才照写，否则退回自适应
+         [ "${SF_FORCE:-0}" = 1 ] || rate=auto;;
+    esac
   fi
   if [ "$rate" = auto ]; then peak=$gm; else peak=$rate; fi
   pr=$(sget system peak_refresh_rate)
@@ -322,6 +381,7 @@ apply_sf(){
       ap_acc $?
       log "apply sf: GAME cleared thermal_limit_refresh_rate (was $tl)"
     fi
+    sf_idle_gate 1
     log "apply sf: GAME scene-fps $gm (plugin_refresh_rate=$gm)"
     return "$AP_ACC"
   fi
@@ -337,9 +397,17 @@ apply_sf(){
   settings put secure miui_refresh_rate "$peak" >/dev/null 2>&1
   ap_item sf setting_sec miui_refresh_rate "$peak" $?
   ap_acc $?
-  settings delete system min_refresh_rate >/dev/null 2>&1
-  ap_item sf setting_sys min_refresh_rate null $?
-  ap_acc $?
+  # 锁了具体档位就把下限一起钉死：只写 peak 只是上限封顶，系统仍可主动掉到 60。
+  # 自适应档（auto）不钉下限，交回系统自由升降。
+  if [ "$rate" != auto ] || [ "${SF_FORCE:-0}" = 1 ]; then
+    settings put system min_refresh_rate "$peak" >/dev/null 2>&1
+    ap_item sf setting_sys min_refresh_rate "$peak" $?
+    ap_acc $?
+  else
+    settings delete system min_refresh_rate >/dev/null 2>&1
+    ap_item sf setting_sys min_refresh_rate null $?
+    ap_acc $?
+  fi
   # 退出游戏后把温控刷新率限制还原成原值（出厂为 0；若 MIUI 温控自己设了就保持它的值）
   snapv=$(grep -F "$(printf 'sf\tsetting_sys\tthermal_limit_refresh_rate\t')" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
   if [ -n "$snapv" ]; then
@@ -356,11 +424,29 @@ apply_sf(){
     ap_item sf displaymode pref null $?
     ap_acc $?
   fi
-  log "apply sf: base rate=$rate (peak=$peak, game_max=$gm, idle downclock allowed)"
+  # 明确锁了档位（或开了实验档）就把降帧闸一起关掉，否则锁 90 也会在静止时掉回 60
+  if [ "$rate" != auto ] || [ "${SF_FORCE:-0}" = 1 ]; then
+    sf_idle_gate 1
+  else
+    sf_idle_gate 0
+  fi
+  log "apply sf: base rate=$rate (peak=$peak, game_max=$gm, force=${SF_FORCE:-0}, idle downclock $([ "$rate" = auto ] && echo allowed || echo pinned))"
   return "$AP_ACC"
 }
 
-SMART_PROPS='ro.surface_flinger.use_content_detection_for_refresh_rate vendor.display.enable_idle_content_fps_hint vendor.display.enable_optimal_refresh_rate vendor.display.enable_dpps_dynamic_fps ro.vendor.fps.switch.default persist.vendor.disable_idle_fps persist.sys.smartpower.displaycamerafpsenable ro.vendor.display.video_or_camera_fps.support ro.vendor.mi_sf.enable_tp_idle_automode ro.vendor.mi_sf.enable_automode_for_maxfps_setting ro.vendor.mi_sf.support_automode_for_normalfps vendor.display.enable_hal_self_refresh'
+SMART_PROPS='ro.surface_flinger.use_content_detection_for_refresh_rate vendor.display.enable_idle_content_fps_hint vendor.display.enable_optimal_refresh_rate vendor.display.enable_dpps_dynamic_fps ro.vendor.fps.switch.default persist.sys.smartpower.displaycamerafpsenable ro.vendor.display.video_or_camera_fps.support'
+
+apply_smart_on(){
+  # 打开小米的智能帧率：静止画面自动降到 60/30Hz，滑动再升回最高。
+  # 只动 is_smart_fps 这一项（其余内容检测相关项交给系统默认），改动面最小、可回滚。
+  AP_ACC=2
+  snap_add smart setting_sys is_smart_fps "$(sget system is_smart_fps)"
+  settings put system is_smart_fps 1 >/dev/null 2>&1
+  ap_item smart setting_sys is_smart_fps 1 $?
+  ap_acc $?
+  log "apply smart_on: is_smart_fps=1 (content-based refresh allowed)"
+  return "$AP_ACC"
+}
 
 apply_smart(){
   local p v
@@ -394,9 +480,6 @@ apply_smart(){
   $RP ro.vendor.fps.switch.default false >/dev/null 2>&1
   ap_item smart prop ro.vendor.fps.switch.default false $?
   ap_acc $?
-  setprop persist.vendor.disable_idle_fps false >/dev/null 2>&1
-  ap_item smart prop persist.vendor.disable_idle_fps false $?
-  ap_acc $?
   setprop persist.sys.smartpower.displaycamerafpsenable false >/dev/null 2>&1
   ap_item smart prop persist.sys.smartpower.displaycamerafpsenable false $?
   ap_acc $?
@@ -404,20 +487,10 @@ apply_smart(){
   $RP ro.vendor.display.video_or_camera_fps.support false >/dev/null 2>&1
   ap_item smart prop ro.vendor.display.video_or_camera_fps.support false $?
   ap_acc $?
-  # 保留日常 idle/触摸降帧与 HAL 自刷新（省电降温）；此前实验性关闭，现恢复出厂默认
-  $RP ro.vendor.mi_sf.enable_tp_idle_automode true >/dev/null 2>&1
-  ap_item smart prop ro.vendor.mi_sf.enable_tp_idle_automode true $?
-  ap_acc $?
-  $RP ro.vendor.mi_sf.enable_automode_for_maxfps_setting true >/dev/null 2>&1
-  ap_item smart prop ro.vendor.mi_sf.enable_automode_for_maxfps_setting true $?
-  ap_acc $?
-  $RP ro.vendor.mi_sf.support_automode_for_normalfps true >/dev/null 2>&1
-  ap_item smart prop ro.vendor.mi_sf.support_automode_for_normalfps true $?
-  ap_acc $?
-  $RP vendor.display.enable_hal_self_refresh 1 >/dev/null 2>&1
-  ap_item smart prop vendor.display.enable_hal_self_refresh 1 $?
-  ap_acc $?
-  log "apply smart: content-match off, game-scene gate off, idle downclock RESTORED"
+  # 降帧闸（tp_idle / maxfps_automode / support_automode / hal_self_refresh / disable_idle_fps）
+  # 不在这里恢复出厂值：它们归 sf 域管，由 sf_idle_gate 按「锁档=关、自适应=还原」统一决定。
+  # 此前这里写回 true/1，会把刚 pin 住的闸立刻撤掉 —— 锁 120 也照样掉 60 的根因就是它。
+  log "apply smart: content-match off, game-scene gate off; idle gates owned by sf"
   return "$AP_ACC"
 }
 
@@ -672,8 +745,14 @@ apply_logs(){
     v=$(ap_prop_state "persist.log.tag.$t")
     snap_add logs prop "persist.log.tag.$t" "${v#v:}"
   done
+  # 只快照运行时缓冲（撤销用 logcat -G 还原）；不再快照 persist.logd.size：
+  # 该键是「改过 logd 缓冲」的持久化指纹，第三方检测直接读它报风险，
+  # 而 -G 已即时生效、重启自然回落，不需要持久化。
   snap_add logs logd size "$(logd_cur)"
-  snap_add logs prop persist.logd.size "$(getprop persist.logd.size)"
+  # 2.0.14 起不再管理 persist.logd.size：剔除历史快照里的这一项，撤销时不去动它
+  if [ -f "$SNAP/logs.kv" ]; then
+    grep -vF "$(printf '\tprop\tpersist.logd.size\t')" "$SNAP/logs.kv" > "$SNAP/logs.kv.tmp" 2>/dev/null && mv "$SNAP/logs.kv.tmp" "$SNAP/logs.kv" 2>/dev/null
+  fi
   for t in $LOG_TAGS; do
     setprop "persist.log.tag.$t" S >/dev/null 2>&1
     ap_item logs prop "persist.log.tag.$t" S $?
@@ -687,15 +766,38 @@ apply_logs(){
   logcat -G "$LOGD_SIZE" >/dev/null 2>&1
   ap_item logs logd size "$LOGD_SIZE" $?
   ap_acc $?
-  setprop persist.logd.size "$LOGD_SIZE" >/dev/null 2>&1
-  ap_item logs prop persist.logd.size "$LOGD_SIZE" $?
-  ap_acc $?
-  log "apply logs: $(echo $LOG_TAGS | wc -w) tags silenced, logd=$LOGD_SIZE"
+  # 不写 persist.logd.size：只做运行态 -G（重启回落系统默认，效果相同）。
+  # 顺手清掉旧版本遗留的持久化指纹，避免第三方检测仍读到「改过 logd 缓冲」。
+  if [ -n "$(getprop persist.logd.size 2>/dev/null)" ]; then
+    prop_delete persist.logd.size
+    log "apply logs: cleared legacy persist.logd.size"
+  fi
+  log "apply logs: $(echo $LOG_TAGS | wc -w) tags silenced, logd=$LOGD_SIZE (ram-only)"
   return "$AP_ACC"
 }
 
-cool_cap_one(){ # policy dir, cap值, 名称
-  local d="$1" cap="$2" name="$3" cur
+apply_blur(){
+  local k
+  AP_ACC=2
+  # 合成省电：关系统窗口模糊（控制中心/通知栏/多任务每帧都要 GPU 模糊采样），
+  # 并把三处动画时长缩放降到 ANIM_SCALE，减少 surfaceflinger / composer 每帧工作量。
+  # 全部是 settings 写，可一键还原（原值不存在时记 null，还原即 delete）。
+  snap_add blur setting_global disable_window_blurs "$(sget global disable_window_blurs)"
+  settings put global disable_window_blurs 1 >/dev/null 2>&1
+  ap_item blur setting_global disable_window_blurs 1 $?
+  ap_acc $?
+  for k in window_animation_scale transition_animation_scale animator_duration_scale; do
+    snap_add blur setting_global "$k" "$(sget global "$k")"
+    settings put global "$k" "$ANIM_SCALE" >/dev/null 2>&1
+    ap_item blur setting_global "$k" "$ANIM_SCALE" $?
+    ap_acc $?
+  done
+  log "apply blur: window blurs off, anim scale=$ANIM_SCALE"
+  return "$AP_ACC"
+}
+
+cool_cap_one(){ # policy dir, cap值, 名称, applied文件
+  local d="$1" cap="$2" name="$3" af="${4:-}" cur cm last
   if [ ! -d "$d" ]; then
     ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "本机无该节点，未修改系统"
     ap_acc $?
@@ -703,34 +805,62 @@ cool_cap_one(){ # policy dir, cap值, 名称
   fi
   snap_add cool sysfsmax "$d/scaling_max_freq" "$(cat "$d/scaling_max_freq" 2>/dev/null)"
   cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
+  cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
   case "$cur" in
     ''|*[!0-9]*)
       ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "读不到当前上限，未修改系统"
       ap_acc $?
       return 0;;
   esac
+  last=''
+  [ -n "$af" ] && last=$(cat "$af" 2>/dev/null)
+  if [ "$cur" = "$cap" ]; then
+    [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
+    ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "已是目标值，未修改系统"
+    ap_acc $?
+    return 0
+  fi
   if [ "$cur" -gt "$cap" ]; then
     echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
     ap_item cool sysfscap "$d/scaling_max_freq" "$cap" $?
     ap_acc $?
-    log "apply cool: game ${name} cap ${cap}kHz (was $cur)"
+    [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
+    log "apply cool: ${name} cap ${cap}kHz (was $cur)"
+    return 0
+  fi
+  # 目标高于当前：只有当前是「本模块上次写的值」或「正好是硬件最大」才抬高；
+  # 被 mi_thermald 压得更低时不动，保证温控优先
+  # 距离目标不足 15%（多为 perfd 小幅回写）也允许校正；被温控大幅压低的仍不动
+  _min=$(( cap * 85 / 100 ))
+  if { [ -n "$last" ] && [ "$cur" = "$last" ]; } || { [ -n "$cm" ] && [ "$cur" = "$cm" ]; } || [ "$cur" -ge "$_min" ]; then
+    echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
+    ap_item cool sysfscap "$d/scaling_max_freq" "$cap" $?
+    ap_acc $?
+    [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
+    log "apply cool: ${name} cap raised to ${cap}kHz (was $cur)"
   else
-    ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "当前上限 ${cur} 已不高于 ${cap}，未修改系统"
+    ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "当前上限 ${cur} 不归本模块管理（温控压制），未修改"
     ap_acc $?
   fi
   return 0
 }
 
 cool_uncap_one(){ # policy dir, cap值
-  local d="$1" cap="$2" cur cm
+  local d="$1" cap="$2" cur cm now
   cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
   cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
   # 只解除我们自己的限制；温控压得更低时不抬高，交还 mi_thermald
   if [ "$cur" = "$cap" ] && [ -n "$cm" ] && [ "$cm" -gt "$cur" ]; then
     echo "$cm" > "$d/scaling_max_freq" 2>/dev/null
-    ap_item cool sysfscap "$d/scaling_max_freq" "$cm" $?
-    ap_acc $?
-    log "cool: cap released $d -> $cm kHz"
+    now=$(cat "$d/scaling_max_freq" 2>/dev/null)
+    case "$now" in ''|*[!0-9]*) now="$cm";; esac
+    # 平台 perflock 只允许向下设上限，向上会被立刻顶回；顶回后以系统给出的值为准
+    if [ "$now" -ge "$cur" ]; then
+      AP_DETAIL="上限交还系统，实测 ${now}kHz（平台锁定值）"
+      ap_line ok cool "$d/scaling_max_freq" "$AP_DETAIL"
+      AP_OK=$((AP_OK + 1)); ap_acc 0
+      log "cool: cap released $d -> $now kHz (hw max $cm)"
+    fi
   fi
   return 0
 }
@@ -745,6 +875,11 @@ cool_force_one(){
   fi
   cur=$(cat "$d/scaling_max_freq" 2>/dev/null)
   hw=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
+  case "${cap:-0}" in
+    0) # 0 = 不额外限制：把上限交还系统（写硬件最大，被平台锁定时以实际回读为准）
+       [ -n "$cur" ] && cool_uncap_one "$d" "$cur"
+       return 0;;
+  esac
   if [ -z "$cap" ] || [ -z "$cur" ] || [ -z "$hw" ]; then
     ap_item cool sysfscap "$d/scaling_max_freq" "$2" 2 "读不到频率节点，未修改系统"
     ap_acc $?
@@ -755,31 +890,69 @@ cool_force_one(){
   echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
   ap_item cool sysfscap "$d/scaling_max_freq" "$cap" $?
   ap_acc $?
+  case "$d" in *policy6*) printf '%s\n' "$cap" > "$BASE/cap6.applied" 2>/dev/null;; *policy0*) printf '%s\n' "$cap" > "$BASE/cap0.applied" 2>/dev/null;; esac
   log "cool: force $d -> $cap kHz (was $cur)"
   return 0
 }
 apply_cool(){
   AP_ACC=2
+  local _bg _mg _hw6 _hw0 _cur6 _cur0 _lb _lm
   if [ "$(in_game)" = 1 ]; then
-    snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)"
-    snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)"
-    # 大核簇 (cpu6-7) + 中核簇 (cpu0-5)
-    cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$(cool_big_now)" "big-core"
-    cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$(cool_mid_now)" "mid-core"
+    # 游戏内：用游戏上限（COOL_*，含温度自适应护档）；0 表示不额外限制。
+    # 关闭「游戏降温」时一律不限制，同时把日常上限交还系统，避免日常限频带进游戏。
+    if [ "${F_COOL:-1}" = 1 ]; then _bg=$(cool_big_now); _mg=$(cool_mid_now); else _bg=0; _mg=0; fi
   else
-    cool_uncap
+    # 非游戏：用日常上限（CAP_*）；0 表示不限制
+    _bg=$(cap_big_now); _mg=$(cap_mid_now)
   fi
-  [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "非游戏场景，未修改系统"
+  # 两簇都不设限：把上一场景我们自己压过的上限交还系统即可
+  if [ "${_bg:-0}" = 0 ] && [ "${_mg:-0}" = 0 ]; then
+    cool_uncap
+    [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "上限未启用（0=不限），未修改系统"
+    return "$AP_ACC"
+  fi
+  # 逐簇判断：只有「这一簇要不限制」或「目标高于当前上限」时才先交还系统。
+  # 目标更低时直接压，避免退出游戏后每轮都出现"先松到满频、再压回去"的空转。
+  _cur6=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
+  _cur0=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+  _lb=$(cat "$BASE/cap6.applied" 2>/dev/null)
+  _lm=$(cat "$BASE/cap0.applied" 2>/dev/null)
+  if [ "${_bg:-0}" = 0 ] || { [ -n "$_cur6" ] && [ "$_bg" -gt "$_cur6" ]; }; then
+    if [ -n "$_lb" ] && [ "$_cur6" = "$_lb" ]; then
+      cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$_cur6"
+      rm -f "$BASE/cap6.applied" 2>/dev/null
+    fi
+  fi
+  if [ "${_mg:-0}" = 0 ] || { [ -n "$_cur0" ] && [ "$_mg" -gt "$_cur0" ]; }; then
+    if [ -n "$_lm" ] && [ "$_cur0" = "$_lm" ]; then
+      cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$_cur0"
+      rm -f "$BASE/cap0.applied" 2>/dev/null
+    fi
+  fi
+  _hw6=$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)
+  _hw0=$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)
+  [ "${_bg:-0}" = 0 ] && _bg="$_hw6"
+  [ "${_mg:-0}" = 0 ] && _mg="$_hw0"
+  cool_set_step wide
+  snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)"
+  snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)"
+  # 大核簇 (cpu6-7) + 中核簇 (cpu0-5)
+  cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$_bg" "big-core" "$BASE/cap6.applied"
+  cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$_mg" "mid-core" "$BASE/cap0.applied"
+  [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "当前上限已不高于目标，未修改系统"
   return "$AP_ACC"
 }
 cool_uncap(){
-  local b m
+  local b m lb lm
   AP_ACC=2
   b=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
   m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
-  # 只解除我们自己设过的上限（宽档或护档），温控压得更低时不抬高
-  case "$b" in "$COOL_MAX"|"$COOL_HOT_MAX") cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$b";; esac
-  case "$m" in "$COOL_MID"|"$COOL_HOT_MID") cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$m";; esac
+  # 只解除本模块自己写过的上限（按 applied 记录比对，配置值切档后已变、不能用来判当前值）
+  lb=$(cat "$BASE/cap6.applied" 2>/dev/null)
+  lm=$(cat "$BASE/cap0.applied" 2>/dev/null)
+  [ -n "$lb" ] && [ "$b" = "$lb" ] && cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$b"
+  [ -n "$lm" ] && [ "$m" = "$lm" ] && cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$m"
+  rm -f "$BASE/cap6.applied" "$BASE/cap0.applied" 2>/dev/null
   cool_set_step wide
   [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "当前上限不归本模块管理，未修改系统"
   return "$AP_ACC"
@@ -839,12 +1012,12 @@ feat_enabled(){ case "$1" in
   sf) [ "${F_SF:-0}" = 1 ];; smart) [ "${F_SMART:-0}" = 1 ];; debloat) [ "${F_DEBLOAT:-0}" = 1 ];;
   walt) [ "${F_WALT:-0}" = 1 ];; services) [ "${F_SERVICES:-0}" = 1 ];; keep) [ "${F_KEEPALIVE:-0}" = 1 ];;
   dex) [ "${F_DEX2OAT:-0}" = 1 ];; logs) [ "${F_LOGS:-0}" = 1 ];; game) [ "${F_GAME:-0}" = 1 ];;
-  cool) [ "${F_COOL:-0}" = 1 ];; cpufreq) [ "${F_CPUFREQ:-0}" = 1 ];; *) return 0;; esac; }
+  cool) [ "${F_COOL:-0}" = 1 ];; cpufreq) [ "${F_CPUFREQ:-0}" = 1 ];; blur) [ "${F_BLUR:-0}" = 1 ];; *) return 0;; esac; }
 # 只应用开关为 1 的功能（一键还原后所有开关为 0，此处不会重放任何策略）
 apply_enabled_all(){
   local f r acc=2
   AP_ACC=2
-  for f in sf smart game cool walt services debloat dex logs keep cpufreq; do
+  for f in sf smart game cool walt services debloat dex logs keep blur cpufreq; do
     feat_enabled "$f" || continue
     apply_feature "$f"
     r=$?
@@ -854,15 +1027,24 @@ apply_enabled_all(){
       0) [ "$acc" = 1 ] || [ "$acc" = 3 ] || acc=0;;
     esac
   done
+  # 日用档未启用恒刷策略时补一次「打开智能降帧」，避免开机后停在关闭状态
+  if [ "${F_SMART:-0}" != 1 ] && [ "${PROFILE:-daily}" = daily ]; then
+    apply_feature smarton >/dev/null 2>&1; r=$?
+    case "$r" in
+      1) acc=1;;
+      0) [ "$acc" = 1 ] || [ "$acc" = 3 ] || acc=0;;
+      *) [ "$acc" = 1 ] || acc=3;;
+    esac
+  fi
   AP_ACC=$acc
   return "$acc"
 }
 
 apply_feature(){ # feature -> 0 已确认 / 1 失败 / 2 无适用项 / 3 未确认
   case "$1" in
-    sf) apply_sf;; smart) apply_smart;; debloat) apply_debloat;; walt) apply_walt;;
+    sf) apply_sf;; smart) apply_smart;; smarton) apply_smart_on;; debloat) apply_debloat;; walt) apply_walt;;
     services) apply_services;; keep) apply_keep;; dex) apply_dex;; logs) apply_logs;;
-    game) apply_game;; cool) apply_cool;;
+    game) apply_game;; cool) apply_cool;; blur) apply_blur;;
     cpufreq)
       # 逐项明细与子进程内计数由 cpufreq.sh 自己写（feature=cpufreq，落 apply.result.log）；
       # 父进程这里按四态补一次计数，保证 apply.last 的 ok/skip/unsure/fail 与实际一致。

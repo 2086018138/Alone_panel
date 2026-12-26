@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.14** (versionCode 214) |
+| 当前版本 | **V2.0.24** (versionCode 200240) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.14.zip](release/Alone_panel-V2.0.14.zip) |
+| 安装包 | [release/Alone_panel-V2.0.24.zip](release/Alone_panel-V2.0.24.zip) |
 
 ---
 
@@ -96,7 +96,7 @@
 ### 10. 可视化面板 · 一切可还原
 - KernelSU 原生 WebUI（不占端口）
 - **Android 视界风格界面**：渐变底 + 悬浮卡片 + 底部悬浮导航（总览 / 性能 / 后台 / 调试）
-- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.12 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；日用/均衡/省电三档及各自说明；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
+- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.24 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；日用/均衡/省电三档及各自说明；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
 - 性能页：温度与温控、游戏满帧 + 降温限频、屏幕刷新率、智能刷新率、精简性能组件（小米）、CPU 升降频反应速度（全部为折叠卡片，默认收起；卡片统一「标题行 + 状态行」两段式）
 - 后台页：后台运行策略、消息白名单、游戏临时保护、精简后台服务、后台应用编译限速
 - 调试页：运行情况（后台服务、自动重启守护、最近一次响应、最近一次还原）、实际效果检查、操作记录（默认收起，点击展开最近 40 条中文操作记录）、日志降噪、版本更新、恢复与还原、关于与免责声明、**赞赏支持**（微信 / 支付宝原始收款码，仅静态展示，不自动扫码、不自动付款）
@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.14/release/Alone_panel-V2.0.14.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.14/Alone_panel-V2.0.14.zip)（仓库内路径 `release/Alone_panel-V2.0.14.zip`）
+2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.24/release/Alone_panel-V2.0.24.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.24/Alone_panel-V2.0.24.zip)（仓库内路径 `release/Alone_panel-V2.0.24.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -184,7 +184,7 @@
 bash build.sh
 ```
 
-`release/Alone_panel-V2.0.14.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.14.zip`。
+`release/Alone_panel-V2.0.24.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.24.zip`。
 
 ---
 
@@ -192,7 +192,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.14 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.24 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -221,6 +221,18 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### V2.0.24
+- **息屏自动降帧**：亮屏判断优先读背光节点，息屏即降到低频档并释放游戏锁帧、进入临时保护；亮屏自动恢复
+- **日常智能帧率**：静止画面自动降帧、滑动升回最高，只动 `is_smart_fps` 一项，可随时关闭
+- **游戏内防压帧**：统一关闭系统降帧闸（静止降帧、触摸 idle 自动模式、最高帧自动切换、HAL 自刷新），并清掉 MIUI 温控写入的 `thermal_limit_refresh_rate=60`
+- **日常频率上限按档位对齐**：上限随日用/均衡/省电档位走，被 perflock 顶回后由守护每 30 秒复核对齐；温度自适应在护档与宽档之间切换
+- **合成省电**：关闭窗口模糊、三处动画时长缩放统一降档，减少 surfaceflinger 每帧开销
+- **开机可靠性**：下发前用写探针确认 settings/appops 可写（最多等 60s、连续两轮通过）；未就绪则标记并交由守护在后台等就绪后补执行一次，等待期间持续心跳
+- **日志体积上限**：单文件超过 512KB 自动截断保留最新一半
+- **数据目录权限**：`/data/adb/Alone_panel` 收为 0700，快照与配置仅 root 可读
+- **界面**：文案全部改为客观说明，去掉对话式与第二人称表述；关于页不再重复模块名；长列表改为「管理…」二级勾选页并按已选优先渲染
+- 版本号 V2.0.24（versionCode 200240）
 
 ### V2.0.14
 - **更新通道改为国内镜像**：`update.sh` / `bgjob.sh` 的候选源移除 `raw.githubusercontent.com` 与 `github.com` 直链，改为 jsDelivr CDN（`cdn` / `fastly` / `gcore`）+ `gh-proxy.com` + `ghproxy.net`，检查更新、同步白名单、下载安装包、查看发布页全程国内可达

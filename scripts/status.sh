@@ -90,8 +90,12 @@ D=/dev/cpuctl/dex2oat
 # ---- 缓存：默认 120s；守护进程不再预热，只有面板请求时才生成 ----
 CACHE=$BASE/status.cache
 AP_LAST=$BASE/apply.last
-CACHE_TTL=${STATUS_CACHE_TTL:-120}
-case "$CACHE_TTL" in ''|*[!0-9]*) CACHE_TTL=120;; esac
+CACHE_TTL=${STATUS_CACHE_TTL:-300}
+case "$CACHE_TTL" in ''|*[!0-9]*) CACHE_TTL=300;; esac
+# 缓存过期后可以先用旧数据顶上（面板秒开），超过这个秒数才必须同步重算
+CACHE_STALE_MAX=${STATUS_STALE_MAX:-1200}
+case "$CACHE_STALE_MAX" in ''|*[!0-9]*) CACHE_STALE_MAX=1200;; esac
+WANT=$BASE/status.want
 # 缓存尾部占位标记：缓存只存昂贵且 120s 内可接受的静态部分，实时块每次现算
 HLIVE_MARK=',"__live__":0}'
 cache_valid(){
@@ -144,8 +148,21 @@ live_state_json(){
 }
 if [ "${1:-}" = "--emit" ]; then
   : # 直接生成，不走缓存
-elif [ "${FORCE_FRESH:-0}" = 1 ] || ! cache_valid; then
+elif [ "${FORCE_FRESH:-0}" = 1 ]; then
   sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
+elif ! cache_valid; then
+  # 缓存过期：面板要秒开，所以先把上一份直接回给 WebUI，重建交给守护进程
+  # （留 status.want 标记，由常驻的 daemon 消费；子进程不受 WebUI exec 生命周期影响）。
+  # 只有缓存缺失或过期太久才在这里同步重算，避免面板一直看几十分钟前的数据。
+  _age=0
+  if [ -s "$CACHE" ]; then
+    _age=$(( $(date +%s) - $(stat -c %Y "$CACHE" 2>/dev/null || echo 0) ))
+  fi
+  if [ -s "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null && [ "$_age" -lt "$CACHE_STALE_MAX" ]; then
+    date +%s > "$WANT" 2>/dev/null
+  else
+    sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
+  fi
 fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null; then
   # 去掉缓存尾部的占位块，接上本次实算的实时块
@@ -223,7 +240,8 @@ truth_load(){
   # sf：peak 等于当前期望（auto→设备最高；否则用户选定的 SF_RATE）视为基座已下发
   case "$S_PEAK" in
     null|'') ;;
-    *) if [ "$S_PEAK" = "$(sf_rate_expect)" ]; then T_SF=1; else T_SF=0; fi;;
+    *) _mne=$(sf_min_expect)
+       if [ "$S_PEAK" = "$(sf_rate_expect)" ] && { [ -z "$_mne" ] || [ "$S_MIN" = "$_mne" ]; }; then T_SF=1; else T_SF=0; fi;;
   esac
   # smart：智能刷新关闭才算本功能生效
   case "$S_SMARTFPS" in null|'') ;; 0) T_SMART=1;; *) T_SMART=0;; esac
@@ -394,23 +412,37 @@ flive_json(){
     "$(jnum "$T_SF")" "$(jnum "$T_SMART")" "$(jnum "$do_")" "$(jnum "$walt_live")" "$(jnum "$wo")" \
     "$(jnum "$T_KEEP")" "$(jnum "$do2")" "$(jnum "$lo")" "$(jnum "$T_GAME")" "$(jnum "$T_COOL")"
 }
+# 本机真实可用频率档位（降序 JSON 数组）：页面下拉由它生成，不写死某一机型的数值
+jfreq(){
+  _d="/sys/devices/system/cpu/cpufreq/policy$1"
+  _a=$(cat "$_d/scaling_available_frequencies" 2>/dev/null)
+  [ -n "$_a" ] || _a=$(cat "$_d/available_frequencies" 2>/dev/null)
+  printf '%s' "$_a" | awk '{n=0; for(i=NF;i>=1;i--) if($i+0>0) v[++n]=$i+0;
+    printf "["; for(i=1;i<=n;i++) printf "%s%d",(i>1?",":""),v[i]; printf "]"}'
+}
 truth_load
 printf '{'
-printf '"ver":"V2.0.14",'
+printf '"ver":"V2.0.24",'
 printf '"profile":"%s",' "$PROFILE"
+printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"
-printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s},' \
-  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s},' \
+  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")"
 printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
   "$(jnum "$COOL_MAX")" "$(jnum "$COOL_MID")" "$P6_MAX" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
   "$P0_MAX" "$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)" \
   "$(jbit "$([ "$_ig" = 1 ] && [ "$P6_MAX" = "$(cool_big_now)" ] && echo 1 || echo 0)")" \
   "$(jnum "${COOL_AUTO:-1}")" "$(cool_step)" "$(jnum "${COOL_HOT_MAX:-2841600}")" "$(jnum "${COOL_HOT_MID:-2227200}")" "$(jnum "${COOL_HOT_TEMP:-88000}")" "$(jnum "${COOL_COOL_TEMP:-82000}")" "$(jnum "$(cpu_temp_max)")"
-printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s","rate":"%s","game_max":"%s","rates":[%s]},' \
+printf '"freqs":{"p6":%s,"p0":%s},' "$(jfreq 6)" "$(jfreq 0)"
+printf '"cap":{"big":%s,"mid":%s,"big_now":"%s","mid_now":"%s","active":%s},' \
+  "$(jnum "${CAP_MAX:-0}")" "$(jnum "${CAP_MID:-0}")" \
+  "$(cap_big_now)" "$(cap_mid_now)" \
+  "$(jbit "$([ "${_ig:-0}" = 1 ] && echo 0 || echo 1)")"
+printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s","rate":"%s","game_max":"%s","sleep_fps":"%s","force":"%s","rates":[%s]},' \
   "$S_PEAK" "$S_MIN" "$S_PLUGIN" "$S_USER" "$S_MIUI" \
   "$SF_FPS" "$SF_RES" "$(pref_norm)" "$(match_pref)" \
-  "${SF_RATE:-auto}" "$(sf_game_max)" "$(printf '%s' "$SF_RATES" | tr ' ' ',' | sed 's/,$//')"
+  "${SF_RATE:-auto}" "$(sf_game_max)" "${SLEEP_FPS:-0}" "${SF_FORCE:-0}" "$(printf '%s' "$SF_RATES" | tr ' ' ',' | sed 's/,$//')"
 printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s"},' \
   "$(jarr "$(pm_json "$GAME_PKGS")")" "$(json_escape "$FG")" \
   "$GAME_OVR" "$(gp_c debug.graphics.game_default_frame_rate.disabled)"

@@ -187,8 +187,8 @@ undo_line(){ # kind key value
       rec skip "$key" "invalid-value"; N_SKIP=$((N_SKIP + 1)); return 0;;
   esac
   case "$k" in
-    setting_sys|setting_sec)
-      ns=system; [ "$k" = setting_sec ] && ns=secure
+    setting_sys|setting_sec|setting_global)
+      ns=system; [ "$k" = setting_sec ] && ns=secure; [ "$k" = setting_global ] && ns=global
       if [ -z "$v" ] || [ "$v" = null ]; then w settings delete "$ns" "$key"
       else w settings put "$ns" "$key" "$v"; fi
       cur=$(wq settings get "$ns" "$key")
@@ -315,7 +315,7 @@ undo_line(){ # kind key value
 
 run_snap(){
   if [ -d "$SNAP" ]; then
-    for f in game cool cpufreq logs dex keep services walt debloat smart sf; do
+    for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
       file=$SNAP/$f.kv
       [ -f "$file" ] || { rec skip "$f" "无快照"; continue; }
       while IFS="$TAB" read -r _f k key v; do

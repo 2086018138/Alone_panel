@@ -27,6 +27,38 @@ dumpsys(){ command dumpsys "$@" </dev/null; }
 
 log(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
 
+# 日志体积上限：单文件超过 LOG_MAX_KB(默认512) 时截断保留最新一半，防止无限增长。
+# 只在守护心跳里调用（每轮一次），不在每条日志后调用，避免每行都 fork 一次 wc。
+LOG_MAX_KB=${LOG_MAX_KB:-512}
+log_trim(){ # [file]
+  local f=${1:-$LOG} sz lim
+  [ -f "$f" ] || return 0
+  sz=$(wc -c < "$f" 2>/dev/null) || return 0
+  case "$sz" in ''|*[!0-9]*) return 0;; esac
+  lim=$((LOG_MAX_KB * 1024))
+  [ "$sz" -le "$lim" ] && return 0
+  tail -c $((lim / 2)) "$f" > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f" 2>/dev/null || return 0
+  printf '[%s] log trimmed: %s 超过 %sKB，保留最新 %s 字节\n' \
+    "$(date '+%m-%d %H:%M:%S')" "$f" "$LOG_MAX_KB" "$((lim / 2))" >> "$f" 2>/dev/null
+  return 0
+}
+
+# 系统写路径就绪探针：开机早期 settings/appops 未 publish 时，写入会把
+# "Failure calling service" 写进 stdout 而退出码仍为 0，只看退出码会误判成功。
+# 判据一律用回读，不用退出码。
+svc_write_ready(){
+  local v
+  [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ] || return 1
+  settings put global alone_boot_probe 1 >/dev/null 2>&1
+  v=$(settings get global alone_boot_probe 2>&1)
+  settings delete global alone_boot_probe >/dev/null 2>&1
+  [ "$v" = "1" ] || return 1
+  v=$(cmd appops get com.android.shell RUN_IN_BACKGROUND 2>&1)
+  case "$v" in *"Failure calling service"*|*"Failed transaction"*|*"Exception"*|*"Error"*) return 1;; esac
+  case "$(printf '%s\n' "$v" | awk 'NF{print $NF}' | tail -1)" in allow|ignore|deny|default) ;; *) return 1;; esac
+  return 0
+}
+
 # ---- 真实进程判定：全模块唯一实现 ----
 # 只认 /proc 事实（pid 数字有效 + 进程存在 + 非僵尸 + 命令行指向自己的脚本
 # + 可选启动时间戳一致），不信任 pid 文件内容本身。
@@ -355,7 +387,7 @@ key_cn(){ case "$1" in
   F_SF) echo 刷新率策略;; F_SMART) echo 帧率匹配;; F_DEBLOAT) echo 性能组件精简;;
   F_WALT) echo WALT调频缓冲;; F_SERVICES) echo 后台服务精简;; F_KEEPALIVE) echo 消息白名单;;
   F_DEX2OAT) echo 编译降权;; F_LOGS) echo 日志降噪;; F_GAME) echo 游戏锁帧;;
-  F_COOL) echo 温控限频;; F_CPUFREQ) echo CPU频率调试;; COOL_AUTO) echo 温度自适应;;
+  F_COOL) echo 温控限频;; F_CPUFREQ) echo CPU频率调试;; F_BLUR) echo 合成省电;; CAP_MAX) echo 日常大核上限;; CAP_MID) echo 日常中核上限;; COOL_AUTO) echo 温度自适应;;
   F_CPULOCK) echo 持续重写锁定;; F_CPULOCK_AGGR) echo 激进抢占模式;;
   WALT_UP) echo WALT升频缓冲;; WALT_DOWN) echo WALT降频缓冲;;
   COOL_MAX) echo 游戏大核上限;; COOL_MID) echo 游戏中核上限;;
@@ -379,16 +411,20 @@ F_LOGS=1
 F_GAME=1
 F_COOL=1
 F_CPUFREQ=0
+F_BLUR=0
+ANIM_SCALE=0.5
 F_CPULOCK=0
 F_CPULOCK_AGGR=0
 CPUFREQ_SHOW=0
 TEMP_ALERT=80
 PROFILE=daily
 SF_RATE=auto
-COOL_MAX=3513600
-COOL_MID=2745600
+COOL_MAX=0
+COOL_MID=0
 COOL_AUTO=1
 COOL_HOT_MAX=2841600
+CAP_MAX=0
+CAP_MID=0
 COOL_HOT_MID=2227200
 COOL_HOT_TEMP=88000
 COOL_COOL_TEMP=82000
@@ -397,6 +433,8 @@ WALT_DOWN=20000
 DEX_SHARES=256
 DEX_IDLE=1
 DEX_UCLAMP=50
+DAEMON_FG_NAP=6
+DAEMON_IDLE_NAP=10
 LOGD_SIZE=256K
 DEBLOAT_PKGS="com.xiaomi.joyose"
 SERVICES_PKGS="com.miui.bugreport com.xiaomi.simactivate.service"
@@ -414,9 +452,25 @@ load_conf(){
   . "$CONF"
   [ -n "$PROFILE" ] || PROFILE=daily
   [ -n "${SF_RATE:-}" ] || SF_RATE=auto
-  [ -n "$COOL_MID" ] || COOL_MID=2227200
+  # 游戏上限：0 = 不额外限制（平台 perflock 只允许向下设，向上写不上去）
+  case "${COOL_MAX:-}" in ''|*[!0-9]*) COOL_MAX=0;; esac
+  case "${COOL_MID:-}" in ''|*[!0-9]*) COOL_MID=0;; esac
+  # 一次性迁移：旧版会把档位的游戏上限写进配置，导致切省电档后打游戏被压频。
+  # 新版改为游戏上限独立，这里把历史遗留值清零一次，之后由面板单独设定。
+  if [ "${COOL_INDEP:-0}" != 1 ]; then
+    COOL_MAX=0; COOL_MID=0; COOL_INDEP=1
+    sed -i 's/^COOL_MAX=.*/COOL_MAX=0/;s/^COOL_MID=.*/COOL_MID=0/' "$CONF" 2>/dev/null
+    if grep -q '^COOL_INDEP=' "$CONF" 2>/dev/null; then
+      sed -i 's/^COOL_INDEP=.*/COOL_INDEP=1/' "$CONF" 2>/dev/null
+    else
+      printf 'COOL_INDEP=1\n' >> "$CONF" 2>/dev/null
+    fi
+  fi
   [ -n "$COOL_AUTO" ] || COOL_AUTO=1
   [ -n "$COOL_HOT_MAX" ] || COOL_HOT_MAX=2841600
+  # 日常（非游戏）大/中核上限：0 表示不限制，跟随硬件最大
+  case "${CAP_MAX:-}" in ''|*[!0-9]*) CAP_MAX=0;; esac
+  case "${CAP_MID:-}" in ''|*[!0-9]*) CAP_MID=0;; esac
   [ -n "$COOL_HOT_MID" ] || COOL_HOT_MID=2227200
   [ -n "$COOL_HOT_TEMP" ] || COOL_HOT_TEMP=88000
   [ -n "$COOL_COOL_TEMP" ] || COOL_COOL_TEMP=82000
@@ -435,10 +489,15 @@ load_conf(){
   case "$GAME_TEMP_ON" in 0|1) ;; *) GAME_TEMP_ON=1;; esac
   case "$GAME_TEMP_MIN" in ''|*[!0-9]*) GAME_TEMP_MIN=10;; esac
   [ -n "$F_CPUFREQ" ] || F_CPUFREQ=0
+  [ -n "$F_BLUR" ] || F_BLUR=0
+  case "${ANIM_SCALE:-}" in 0.5|0.75|1) ;; *) ANIM_SCALE=0.5;; esac
   [ -n "$F_CPULOCK" ] || F_CPULOCK=0
   [ -n "$F_CPULOCK_AGGR" ] || F_CPULOCK_AGGR=0
   [ -n "$CPUFREQ_SHOW" ] || CPUFREQ_SHOW=0
   [ -n "$TEMP_ALERT" ] || TEMP_ALERT=80
+  # 守护巡检节奏（老配置没有这两键：前台缺省 6s、息屏缺省 10s）
+  case "${DAEMON_FG_NAP:-}" in ''|*[!0-9]*|0) DAEMON_FG_NAP=6;; esac
+  case "${DAEMON_IDLE_NAP:-}" in ''|*[!0-9]*|0) DAEMON_IDLE_NAP=10;; esac
 }
 
 conf_set(){ # key value(raw line value, lists must be pre-quoted)
@@ -608,6 +667,7 @@ sf_rates(){
 # 设备最高刷新率（游戏内用）；读不到时退回 120
 sf_game_max(){ local r; r=$(sf_rates); r=${r%% *}; case "$r" in ''|*[!0-9]*) printf '120';; *) printf '%s' "$r";; esac; }
 # 日常（非游戏）期望的 peak：auto → 设备最高；否则用户选定的 SF_RATE
+sf_min_expect(){ if [ -z "${SF_RATE:-}" ] || [ "${SF_RATE:-auto}" = auto ]; then return 0; fi; printf '%s' "$SF_RATE"; } # 空=应为 null（自适应不钉下限）
 sf_rate_expect(){ if [ -z "${SF_RATE:-}" ] || [ "${SF_RATE:-auto}" = auto ]; then sf_game_max; else printf '%s' "$SF_RATE"; fi; }
 # 帧率转整数（兼容 120 / 120.0 / 120.00），解析失败返回 1
 sf_fps_int(){
@@ -847,11 +907,26 @@ fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | awk '{print $3}'
 # 温控档位：wide（配置的宽档）/ guard（温度护档）
 cool_step(){ cat "$BASE/cool.step" 2>/dev/null || echo wide; }
 # 护档不得高于宽档（例如均衡/省电档的宽档本来就比护档低）
+# 把目标频率对齐到该簇实际可用的最高档（<=目标），避免写进不存在的频率
+cap_align(){ # policy dir, target
+  local d="$1" t="$2" f best=0 cm
+  [ -d "$d" ] || { printf '%s' "$t"; return 0; }
+  for f in $(cat "$d/scaling_available_frequencies" 2>/dev/null); do
+    case "$f" in ''|*[!0-9]*) continue;; esac
+    [ "$f" -le "$t" ] && [ "$f" -gt "$best" ] && best=$f
+  done
+  if [ "$best" -gt 0 ]; then printf '%s' "$best"; return 0; fi
+  cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
+  case "$cm" in ''|*[!0-9]*) printf '%s' "$t";; *) printf '%s' "$cm";; esac
+}
+cap_big_now(){ case "${CAP_MAX:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align /sys/devices/system/cpu/cpufreq/policy6 "$CAP_MAX";; esac; }
+cap_mid_now(){ case "${CAP_MID:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align /sys/devices/system/cpu/cpufreq/policy0 "$CAP_MID";; esac; }
 cool_big_now(){
-  if [ "$(cool_step)" = guard ] && [ "$COOL_HOT_MAX" -lt "$COOL_MAX" ]; then echo "$COOL_HOT_MAX"; else echo "$COOL_MAX"; fi
+  # COOL_MAX=0 表示常态不额外限制；护档只要设了温度上限就照常生效
+  if [ "$(cool_step)" = guard ] && [ "${COOL_HOT_MAX:-0}" -gt 0 ]; then echo "$COOL_HOT_MAX"; else echo "${COOL_MAX:-0}"; fi
 }
 cool_mid_now(){
-  if [ "$(cool_step)" = guard ] && [ "$COOL_HOT_MID" -lt "$COOL_MID" ]; then echo "$COOL_HOT_MID"; else echo "$COOL_MID"; fi
+  if [ "$(cool_step)" = guard ] && [ "${COOL_HOT_MID:-0}" -gt 0 ]; then echo "$COOL_HOT_MID"; else echo "${COOL_MID:-0}"; fi
 }
 cool_set_step(){ printf '%s\n' "$1" > "$BASE/cool.step.tmp" 2>/dev/null && mv "$BASE/cool.step.tmp" "$BASE/cool.step"; }
 # CPU 热区节点缓存：首次发现后只读常用节点，避免每次扫描全部 thermal_zone

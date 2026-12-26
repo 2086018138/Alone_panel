@@ -40,6 +40,7 @@ rst_rev(){ awk '{l[NR]=$0} END{for(i=NR;i>0;i--) print l[i]}' "$1" 2>/dev/null; 
 rst_put_setting(){ # namespace key value
   local _ns="$1" _key="$2" _v="$3" _i=0 _cur="" _wr=0 _readbad=0 _kind=setting_sys
   [ "$_ns" = secure ] && _kind=setting_sec
+  [ "$_ns" = global ] && _kind=setting_global
   RST_PUT_UNSURE=0
   while [ "$_i" -lt 3 ]; do
     _wr=0
@@ -73,8 +74,8 @@ restore_line(){ # feature kind key value -> 0 已写入 / 1 写入失败 / 2 跳
       return 2;;
   esac
   case "$k" in
-    setting_sys|setting_sec)
-      ns=system; [ "$k" = setting_sec ] && ns=secure
+    setting_sys|setting_sec|setting_global)
+      ns=system; [ "$k" = setting_sec ] && ns=secure; [ "$k" = setting_global ] && ns=global
       if ! rst_put_setting "$ns" "$key" "$v"; then
         # 回读通道不可用时不判失败：写入动作已发出，交给 rst_verify 记「不可判定」
         if [ "${RST_PUT_UNSURE:-0}" = 1 ]; then RST_DETAIL="已发出写入，但回读通道不可用"
@@ -129,8 +130,8 @@ restore_line(){ # feature kind key value -> 0 已写入 / 1 写入失败 / 2 跳
 rst_read_state(){ # kind key
   local k="$1" key="$2" out v ns p op
   case "$k" in
-    setting_sys|setting_sec)
-      ns=system; [ "$k" = setting_sec ] && ns=secure
+    setting_sys|setting_sec|setting_global)
+      ns=system; [ "$k" = setting_sec ] && ns=secure; [ "$k" = setting_global ] && ns=global
       if out=$(sget "$ns" "$key"); then
         [ "$out" = null ] && out=''
         printf 'v:%s' "$out"
@@ -167,7 +168,7 @@ rst_expect(){ # kind value
     # settings 删除后的真值：rst_read_state 把 settings get 的 "null" 归一成空串，
     # 所以期望值也必须把 null 归一成空串，否则 min_refresh_rate 这类「原值不存在」
     # 的快照行永远对不上（3 轮轮询仍不等 → 误判 fail）。
-    setting_sys|setting_sec) case "$2" in ''|null) printf '';; *) printf '%s' "$2";; esac ;;
+    setting_sys|setting_sec|setting_global) case "$2" in ''|null) printf '';; *) printf '%s' "$2";; esac ;;
     displaymode) case "$2" in ''|null) printf 'null';; *) printf '%s' "$2";; esac ;;
     *) printf '%s' "$2" ;;
   esac
@@ -263,7 +264,14 @@ rst_pm_check(){ # pkg value -> 0/1/2/3；设置 RST_DETAIL / RST_KEEP / RST_NOOP
     st=$(pm_read_state "$p")
     case "$st" in
       v:1)
-        RST_DETAIL="已启用并回读确认（不在禁用列表）"
+        # pm enable 只把包移出禁用列表，不会清 force-stop 留下的 stopped 标记
+        # （本机没有 cmd package set-stopped-state，disable-user→enable 也不清）。
+        # 标记在时隐式广播/后台自启仍会被拦，得等系统显式拉起一次才恢复，所以文案要写明。
+        case "$(dumpsys package "$p" 2>/dev/null | grep -m1 -o 'stopped=true')" in
+          stopped=true) RST_DETAIL="已启用并回读确认（系统仍带 stopped 标记：隐式广播要等系统重新拉起后才恢复）"
+                        RST_STOPPED=$(( ${RST_STOPPED:-0} + 1 ));;
+          *) RST_DETAIL="已启用并回读确认（不在禁用列表）";;
+        esac
         return 0;;
       v:absent)
         RST_DETAIL="已发出启用，但包已不存在，无法确认"
@@ -511,7 +519,7 @@ restore_pkg(){ # feature pkg -> 同上返回码
 restore_all_write(){
   local f file rev ff k key v rc srcf
   : > "$PEND" 2>/dev/null
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
     file="$SNAP/$f.kv"
     if [ ! -f "$file" ]; then
       log "restore $f: no snapshot"
@@ -638,7 +646,7 @@ restore_all_verified(){
   RST_NOOP=0
   : > "$RS_LOG" 2>/dev/null
   rm -f "$PEND" "$PEND.next"
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
     rm -f "$SNAP/.$f.oks" "$SNAP/.$f.drops" "$SNAP/.$f.rev"
   done
   restore_all_write
@@ -676,7 +684,7 @@ restore_all_verified(){
     done < "$PEND"
   fi
   # 清理快照：只删已回读确认的行（按行，不整文件），其余保留供下次重试
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
     rst_snap_prune "$SNAP/$f.kv" "$SNAP/.$f.oks"
     rst_snap_prune "$SNAP/$f.kv" "$SNAP/.$f.drops"
     [ -f "$SNAP/$f.kv" ] && [ ! -s "$SNAP/$f.kv" ] && rm -f "$SNAP/$f.kv"
