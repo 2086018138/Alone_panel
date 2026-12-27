@@ -14,7 +14,14 @@ STATE=$UNDO/state
 SNAP=$STATE/snap
 CONF=$STATE/config.conf
 OUT=/data/adb/Alone_panel_uninstall_result.log
-BB=/data/adb/ksu/bin/busybox
+find_busybox(){
+  for p in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox \
+           /data/adb/modules/busybox-ndk/system/bin/busybox /system/bin/busybox /system/xbin/busybox; do
+    [ -x "$p" ] && { printf '%s' "$p"; return 0; }
+  done
+  printf 'busybox'
+}
+BB=$(find_busybox)
 RP=/data/adb/ksu/bin/resetprop
 TAB=$(printf '\t')
 T0=$(date +%s)

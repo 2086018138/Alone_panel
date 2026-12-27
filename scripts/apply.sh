@@ -645,7 +645,7 @@ game_temp_fg_game(){
   local fgp
   fgp=$(dumpsys -t 2 window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')
   [ -n "$fgp" ] || return 0
-  list_has "$GAME_PKGS" "$fgp" && printf '%s\n' "$fgp"
+  game_known "$fgp" && printf '%s\n' "$fgp"
   return 0
 }
 game_temp_start(){
@@ -890,7 +890,7 @@ cool_force_one(){
   echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
   ap_item cool sysfscap "$d/scaling_max_freq" "$cap" $?
   ap_acc $?
-  case "$d" in *policy6*) printf '%s\n' "$cap" > "$BASE/cap6.applied" 2>/dev/null;; *policy0*) printf '%s\n' "$cap" > "$BASE/cap0.applied" 2>/dev/null;; esac
+  case "$d" in "$CPUD_BIG") printf '%s\n' "$cap" > "$BASE/cap6.applied" 2>/dev/null;; "$CPUD_MID") printf '%s\n' "$cap" > "$BASE/cap0.applied" 2>/dev/null;; esac
   log "cool: force $d -> $cap kHz (was $cur)"
   return 0
 }
@@ -913,45 +913,45 @@ apply_cool(){
   fi
   # 逐簇判断：只有「这一簇要不限制」或「目标高于当前上限」时才先交还系统。
   # 目标更低时直接压，避免退出游戏后每轮都出现"先松到满频、再压回去"的空转。
-  _cur6=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
-  _cur0=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+  _cur6=$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)
+  _cur0=$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null)
   _lb=$(cat "$BASE/cap6.applied" 2>/dev/null)
   _lm=$(cat "$BASE/cap0.applied" 2>/dev/null)
   if [ "${_bg:-0}" = 0 ] || { [ -n "$_cur6" ] && [ "$_bg" -gt "$_cur6" ]; }; then
     if [ -n "$_lb" ] && [ "$_cur6" = "$_lb" ]; then
-      cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$_cur6"
+      cool_uncap_one "$CPUD_BIG" "$_cur6"
       rm -f "$BASE/cap6.applied" 2>/dev/null
     fi
   fi
   if [ "${_mg:-0}" = 0 ] || { [ -n "$_cur0" ] && [ "$_mg" -gt "$_cur0" ]; }; then
     if [ -n "$_lm" ] && [ "$_cur0" = "$_lm" ]; then
-      cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$_cur0"
+      cool_uncap_one "$CPUD_MID" "$_cur0"
       rm -f "$BASE/cap0.applied" 2>/dev/null
     fi
   fi
-  _hw6=$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)
-  _hw0=$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)
+  _hw6=$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)
+  _hw0=$(cat "$CPUD_MID"/cpuinfo_max_freq 2>/dev/null)
   [ "${_bg:-0}" = 0 ] && _bg="$_hw6"
   [ "${_mg:-0}" = 0 ] && _mg="$_hw0"
   cool_set_step wide
-  snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)"
-  snap_add cool sysfsmax /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq "$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)"
+  snap_add cool sysfsmax "$CPUD_BIG"/scaling_max_freq "$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)"
+  snap_add cool sysfsmax "$CPUD_MID"/scaling_max_freq "$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null)"
   # 大核簇 (cpu6-7) + 中核簇 (cpu0-5)
-  cool_cap_one /sys/devices/system/cpu/cpufreq/policy6 "$_bg" "big-core" "$BASE/cap6.applied"
-  cool_cap_one /sys/devices/system/cpu/cpufreq/policy0 "$_mg" "mid-core" "$BASE/cap0.applied"
+  cool_cap_one "$CPUD_BIG" "$_bg" "big-core" "$BASE/cap6.applied"
+  cool_cap_one "$CPUD_MID" "$_mg" "mid-core" "$BASE/cap0.applied"
   [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "当前上限已不高于目标，未修改系统"
   return "$AP_ACC"
 }
 cool_uncap(){
   local b m lb lm
   AP_ACC=2
-  b=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
-  m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+  b=$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)
+  m=$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null)
   # 只解除本模块自己写过的上限（按 applied 记录比对，配置值切档后已变、不能用来判当前值）
   lb=$(cat "$BASE/cap6.applied" 2>/dev/null)
   lm=$(cat "$BASE/cap0.applied" 2>/dev/null)
-  [ -n "$lb" ] && [ "$b" = "$lb" ] && cool_uncap_one /sys/devices/system/cpu/cpufreq/policy6 "$b"
-  [ -n "$lm" ] && [ "$m" = "$lm" ] && cool_uncap_one /sys/devices/system/cpu/cpufreq/policy0 "$m"
+  [ -n "$lb" ] && [ "$b" = "$lb" ] && cool_uncap_one "$CPUD_BIG" "$b"
+  [ -n "$lm" ] && [ "$m" = "$lm" ] && cool_uncap_one "$CPUD_MID" "$m"
   rm -f "$BASE/cap6.applied" "$BASE/cap0.applied" 2>/dev/null
   cool_set_step wide
   [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "当前上限不归本模块管理，未修改系统"
@@ -970,8 +970,8 @@ cool_adapt(){
   now=$(date +%s)
   if [ "$step" != guard ] && [ "$tm" -ge "$COOL_HOT_TEMP" ]; then
     cool_set_step guard
-    cool_force_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_HOT_MAX"
-    cool_force_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_HOT_MID"
+    cool_force_one "$CPUD_BIG" "$COOL_HOT_MAX"
+    cool_force_one "$CPUD_MID" "$COOL_HOT_MID"
     printf '%s\n' "$now" > "$BASE/cool.last_down" 2>/dev/null
     log "cool: CPU $((tm / 1000)).$((tm % 1000 / 100))C >= HOT($COOL_HOT_TEMP) -> guard (big=$COOL_HOT_MAX mid=$COOL_HOT_MID)"
   elif [ "$step" = guard ] && [ "$tm" -le "$COOL_COOL_TEMP" ]; then
@@ -979,8 +979,8 @@ cool_adapt(){
     case "$last" in ''|*[!0-9]*) last=0;; esac
     if [ $((now - last)) -ge 60 ]; then
       cool_set_step wide
-      cool_force_one /sys/devices/system/cpu/cpufreq/policy6 "$COOL_MAX"
-      cool_force_one /sys/devices/system/cpu/cpufreq/policy0 "$COOL_MID"
+      cool_force_one "$CPUD_BIG" "$COOL_MAX"
+      cool_force_one "$CPUD_MID" "$COOL_MID"
       log "cool: CPU $((tm / 1000)).$((tm % 1000 / 100))C <= COOL($COOL_COOL_TEMP) -> wide (big=$COOL_MAX mid=$COOL_MID)"
     fi
   fi

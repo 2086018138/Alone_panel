@@ -85,8 +85,8 @@ suggest_json(){ # candidates exclude_list
 
 daemon_running(){ [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null && echo 1 || echo 0; }
 
-W0=/sys/devices/system/cpu/cpufreq/policy0/walt
-W6=/sys/devices/system/cpu/cpufreq/policy6/walt
+W0="$CPUD_MID"/walt
+W6="$CPUD_BIG"/walt
 D=$(dex_dir 2>/dev/null); D=${D:-/dev/cpuctl/dex2oat}
 
 batch_load
@@ -117,8 +117,8 @@ printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
 printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s},' \
   "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")"
 printf '"cool":{"cap":%s,"p6_max":"%s","p6_hw":"%s","active":%s},' \
-  "$(jnum "$COOL_MAX")" "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
-  "$(jbit "$([ "$(in_game)" = 1 ] && [ "$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)" = "$COOL_MAX" ] && echo 1 || echo 0)")"
+  "$(jnum "$COOL_MAX")" "$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)" "$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)" \
+  "$(jbit "$([ "$(in_game)" = 1 ] && [ "$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)" = "$COOL_MAX" ] && echo 1 || echo 0)")"
 printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","active":"%s","res":"%s","pref":"%s","match":"%s"},' \
   "$(settings get system peak_refresh_rate)" "$(settings get system min_refresh_rate)" "$(settings get system plugin_refresh_rate)" \
   "$(settings get secure user_refresh_rate)" "$(settings get secure miui_refresh_rate)" \

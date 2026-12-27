@@ -13,6 +13,15 @@ TAB=$(printf '\t')
 NL='
 '
 export PATH=/data/adb/ksu/bin:/system/bin:/system/xbin:/vendor/bin:$PATH
+# 跨机型：簇目录由 caps.sh 探测（探不到退回 policy6 / policy0，保持旧行为）
+. "$MODDIR/scripts/caps.sh"
+CPUD_BIG=$(caps_dir big 2>/dev/null)
+case "$CPUD_BIG" in /*) ;; *) CPUD_BIG=/sys/devices/system/cpu/cpufreq/policy6;; esac
+CPUD_MID=$(caps_dir mid 2>/dev/null)
+case "$CPUD_MID" in /*) ;; *) CPUD_MID=/sys/devices/system/cpu/cpufreq/policy0;; esac
+[ "$CPUD_MID" = "$CPUD_BIG" ] && CPUD_MID=/sys/devices/system/cpu/cpufreq/policy0
+TEMPU=$(caps_temp_unit 2>/dev/null); case "$TEMPU" in ''|*[!0-9]*) TEMPU=1000;; esac
+
 
 # app_process 派生命令的 stdin 保护：settings / cmd / pm / am / dumpsys 都是
 # /system/bin 下的 app_process 包装脚本。当继承的 fd0 是普通文件（restore 的
@@ -173,7 +182,18 @@ oplog(){
 OP_LOCK_F=$BASE/op.lock
 OP_LOCK_D=$BASE/op.lock.d
 OP_INFO=$BASE/op.lock.info
-OP_BB=/data/adb/ksu/bin/busybox
+# busybox 不在固定路径：KernelSU / Magisk / APatch / 自带 busybox 模块 都可能不同
+find_busybox(){
+  local p
+  for p in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox \
+           /data/adb/modules/busybox-ndk/system/bin/busybox /system/bin/busybox /system/xbin/busybox; do
+    [ -x "$p" ] && { printf '%s' "$p"; return 0; }
+  done
+  command -v busybox 2>/dev/null && return 0
+  printf 'busybox'   # 交给 PATH 解析，找不到时由调用方看失败码
+}
+BB=$(find_busybox)
+OP_BB=$BB
 # 仅无 flock 的后备锁用：超过该秒数仍未释放视为残留（防止面板被永久锁死）
 OP_LOCK_STALE_AGE=${OP_LOCK_STALE_AGE:-3600}
 OP_LOCK_HELD=''
@@ -471,9 +491,30 @@ load_conf(){
   # 日常（非游戏）大/中核上限：0 表示不限制，跟随硬件最大
   case "${CAP_MAX:-}" in ''|*[!0-9]*) CAP_MAX=0;; esac
   case "${CAP_MID:-}" in ''|*[!0-9]*) CAP_MID=0;; esac
+  # 换机型迁移：旧配置里是 8 Elite 的绝对值（大核 2.84GHz / 中核 2.23GHz），
+  # 本机峰值不同就按同比例重算，避免把上限写到不存在的档位上。
+  _pb=$(caps_peak big 2>/dev/null); _pm=$(caps_peak mid 2>/dev/null)
+  case "$_pb" in ''|*[!0-9]*) _pb=0;; esac
+  case "$_pm" in ''|*[!0-9]*) _pm=0;; esac
+  if [ "$_pb" -gt 0 ] && [ "$_pb" -ne 4320000 ] && [ "${COOL_HOT_MAX:-0}" = 2841600 ]; then
+    COOL_HOT_MAX=$(caps_pct big 66 2>/dev/null)
+    sed -i "s/^COOL_HOT_MAX=.*/COOL_HOT_MAX=$COOL_HOT_MAX/" "$CONF" 2>/dev/null
+  fi
+  if [ "$_pm" -gt 0 ] && [ "$_pm" -ne 4320000 ] && [ "${COOL_HOT_MID:-0}" = 2227200 ]; then
+    COOL_HOT_MID=$(caps_pct mid 52 2>/dev/null)
+    sed -i "s/^COOL_HOT_MID=.*/COOL_HOT_MID=$COOL_HOT_MID/" "$CONF" 2>/dev/null
+  fi
+  [ -n "$COOL_HOT_MID" ] || COOL_HOT_MID=$(caps_pct mid 52 2>/dev/null)
   [ -n "$COOL_HOT_MID" ] || COOL_HOT_MID=2227200
+  [ -n "$COOL_HOT_MAX" ] || COOL_HOT_MAX=$(caps_pct big 66 2>/dev/null)
+  [ -n "$COOL_HOT_MAX" ] || COOL_HOT_MAX=2841600
+  # 温度阈值内部统一按本机单位：配置里存的是毫摄氏度，机型直接给摄氏度时换算
   [ -n "$COOL_HOT_TEMP" ] || COOL_HOT_TEMP=88000
   [ -n "$COOL_COOL_TEMP" ] || COOL_COOL_TEMP=82000
+  if [ "$TEMPU" = 1 ]; then
+    case "$COOL_HOT_TEMP" in *000) COOL_HOT_TEMP=$((COOL_HOT_TEMP / 1000));; esac
+    case "$COOL_COOL_TEMP" in *000) COOL_COOL_TEMP=$((COOL_COOL_TEMP / 1000));; esac
+  fi
   if [ "$_msgwl_old" = 1 ]; then
     # 旧配置迁移：清除写死的 KEEP_* 列表，消息白名单默认只保留微信
     MSG_WHITELIST="com.tencent.mm"
@@ -903,7 +944,18 @@ valid_token(){ case "$1" in *[!A-Za-z0-9._-]*|'') return 1;; *) return 0;; esac;
 # 旧保活包名快照（仅用于迁移时清理历史配置）
 snap_keep_pkgs(){ [ -f "$SNAP/keep.kv" ] && awk -F'\t' '{split($3,a,"/"); print a[1]}' "$SNAP/keep.kv" | sort -u; }
 # 所有进入 message whitelist / 临时保护快照的包名（用于迁移与还原）
-fg_pkg(){ dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | awk '{print $3}' | cut -d/ -f1; }
+# 前台包名：优先焦点窗口（mCurrentFocus），焦点被系统浮层/状态栏占住时退到
+# mFocusedApp，再退到 ActivityTaskManager 的 mResumedActivity。三条都读不到才返回空。
+fg_pkg(){
+  local d p
+  d=$(dumpsys -t 2 window 2>/dev/null)
+  p=$(printf '%s\n' "$d" | grep -m1 'mCurrentFocus=' | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p')
+  [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
+  p=$(printf '%s\n' "$d" | grep -m1 'mFocusedApp=' | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p')
+  [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
+  dumpsys -t 2 activity activities 2>/dev/null | grep -m1 'mResumedActivity' \
+    | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p'
+}
 # 温控档位：wide（配置的宽档）/ guard（温度护档）
 cool_step(){ cat "$BASE/cool.step" 2>/dev/null || echo wide; }
 # 护档不得高于宽档（例如均衡/省电档的宽档本来就比护档低）
@@ -919,8 +971,8 @@ cap_align(){ # policy dir, target
   cm=$(cat "$d/cpuinfo_max_freq" 2>/dev/null)
   case "$cm" in ''|*[!0-9]*) printf '%s' "$t";; *) printf '%s' "$cm";; esac
 }
-cap_big_now(){ case "${CAP_MAX:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align /sys/devices/system/cpu/cpufreq/policy6 "$CAP_MAX";; esac; }
-cap_mid_now(){ case "${CAP_MID:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align /sys/devices/system/cpu/cpufreq/policy0 "$CAP_MID";; esac; }
+cap_big_now(){ case "${CAP_MAX:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align "$CPUD_BIG" "$CAP_MAX";; esac; }
+cap_mid_now(){ case "${CAP_MID:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align "$CPUD_MID" "$CAP_MID";; esac; }
 cool_big_now(){
   # COOL_MAX=0 表示常态不额外限制；护档只要设了温度上限就照常生效
   if [ "$(cool_step)" = guard ] && [ "${COOL_HOT_MAX:-0}" -gt 0 ]; then echo "$COOL_HOT_MAX"; else echo "${COOL_MAX:-0}"; fi
@@ -971,7 +1023,34 @@ device_name(){
   printf 'Android'
 }
 json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-in_game(){ list_has "$GAME_PKGS" "$(fg_pkg)" && echo 1 || echo 0; }
+# 内置游戏清单：面板勾选的 GAME_PKGS 之外，再认 data/games.list 里的大名单（一行一个包名）
+GAMES_FILE=$MODDIR/data/games.list
+GAMES_EXT=''
+if [ -s "$GAMES_FILE" ]; then
+  GAMES_EXT=$(grep -v '^[#[:space:]]*$' "$GAMES_FILE" 2>/dev/null | grep -v '^#' | tr '/' ' ' | tr '\n' ' ')
+fi
+game_known(){ # pkg -> 0 命中（勾选清单或内置清单）
+  list_has "$GAME_PKGS" "$1" && return 0
+  [ -n "$GAMES_EXT" ] && list_has "$GAMES_EXT" "$1" && return 0
+  return 1
+}
+in_game(){ game_known "$(fg_pkg)" && echo 1 || echo 0; }
+
+# 游戏进程轻量探测：/proc/pid/comm 只保留 15 字符，pidof 用全包名会永远匹配不到
+# （com.tencent.tmgp.sgame -> com.tencent.tmg），所以按包名前 15 字符建表再撞 ps 的 NAME。
+GAMES_COMM=$BASE/games.comm
+game_comm_file(){
+  if [ -s "$GAMES_COMM" ] && [ -s "$GAMES_FILE" ] \
+     && [ ! "$GAMES_FILE" -nt "$GAMES_COMM" ]; then return 0; fi
+  { for __p in $GAME_PKGS $GAMES_EXT; do printf '%s\n' "$__p" | cut -c1-15; done; } \
+    | grep -v '^$' | sort -u > "$GAMES_COMM.tmp" 2>/dev/null \
+    && mv -f "$GAMES_COMM.tmp" "$GAMES_COMM" 2>/dev/null
+  [ -s "$GAMES_COMM" ]
+}
+game_proc_running(){
+  game_comm_file || return 1
+  ps -A -o NAME 2>/dev/null | grep -qF -f "$GAMES_COMM"
+}
 valid_list(){ local t; for t in $1; do valid_token "$t" || return 1; done; return 0; }
 list_has(){ case " $1 " in *" $2 "*) return 0;; *) return 1;; esac; }
 list_add(){ list_has "$1" "$2" && printf '%s' "$1" || printf '%s %s' "$1" "$2"; }

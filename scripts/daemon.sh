@@ -131,7 +131,7 @@ screen_awake(){
 # 每 10 轮用真实电源状态复核一次，避免个别机型熄屏后背光值不为 0 导致长期误判亮屏
 screen_awake_hard(){ dumpsys -t 2 power 2>/dev/null | grep -m1 'mWakefulness=' | grep -q 'Awake' && echo 1 || echo 0; }
 # 只读取当前焦点窗口包名：grep -m1 提前结束，CPU 开销远低于完整 dumpsys
-focus_pkg(){ dumpsys -t 2 window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p'; }
+focus_pkg(){ fg_pkg; }
 # 息屏刷新率：息屏时把上限压到 SLEEP_FPS，亮屏恢复日常档位。
 # 只在状态切换时写一次（幂等），不改 min_refresh_rate，避免触发显示模式切换。
 sleep_fps_apply(){ # 1=息屏 0=亮屏恢复
@@ -173,11 +173,7 @@ while :; do
   fi
   # 游戏进程轻量探测：pidof 只读 /proc，开销比 dumpsys window 低两个量级。
   # 没有游戏进程在跑时不再每轮 dumpsys，只每 10 轮兜底一次。
-  gr=0
-  for _gp in $GAME_PKGS; do
-    [ -n "$(pidof "$_gp" 2>/dev/null)" ] && { gr=1; break; }
-  done
-  if [ "$gr" = 1 ] || [ $((n % 10)) = 0 ]; then fg=$(focus_pkg); else fg=''; fi
+  if game_proc_running || [ $((n % 10)) = 0 ]; then fg=$(focus_pkg); else fg=''; fi
   # 前台为空时确认屏幕状态；另外每 ~30s 低频校验一次，避免息屏后空转。
   # 复核轮（n%10=0）用 dumpsys 真值，其余轮用背光节点（轻量）。
   if [ -z "$fg" ] || [ $((n % 10)) = 0 ]; then
@@ -202,10 +198,12 @@ while :; do
   fi
   # --- game detect / lock ---
   if [ "$F_GAME" = 1 ]; then
-    if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
+    if [ -n "$fg" ] && game_known "$fg"; then
       miss=0
       if [ "$fg" != "$last_game" ]; then
         log "game detected: $fg -> lock $(sf_game_max)"
+        printf '%s %s\n' "$fg" "$(date +%s)" > "$BASE/daemon.game.tmp" 2>/dev/null \
+          && mv -f "$BASE/daemon.game.tmp" "$BASE/daemon.game" 2>/dev/null
         last_game=$fg
         [ "$F_SF" = 1 ] && apply_sf
         apply_cool
@@ -223,8 +221,8 @@ while :; do
       fi
       if [ "$F_COOL" = 1 ]; then
         bg=$(cool_big_now); mg=$(cool_mid_now)
-        c=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
-        m=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+        c=$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)
+        m=$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null)
         need=0
         case "$c" in ''|*[!0-9]*) ;; *) [ "$c" -gt "$bg" ] && need=1;; esac
         case "$m" in ''|*[!0-9]*) ;; *) [ "$m" -gt "$mg" ] && need=1;; esac
@@ -258,7 +256,7 @@ while :; do
   if [ $((n % 10)) = 0 ]; then
     if [ "$F_SF" = 1 ]; then
       _pl=$(sget system plugin_refresh_rate); _tl=$(sget system thermal_limit_refresh_rate)
-      if [ -n "$fg" ] && list_has "$GAME_PKGS" "$fg"; then
+      if [ -n "$fg" ] && game_known "$fg"; then
         _gm=$(sf_game_max)
         { [ "$(sf_fps_int)" != "$_gm" ] || { [ -n "$_pl" ] && [ "$_pl" != "$_gm" ]; } || { [ -n "$_tl" ] && [ "$_tl" != "0" ]; }; } && apply_sf
       else
@@ -275,14 +273,14 @@ while :; do
       fi
     fi
     if [ "$F_WALT" = 1 ]; then
-      [ "$(cat /sys/devices/system/cpu/cpufreq/policy0/walt/up_rate_limit_us 2>/dev/null)" = "$WALT_UP" ] || apply_walt
+      [ "$(cat "$CPUD_MID"/walt/up_rate_limit_us 2>/dev/null)" = "$WALT_UP" ] || apply_walt
     fi
     # 日常上限漂移复核：perfd/perflock 会把 scaling_max_freq 顶回去，每 ~30s 对一次
     if [ "$F_COOL" = 1 ] && [ -z "$last_game" ]; then
       _cb=$(cap_big_now); _cm=$(cap_mid_now)
       _needcap=0
-      case "$_cb" in ''|0) ;; *) _cur6=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null); case "$_cur6" in ''|*[!0-9]*) ;; *) [ "$_cur6" -gt "$_cb" ] && _needcap=1;; esac;; esac
-      case "$_cm" in ''|0) ;; *) _cur0=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null); case "$_cur0" in ''|*[!0-9]*) ;; *) [ "$_cur0" -gt "$_cm" ] && _needcap=1;; esac;; esac
+      case "$_cb" in ''|0) ;; *) _cur6=$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null); case "$_cur6" in ''|*[!0-9]*) ;; *) [ "$_cur6" -gt "$_cb" ] && _needcap=1;; esac;; esac
+      case "$_cm" in ''|0) ;; *) _cur0=$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null); case "$_cur0" in ''|*[!0-9]*) ;; *) [ "$_cur0" -gt "$_cm" ] && _needcap=1;; esac;; esac
       [ "$_needcap" = 1 ] && apply_cool
     fi
     if [ "$F_DEX2OAT" = 1 ]; then

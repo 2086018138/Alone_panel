@@ -83,8 +83,8 @@ msgwl_json(){
 
 daemon_running(){ daemon_alive && echo 1 || echo 0; }
 
-W0=/sys/devices/system/cpu/cpufreq/policy0/walt
-W6=/sys/devices/system/cpu/cpufreq/policy6/walt
+W0="$CPUD_MID"/walt
+W6="$CPUD_BIG"/walt
 D=/dev/cpuctl/dex2oat
 
 # ---- 缓存：默认 120s；守护进程不再预热，只有面板请求时才生成 ----
@@ -207,15 +207,22 @@ $(settings list secure 2>/dev/null)
 EOF
 }
 load_status_settings
-FG=$(dumpsys -t 2 window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^/ ]*\)\/.*/\1/p')
-_ig=0; list_has "$GAME_PKGS" "$FG" && _ig=1
+FG=$(fg_pkg)
+_ig=0; game_known "$FG" && _ig=1
+# 守护记下的"上次进入游戏"：读了才能在没有游戏在前台时验证识别是否生效
+GL_PKG=''; GL_AGE=null
+if [ -s "$BASE/daemon.game" ]; then
+  _gp1=''; _gp2=''
+  read -r _gp1 _gp2 < "$BASE/daemon.game" 2>/dev/null
+  case "$_gp2" in ''|*[!0-9]*) ;; *) GL_PKG=${_gp1:-}; GL_AGE=$(( $(date +%s) - _gp2 )); [ "$GL_AGE" -lt 0 ] && GL_AGE=0;; esac
+fi
 SF_LINE=$(sf_active_line)
 SF_FPS=$(printf '%s' "$SF_LINE" | grep -oE 'vsyncRate=[0-9.]+' | head -1 | cut -d= -f2)
 SF_RATES=$(sf_rates)
 SF_RES=$(printf '%s' "$SF_LINE" | grep -oE 'resolution=[0-9]+x[0-9]+' | head -1 | cut -d= -f2)
 
-P6_MAX=$(cat /sys/devices/system/cpu/cpufreq/policy6/scaling_max_freq 2>/dev/null)
-P0_MAX=$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq 2>/dev/null)
+P6_MAX=$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)
+P0_MAX=$(cat "$CPUD_MID"/scaling_max_freq 2>/dev/null)
 # 共享只读采样：walt/dex/game 的真值与明细共用同一份，不重复 fork
 WA0_UP=$(cat "$W0/up_rate_limit_us" 2>/dev/null)
 WA0_DOWN=$(cat "$W0/down_rate_limit_us" 2>/dev/null)
@@ -417,12 +424,19 @@ flive_json(){
     "$(jnum "$T_KEEP")" "$(jnum "$do2")" "$(jnum "$lo")" "$(jnum "$T_GAME")" "$(jnum "$T_COOL")"
 }
 # 本机真实可用频率档位（降序 JSON 数组）：页面下拉由它生成，不写死某一机型的数值
+# 频率档位数组：$1 直接给簇目录（不能再写死 policy6/policy0，别的机型编号不同）。
+# 三个来源依次兜底，都没有就输出 null——绝不能输出空串，否则 JSON 变成 "p6":, 整页读不出来。
 jfreq(){
-  _d="/sys/devices/system/cpu/cpufreq/policy$1"
+  _d="$1"
+  [ -d "$_d" ] || { printf 'null'; return 0; }
   _a=$(cat "$_d/scaling_available_frequencies" 2>/dev/null)
   [ -n "$_a" ] || _a=$(cat "$_d/available_frequencies" 2>/dev/null)
-  printf '%s' "$_a" | awk '{n=0; for(i=NF;i>=1;i--) if($i+0>0) v[++n]=$i+0;
-    printf "["; for(i=1;i<=n;i++) printf "%s%d",(i>1?",":""),v[i]; printf "]"}'
+  [ -n "$_a" ] || _a=$(cat "$_d/cpuinfo_max_freq" 2>/dev/null)
+  _o=$(printf '%s\n' "$_a" | awk '{n=0; for(i=1;i<=NF;i++) if($i+0>0) v[++n]=$i+0;
+    if(n==0){printf "null"; exit}
+    printf "["; for(i=1;i<=n;i++) printf "%s%d",(i>1?",":""),v[i]; printf "]"}')
+  [ -n "$_o" ] || _o=null
+  printf '%s' "$_o"
 }
 truth_load
 # 快照事实：某项有没有本模块留下的原值记录，决定「已生效」能不能说、还原有没有东西可还
@@ -437,7 +451,7 @@ snap_pm_json(){ # feat -> ["pkg",...]（只取 kind=pm 的键）
   awk -F'\t' 'BEGIN{printf "["} $2=="pm"&&$3!=""{if(n++)printf ","; printf "\"%s\"", $3} END{printf "]"}' "$_sf" 2>/dev/null
 }
 printf '{'
-printf '"ver":"V2.0.26",'
+printf '"ver":"V2.0.27",'
 printf '"profile":"%s",' "$PROFILE"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
@@ -445,11 +459,11 @@ printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
 printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s},' \
   "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")"
 printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
-  "$(jnum "$COOL_MAX")" "$(jnum "$COOL_MID")" "$P6_MAX" "$(cat /sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq 2>/dev/null)" \
-  "$P0_MAX" "$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq 2>/dev/null)" \
+  "$(jnum "$COOL_MAX")" "$(jnum "$COOL_MID")" "$P6_MAX" "$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)" \
+  "$P0_MAX" "$(cat "$CPUD_MID"/cpuinfo_max_freq 2>/dev/null)" \
   "$(jbit "$([ "$_ig" = 1 ] && [ "$P6_MAX" = "$(cool_big_now)" ] && echo 1 || echo 0)")" \
   "$(jnum "${COOL_AUTO:-1}")" "$(cool_step)" "$(jnum "${COOL_HOT_MAX:-2841600}")" "$(jnum "${COOL_HOT_MID:-2227200}")" "$(jnum "${COOL_HOT_TEMP:-88000}")" "$(jnum "${COOL_COOL_TEMP:-82000}")" "$(jnum "$(cpu_temp_max)")"
-printf '"freqs":{"p6":%s,"p0":%s},' "$(jfreq 6)" "$(jfreq 0)"
+printf '"freqs":{"p6":%s,"p0":%s},' "$(jfreq "$CPUD_BIG")" "$(jfreq "$CPUD_MID")"
 printf '"cap":{"big":%s,"mid":%s,"big_now":"%s","mid_now":"%s","active":%s},' \
   "$(jnum "${CAP_MAX:-0}")" "$(jnum "${CAP_MID:-0}")" \
   "$(cap_big_now)" "$(cap_mid_now)" \
@@ -458,9 +472,10 @@ printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","acti
   "$S_PEAK" "$S_MIN" "$S_PLUGIN" "$S_USER" "$S_MIUI" \
   "$SF_FPS" "$SF_RES" "$(pref_norm)" "$(match_pref)" \
   "${SF_RATE:-auto}" "$(sf_game_max)" "${SLEEP_FPS:-0}" "${SF_FORCE:-0}" "$(printf '%s' "$SF_RATES" | tr ' ' ',' | sed 's/,$//')"
-printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s"},' \
+printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s","last":"%s","lastAge":%s},' \
   "$(jarr "$(pm_json "$GAME_PKGS")")" "$(json_escape "$FG")" \
-  "$GAME_OVR" "$(gp_c debug.graphics.game_default_frame_rate.disabled)"
+  "$GAME_OVR" "$(gp_c debug.graphics.game_default_frame_rate.disabled)" \
+  "$GL_PKG" "$GL_AGE"
 printf '"smart":{"is_smart_fps":"%s","content_detect":"%s","idle_hint":"%s","optimal":"%s","dpps":"%s","fps_switch":"%s","idle_fps":"%s"},' \
   "$S_SMARTFPS" "$(gp_c ro.surface_flinger.use_content_detection_for_refresh_rate)" \
   "$(gp_c vendor.display.enable_idle_content_fps_hint)" "$(gp_c vendor.display.enable_optimal_refresh_rate)" \

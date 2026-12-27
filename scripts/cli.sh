@@ -593,8 +593,8 @@ case "$cmd" in
         # 开「游戏降温」但两个上限都还是不限制时，等于没限频（会显示成"无需修改"）。
         # 按本机档位表各降一档落成默认值，让这个开关真的起作用；用户随后可在下拉里再改。
         if [ "$k" = F_COOL ] && [ "$v" = 1 ] && [ "${COOL_MAX:-0}" = 0 ] && [ "${COOL_MID:-0}" = 0 ]; then
-          _d6=/sys/devices/system/cpu/cpufreq/policy6
-          _d0=/sys/devices/system/cpu/cpufreq/policy0
+          _d6="$CPUD_BIG"
+          _d0="$CPUD_MID"
           _n6=$(cat "$_d6/scaling_max_freq" 2>/dev/null)
           _n0=$(cat "$_d0/scaling_max_freq" 2>/dev/null)
           _s6=$(awk -v t="${_n6:-0}" '{b=0;for(i=1;i<=NF;i++){n=$i+0; if(n>0 && (!t || n<t) && n>b) b=n} if(b>0) print b}' "$_d6/scaling_available_frequencies" 2>/dev/null)
@@ -695,14 +695,14 @@ case "$cmd" in
         param_apply "$k" "$v" walt "$(key_cn "$k")" " µs" || exit 1;;
       COOL_MAX)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
-        best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy6/scaling_available_frequencies 2>/dev/null)
+        best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' "$CPUD_BIG"/scaling_available_frequencies 2>/dev/null)
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         ap_result_reset
         cool_uncap
         param_apply COOL_MAX "$best" cool "游戏大核上限" " kHz" n || exit 1;;
       COOL_MID)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
-        best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' /sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies 2>/dev/null)
+        best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' "$CPUD_MID"/scaling_available_frequencies 2>/dev/null)
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         ap_result_reset
         cool_uncap
@@ -979,9 +979,9 @@ case "$cmd" in
       # 平台 perflock 只允许向下设上限，向上写会被立刻顶回，所以“给到最高”用 0（不设限）。
       # 游戏上限（COOL_MAX/COOL_MID）不随使用模式变化：由「性能」页单独设定，切档不碰，
       # 否则省电档会把游戏一起压到 2.25GHz，打游戏直接掉帧。
-      daily)    up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; capbig=0;       capmid=0;       smart=0;;
-      balanced) up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; capbig=2841600; capmid=2400000; smart=1;;
-      eco)      up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; capbig=2246400; capmid=1996800; smart=1;;
+      daily)    up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; rbig=0;  rmid=0;  smart=0;;
+      balanced) up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; rbig=66; rmid=55; smart=1;;
+      eco)      up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; rbig=52; rmid=46; smart=1;;
     esac
     # 档位里的频率上限必须落在本机真实档位表内：否则面板会显示一个永远写不进去的值
     # （如 2.84GHz「本机无此档」）。取不超过目标值的最高可用档，没有可用档就按不限制。
@@ -994,8 +994,11 @@ case "$cmd" in
       done
       printf '%s' "$best"
     }
-    capbig=$(capfit /sys/devices/system/cpu/cpufreq/policy6 "$capbig")
-    capmid=$(capfit /sys/devices/system/cpu/cpufreq/policy0 "$capmid")
+    # 上限按本机簇峰值比例算（不再写死 8 Elite 的绝对值），再吸附到本机可用档
+    if [ "$rbig" = 0 ]; then capbig=0; else capbig=$(caps_pct big "$rbig" 2>/dev/null); fi
+    if [ "$rmid" = 0 ]; then capmid=0; else capmid=$(caps_pct mid "$rmid" 2>/dev/null); fi
+    case "$capbig" in ''|*[!0-9]*) capbig=0;; esac
+    case "$capmid" in ''|*[!0-9]*) capmid=0;; esac
     # 90Hz 这类档位不是每台设备都支持：不支持就退到 60（宁可更省，不回落到最高刷）
     if [ "$rate" != auto ]; then
       case " $(sf_rates) " in *" $rate "*) ;; *) rate=60;; esac

@@ -11,7 +11,14 @@ RJOB=$BASE/restore.job
 RSLOG=$BASE/restore.result.log
 LIVE=$BASE/uninstall.live
 TAB=$(printf '\t')
-BB=/data/adb/ksu/bin/busybox
+find_busybox(){
+  for p in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox \
+           /data/adb/modules/busybox-ndk/system/bin/busybox /system/bin/busybox /system/xbin/busybox; do
+    [ -x "$p" ] && { printf '%s' "$p"; return 0; }
+  done
+  printf 'busybox'
+}
+BB=$(find_busybox)
 . "$MODDIR/scripts/util.sh"
 
 : > "$LIVE" 2>/dev/null
