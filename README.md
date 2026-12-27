@@ -6,10 +6,10 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.29** (versionCode 200310) |
+| 当前版本 | **V2.0.30** (versionCode 200320) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.29.zip](release/Alone_panel-V2.0.29.zip) |
+| 安装包 | [release/Alone_panel-V2.0.30.zip](release/Alone_panel-V2.0.30.zip) |
 
 ---
 
@@ -96,7 +96,7 @@
 ### 10. 可视化面板 · 一切可还原
 - KernelSU 原生 WebUI（不占端口）
 - **Android 视界风格界面**：渐变底 + 悬浮卡片 + 底部悬浮导航（总览 / 性能 / 后台 / 调试）
-- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.29 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；<strong>日常档位</strong>四档（省电/均衡/性能/极致）及各自说明，游戏档位在性能页单独设；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
+- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.30 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；<strong>日常档位</strong>四档（省电/均衡/性能/极致）及各自说明，游戏档位在性能页单独设；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
 - 性能页：温度与温控、游戏满帧 + 降温限频、屏幕刷新率、智能刷新率、精简性能组件（小米）、CPU 升降频反应速度（全部为折叠卡片，默认收起；卡片统一「标题行 + 状态行」两段式）
 - 后台页：后台运行策略、消息白名单、游戏临时保护、精简后台服务、后台应用编译限速
 - 调试页：运行情况（后台服务、自动重启守护、最近一次响应、最近一次还原）、实际效果检查、操作记录（默认收起，点击展开最近 40 条中文操作记录）、日志降噪、版本更新、恢复与还原、关于与免责声明、**赞赏支持**（微信 / 支付宝原始收款码，仅静态展示，不自动扫码、不自动付款）
@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.29/release/Alone_panel-V2.0.29.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.29/Alone_panel-V2.0.29.zip)（仓库内路径 `release/Alone_panel-V2.0.29.zip`）
+2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.30/release/Alone_panel-V2.0.30.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.30/Alone_panel-V2.0.30.zip)（仓库内路径 `release/Alone_panel-V2.0.30.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -184,7 +184,7 @@
 bash build.sh
 ```
 
-`release/Alone_panel-V2.0.29.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.29.zip`。
+`release/Alone_panel-V2.0.30.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.30.zip`。
 
 ---
 
@@ -192,7 +192,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.29 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.30 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -221,6 +221,13 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### V2.0.30
+- 修好「下载完成、校验码一致，但「确认安装」一直是灰的/点了没反应」：下载结束后面板会重新读取本机信任策略（下载过程本身会把仓库白名单同步进本地信任表），不再拿下载前的旧状态判定
+- 未信任的版本新增「从仓库同步这个版本的信任记录」按钮（`update.sh trustsync <ver>`）：发布后 CDN 白名单有几十秒到几分钟延迟时，点一下就能补齐，失败会给出原因
+- `bgjob.sh` 新增 `synctrust` 子命令，只同步白名单、不下载
+- 其余内容沿用 V2.0.29：日常/游戏档位彻底独立、游戏档位在性能页、触摸预启动、机型适配表、还原后开关全灰
+- 版本号 V2.0.30（versionCode 200320）
 
 ### V2.0.29
 - 日常档位与游戏档位彻底拆开：总览四档只改非游戏场景的日常上限、刷新率上限、升频节奏、巡检节奏，**不再写任何游戏侧数值**

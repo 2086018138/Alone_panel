@@ -502,7 +502,13 @@ function bgDownload(ver){
       if(j.ver&&j.ver!==ver)return false;
       UDL=j;render();return j.state==="done"||j.state==="failed";
     },120000,2000);
-  }).then(function(j){UDL=j;return j;})
+  }).then(function(j){
+    UDL=j;
+    // 下载过程会把仓库白名单同步进本机信任表，这里必须重读策略，
+    // 否则「已校验完成」但按钮还按旧的未信任状态禁用（发布初期最常见的卡点）
+    if(j&&j.state==="done")return readUpdatePolicy().then(function(){return j;});
+    return j;
+  })
     .catch(function(e){UDL={state:"failed",ver:ver,err:updateError(e)};throw e;})
     .finally(function(){updateAction="";render();});
 }
@@ -555,6 +561,10 @@ function updateBodyHtml(){
   }
   h+='<div class="row"><span class="lab">选择版本</span><select id="updateVersion" data-act="upversion" aria-label="下载版本" style="flex:1;min-width:0"'+(updateAction?' disabled':'')+'>'+versions.map(function(v){var trusted=UPOL.trustedVersions.some(function(t){return verLabel(t).toUpperCase()===verLabel(v).toUpperCase();});return '<option value="'+esc(v)+'"'+(v===selectedUpdateVersion?' selected':'')+'>'+esc(verLabel(v))+(trusted?'（已信任）':'（未信任）')+'</option>';}).join("")+'</select></div>';
   h+='<div class="row"><button class="btn small" data-act="updl"'+(updateAction||!validUpdateVersion(selectedUpdateVersion)?' disabled':'')+'>仅下载（不安装）</button><button class="btn small" data-act="upinstall"'+(updateAction||!canInstallUpdate()?' disabled':'')+'>确认安装</button></div>';
+  if(validUpdateVersion(selectedUpdateVersion)&&UPOL.trustedVersions.indexOf(selectedUpdateVersion)===-1){
+    h+='<div class="row"><button class="btn small ghost" data-act="upsynctrust">从仓库同步这个版本的信任记录</button></div>';
+    h+='<div class="note" style="margin:4px 0 0">这个版本还不在本机信任名单里。发布后白名单可能有一小段同步延迟，点上面按钮重新同步一次，同步后「确认安装」就会变可用。</div>';
+  }
   h+='<div class="row"><button class="btn small ghost" data-act="upcheck"'+(updateAction?' disabled':'')+'>检查更新</button><button class="btn small ghost" data-act="upweb">查看发布页</button></div>';
   h+='<div class="note">'+esc(UPOL.installBlocked?"已禁止安装（存在 update.install-blocked 文件）":"安装需要单独确认")+'</div>';
   if(policyError)h+='<div class="note">读取安装规则失败，安装保持关闭：'+esc(policyError)+'</div>';
@@ -615,7 +625,7 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.29";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.30";}
 function verTest(){return /-/.test(verCore());}
 function profileCn(p){return (p==="daily"||p==="extreme")?"极致":(p==="perf"?"性能":(p==="balanced"?"均衡":(p==="eco"?"省电":(p==="custom"?"自定义":String(p||"—")))));}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
@@ -1310,14 +1320,12 @@ function marqPace(){
 /* ============ 总览 ============ */
 /* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
 var NBAN="卸载请走面板「调试 → 卸载模块」，别在 KernelSU 直接卸载";
-var NVER="V2.0.29 已发布 · 相对上一正式版 V2.0.28";
+var NVER="V2.0.30 已发布 · 相对上一正式版 V2.0.29";
 var NLEAD="卸模块请走面板，不要在 KernelSU 里直接卸载：面板的「卸载模块」会先逐项还原再卸载。若一定要在 KernelSU 卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。";
-var NITEMS=["日常档位与游戏档位彻底分开：总览的四档只改非游戏场景的上限/刷新率/巡检节奏，游戏上限改由「性能 → 游戏模式」里的游戏档位单独控制，两边互不覆盖",
-  "性能页游戏卡新增游戏档位（省电/均衡/性能/极致，默认均衡），切换后只写游戏中大核/中核上限，日常上限一点不动",
-  "手动改游戏上限即记为「自定义」，之后切档不会悄悄覆盖你手调的值；日常上限同理",
-  "触摸预启动：HyperOS 上关掉手指按下前的预拉起，非 HyperOS 提示不支持；写入带快照，还原会真删掉该设置",
-  "机型适配表：自动探测拿不到核心表的机器用 adapt/ 兜底，调试页可导出适配包回传",
-  "一键还原后所有开关同步变灰（补上遗漏的合成省电与触摸预启动），还原汇总统一写「未改动」",];
+var NITEMS=["修好「下载完成但装不上」：面板下载完会重新读取本机信任策略，不再拿着下载前的旧状态把「确认安装」一直禁用",
+  "未信任的版本多出一个「从仓库同步这个版本的信任记录」按钮：发布后白名单同步有延迟时，点一下就能补齐，不用等下一次检查",
+  "日常档位与游戏档位继续各管各的：总览四档只改日常，游戏档位在「性能 → 游戏模式」里单独设，互不覆盖",
+  "触摸预启动（仅 HyperOS）、机型适配表、还原后开关全部变灰等上一版内容保持不变",];
 function noticeData(){
   var n=(S&&S.notice)||{},txt=String(n.text||"").trim(),id=String(n.id||"").trim(),
       lv=String(n.level||"").trim(),ver=String(n.ver||"").trim(),
@@ -2460,6 +2468,18 @@ document.addEventListener("click",function(e){
       .then(function(){busyOff();});
   }
   else if(act==="upinstall"){confirmUpdateInstall();}
+  else if(act==="upsynctrust"){
+    var _tv=selectedUpdateVersion;
+    if(!validUpdateVersion(_tv)){toast("先选一个版本");return;}
+    busyOn("同步信任记录…");
+    exec(CLI+"update trustsync "+updateVersionArg(_tv),20000).then(function(o){
+      return readUpdatePolicy().then(function(){return String(o||"").trim();});
+    }).then(function(o){
+      render();
+      if(String(o)==="untrusted")toast("仓库白名单里还没有 "+verLabel(_tv)+"，稍后再试或直接装作者发的 zip");
+      else toast("已同步 "+verLabel(_tv)+" 的信任记录，可以安装了");
+    },function(e){toast("同步失败："+updateError(e));}).then(function(){busyOff();});
+  }
   else if(act==="upweb"){
     var u=updateReleaseURL(UPD&&UPD.url);
     try{if(window.ksu&&ksu.openUrl)ksu.openUrl(u);else window.open(u,"_blank");}catch(e){toast(u);}

@@ -296,5 +296,10 @@ case "${1:-check}" in
   notice) job_notice;;
   download) job_download "$2";;
   install) job_install;;
+  synctrust) # 从仓库白名单同步指定版本的 sha256（面板「同步信任名单」按钮）
+    _sv="$2"
+    case "$_sv" in ''|*[!0-9A-Za-z._-]*) echo badver; exit 2;; esac
+    sync_trust "$_sv" >/dev/null 2>&1
+    if [ -n "$(trusted_of "$_sv")" ]; then echo ok; else echo untrusted; fi;;
   *) job_check;;
 esac

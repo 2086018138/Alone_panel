@@ -5,7 +5,7 @@ MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules
 load_conf
 # 版本号只认 module.prop：缓存重建判定与面板显示共用同一个值，避免三处字面量漂移
 MODV=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1)
-[ -n "$MODV" ] || MODV="V2.0.29"
+[ -n "$MODV" ] || MODV="V2.0.30"
 . "$MODDIR/scripts/cpufreq.sh"
 
 jstr(){ printf '"%s"' "$1"; }

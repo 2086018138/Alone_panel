@@ -203,6 +203,10 @@ case "${1:-info}" in
     chmod 600 "$TRUST"
     ulog "trust: $2 = $3"
     echo ok;;
+  trustsync)
+    # 只同步白名单，不下载：仓库白名单里登记过才写进本机信任表
+    valid_ver "$2" || { echo badver; exit 2; }
+    exec sh "$MODDIR/scripts/bgjob.sh" synctrust "$2";;
   download)
     valid_ver "$2" || { echo badver; exit 2; }
     exec sh "$0" bgdownload "$2";;
