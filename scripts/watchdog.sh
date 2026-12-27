@@ -36,6 +36,19 @@ WD_STALE=${WD_STALE:-120}
 case "$WD_INTERVAL" in ''|*[!0-9]*|0) WD_INTERVAL=30;; esac
 case "$WD_STALE" in ''|*[!0-9]*|0) WD_STALE=120;; esac
 log "watchdog started pid=$$ interval=${WD_INTERVAL}s stale=${WD_STALE}s"
+# 连续拉起失败计数：daemon 反复崩时不能一直按固定间隔猛拉（耗电、日志刷屏）。
+# 失败一次退避翻倍，最多 WD_BACKOFF_MAX 秒；拉起来并稳定心跳后计数归零。
+WD_FAILS=0
+WD_BACKOFF_MAX=${WD_BACKOFF_MAX:-300}
+case "$WD_BACKOFF_MAX" in ''|*[!0-9]*|0) WD_BACKOFF_MAX=300;; esac
+wd_backoff(){ # 拉不起来后的等待秒数
+  local b=$WD_INTERVAL i=0
+  while [ "$i" -lt "$WD_FAILS" ] && [ "$b" -lt "$WD_BACKOFF_MAX" ]; do
+    b=$((b * 2)); i=$((i + 1))
+  done
+  [ "$b" -gt "$WD_BACKOFF_MAX" ] && b=$WD_BACKOFF_MAX
+  printf '%s' "$b"
+}
 
 wd_nap(){
   local wi=0 wn
@@ -59,9 +72,13 @@ while :; do
       fi
       daemon_launch >/dev/null 2>&1
       if daemon_alive; then
+        WD_FAILS=0
         log "watchdog: daemon restarted pid=$(cat "$PIDF" 2>/dev/null)"
       else
-        log "watchdog: daemon restart failed"
+        WD_FAILS=$((WD_FAILS + 1))
+        log "watchdog: daemon restart failed (第 ${WD_FAILS} 次)，退避 $(wd_backoff)s 再试"
+        wd_nap "$(wd_backoff)"
+        continue
       fi
     fi
   elif [ -f "$BASE/daemon.userstop" ]; then
@@ -70,9 +87,13 @@ while :; do
     log "watchdog: daemon not running -> auto start"
     daemon_launch >/dev/null 2>&1
     if daemon_alive; then
+      WD_FAILS=0
       log "watchdog: daemon started pid=$(cat "$PIDF" 2>/dev/null)"
     else
-      log "watchdog: daemon start failed"
+      WD_FAILS=$((WD_FAILS + 1))
+      log "watchdog: daemon start failed (第 ${WD_FAILS} 次)，退避 $(wd_backoff)s 再试"
+      wd_nap "$(wd_backoff)"
+      continue
     fi
   fi
   wd_nap "$WD_INTERVAL"

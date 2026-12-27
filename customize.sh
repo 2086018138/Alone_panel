@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.27）"
+ui_print " 系统调度面板（Alone_panel V2.0.28）"
 ui_print " 作者：陈神"
 ui_print "********************************"
 ui_print "- 刷新率：日常可选档位 · 息屏自动降帧 · 游戏自动提升至面板最高刷新率并防止被压低至 60Hz"

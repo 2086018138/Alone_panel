@@ -194,6 +194,29 @@ find_busybox(){
 }
 BB=$(find_busybox)
 OP_BB=$BB
+
+# 把本进程（或指定 pid）移出调用方的 app cgroup。
+# 面板用 ksu.exec 起的进程挂在管理器 app cgroup 上，面板切后台整个分组被冻结，
+# 还原/卸载就会停在半路还攥着 op.lock。这里改挪到 system-background / memcg 根，
+# 故意不写根 cgroup 的 procs 文件：那个文件多模块共用，写了会被检测工具判成配置冲突。
+cg_escape_pid(){
+  local _p="${1:-$$}" _dg
+  [ -n "$_p" ] || return 1
+  for _dg in /dev/cpuset/system-background/cgroup.procs \
+             /dev/cpuctl/system-background/cgroup.procs \
+             /dev/memcg/cgroup.procs; do
+    [ -w "$_dg" ] || continue
+    printf '%s\n' "$_p" > "$_dg" 2>/dev/null && { printf '%s' "$_dg"; return 0; }
+  done
+  return 1
+}
+cg_escape(){
+  [ -n "${ALONE_CGROUP_FREE:-}" ] && return 0
+  if cg_escape_pid "$$" >/dev/null; then
+    ALONE_CGROUP_FREE=1; export ALONE_CGROUP_FREE; return 0
+  fi
+  return 1
+}
 # 仅无 flock 的后备锁用：超过该秒数仍未释放视为残留（防止面板被永久锁死）
 OP_LOCK_STALE_AGE=${OP_LOCK_STALE_AGE:-3600}
 OP_LOCK_HELD=''
@@ -467,6 +490,21 @@ EOF
 }
 load_conf(){
   [ -f "$CONF" ] || default_config
+  # 配置被写坏（半截行、乱码）时不能让整个面板起不来：语法不过就备份并重建默认。
+  # 只在本文件 mtime 变化时校验一次，避免每次轮询都多 fork 一个 sh。
+  if [ -s "$CONF" ]; then
+    _cmt=$(stat -c %Y "$CONF" 2>/dev/null)
+    if [ "$_cmt" != "$(cat "$BASE/conf.checked" 2>/dev/null)" ]; then
+      if sh -n "$CONF" >/dev/null 2>&1; then
+        printf '%s' "$_cmt" > "$BASE/conf.checked" 2>/dev/null
+      else
+        log "conf: 配置文件语法损坏，备份为 conf.bak.$(date +%s) 并重建默认"
+        cp -f "$CONF" "$CONF.bak.$(date +%s)" 2>/dev/null
+        rm -f "$CONF" "$BASE/conf.checked" 2>/dev/null
+        default_config
+      fi
+    fi
+  fi
   local _msgwl_old=0
   grep -q '^MSG_WHITELIST=' "$CONF" 2>/dev/null || _msgwl_old=1
   . "$CONF"

@@ -146,6 +146,8 @@ live_state_json(){
     "$_state" "$(jobj "$_dj")" "$(jobj "$_cj")" "$(json_escape "$_jst")" "$(json_escape "$_jcode")" "$(json_escape "$_jsum")" \
     "$(json_escape "$_js")" "$(json_escape "$_jf")"
   printf '"oplock":%s,' "$(jobj "$(op_lock_json 2>/dev/null)")"
+  # 卸载标记：放实时块，不走缓存。卸载刚写完，面板下一次刷新就能看到
+  if [ -f "$MODDIR/remove" ]; then printf '"rmflag":1,'; else printf '"rmflag":0,'; fi
   printf '"modstat":{"present":%s,"updated":"%s","last":"%s","features_on":%s,"job_state":"%s","op_lock":"%s","daemon_state":"%s"}' \
     "$(jbit "$_present")" "$(json_escape "$_mupd")" "$(json_escape "$_mlast")" "$(jnum "$_mfeat")" \
     "$(json_escape "${_mjob:-}")" "$(json_escape "${_mop:-}")" "$(json_escape "${_mds:-}")"
@@ -451,7 +453,7 @@ snap_pm_json(){ # feat -> ["pkg",...]（只取 kind=pm 的键）
   awk -F'\t' 'BEGIN{printf "["} $2=="pm"&&$3!=""{if(n++)printf ","; printf "\"%s\"", $3} END{printf "]"}' "$_sf" 2>/dev/null
 }
 printf '{'
-printf '"ver":"V2.0.27",'
+printf '"ver":"V2.0.28",'
 printf '"profile":"%s",' "$PROFILE"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \

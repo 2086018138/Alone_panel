@@ -610,7 +610,7 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.27";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.28";}
 function verTest(){return /-/.test(verCore());}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
@@ -1304,15 +1304,16 @@ function marqPace(){
 /* ============ 总览 ============ */
 /* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
 var NBAN="卸载请走面板「调试 → 卸载模块」，别在 KernelSU 直接卸载";
-var NVER="V2.0.27 已发布 · 相对上一正式版 V2.0.26";
+var NVER="V2.0.28 已发布 · 相对上一正式版 V2.0.27";
 var NLEAD="卸模块请走面板，不要在 KernelSU 里直接卸载：面板的「卸载模块」会先逐项还原再卸载。若一定要在 KernelSU 卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。";
-var NITEMS=["修好了总览「状态读取失败」：某簇读不到频率档时状态数据会缺一段，整页读不出来，现在缺就写空值，面板还有一层兜底",
-  "换成按本机各簇峰值比例算上限，不再套用参考机型的固定档位，别的手机装上也按自己硬件换算",
-  "开机自动认本机大/中/小核，各机型 policy 编号不同也能对上，温度单位摄氏与毫摄氏两种都认",
-  "内置游戏库 325 个包名，装上即识别，进游戏自动上锁，不用一个个勾",
-  "修好进游戏不触发：系统进程名只留 15 个字符，以前名字长一点的游戏永远找不到",
-  "busybox 改多路径探测，KernelSU / Magisk / APatch / 系统自带都能用",
-  "面板体积减半：收款码外置成压缩图，HTML 从 335KB 降到 178KB"];
+var NITEMS=["卸载/还原不再卡死：长任务脱离管理器 app 分组执行，面板切后台也照常跑完，不再停在半路占着操作锁",
+  "不再写多模块共用的根 cgroup 文件，装多个调参模块也不会被判「配置冲突」",
+  "卸载弹层实时标阶段：正在还原（带已处理条数）→ 正在卸载 → 卸载完成·可重启；中止与失败也直接写明",
+  "还原没全通过时点名未通过的具体项目并中止卸载，模块保持安装，不会带着残留改动卸载",
+  "任务卡在「执行中」时，调试页可一键释放操作锁（先结束卡住的进程，锁随之释放）",
+  "守护进程反复崩溃时改为指数退避重启（最长 5 分钟一次），不再按固定间隔猛拉",
+  "配置文件被写坏时自动备份并重建默认值，面板不会因此打不开",
+  "还原任务日志超过体积上限自动裁剪，长期使用不会越堆越大",];
 function noticeData(){
   var n=(S&&S.notice)||{},txt=String(n.text||"").trim(),id=String(n.id||"").trim(),
       lv=String(n.level||"").trim(),ver=String(n.ver||"").trim(),
@@ -1711,11 +1712,17 @@ function renderDebug(){
     +'</div>'
     +'<div class="note" style="margin-top:8px">只恢复本模块改过、且有原值记录的项目。还原结束会同时停掉后台服务与看门狗。</div>'
     +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>'
+    +'<div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="opunlock">任务一直卡在「执行中」时，释放操作锁</button></div>'
     +'</section>';
+  var rmOn=!!S.rmflag;
   var unTop='<section class="card">'
-    +'<div class="row" style="margin:0"><b style="font-size:15px">卸载模块</b></div>'
-    +'<div class="note" style="margin-top:6px">点按钮会先自动还原，再卸载，不用手动先还原。</div>'
-    +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="unopen">卸载模块（先还原再卸载）</button></div>'
+    +'<div class="row" style="margin:0"><b style="font-size:15px">卸载模块</b>'
+    +(rmOn?'<span class="badge good" style="margin-left:auto">已标记 · 等待重启</span>':'')+'</div>'
+    +'<div class="note" style="margin-top:6px">'+(rmOn
+      ? '系统改动已还原，卸载标记已写入。重启后模块目录由系统删除；重启前面板仍能打开，属正常。'
+      : '点按钮会先自动还原，再卸载，不用手动先还原。过程中弹层会标出：正在还原 → 正在卸载 → 卸载完成（可重启）。')+'</div>'
+    +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="unopen"'
+    +(rmOn?' disabled':'')+'>'+(rmOn?'已标记卸载 · 重启生效':'卸载模块（先还原再卸载）')+'</button></div>'
     +'</section>';
   h=secHead("卸载前必做","")+rTop+unTop
    +secHead("公告","")+ntc
@@ -2383,6 +2390,20 @@ document.addEventListener("click",function(e){
     if(el._armed){el._armed=false;el.textContent="一键还原全部改动";restoreStart();}
     else{el._armed=true;el.textContent="再次点击确认还原";setTimeout(function(){el._armed=false;el.textContent="一键还原全部改动";},3000);}
   }
+  else if(act==="opunlock"){
+    if(el._armed){
+      el._armed=false;el.textContent="任务一直卡在「执行中」时，释放操作锁";
+      busyOn("正在释放…");
+      exec(CLI+"oplock clear",10000).then(function(o){
+        busyOff();
+        toast(/killed/.test(o)?"已结束卡住的进程并释放锁":"已清掉残留锁记录");
+        refresh(1);
+      }).catch(function(){busyOff();toast("释放失败，可重启一次");});
+    }else{
+      el._armed=true;el.textContent="再次点击确认（会结束正在跑的任务）";
+      setTimeout(function(){el._armed=false;el.textContent="任务一直卡在「执行中」时，释放操作锁";},3000);
+    }
+  }
   else if(act==="upcheck"){
     if(updateAction)return;
     busyOn("检查更新中…");checkUpdate(false).then(function(){busyOff();});
@@ -2629,14 +2650,21 @@ welcomeBind();
    所以先用双 rAF + setTimeout 让欢迎页画出来，再发第一次状态请求；
    status 本身已带 device.name，成功了就不再单独跑 devname，少一次阻塞调用。 */
 function closeNoticeSheet(){var m=document.getElementById('ntMask');if(m)m.classList.remove('on');}
-var UNPOLL=0;
+var UNPOLL=0,UNPHASE=null,UNEND="";
 function unLogRender(){
   exec(CLI+"unlive").then(function(o){
     var b=document.getElementById("unLogB");if(!b)return;
     var txt=String(o||"").replace(/\s+$/,"");
     var lines=txt?txt.split("\n"):[],done=0;
     var html=lines.map(function(l){
-      if(l.indexOf("__END__")===0){done=1;return "";}
+      if(l.indexOf("__PHASE__")===0){
+        var mm=l.slice(9).trim().split(/\s+/),st=mm.shift()||"",tx=mm.join(" ");
+        if(st||tx)UNPHASE={state:st,text:tx};
+        var ti=document.getElementById("unLogT");
+        if(ti&&tx)ti.textContent=tx;
+        return "";
+      }
+      if(l.indexOf("__END__")===0){done=1;UNEND=l.slice(7).trim();return "";}
       var ch=l.charAt(0),cls="";
       if(ch==="✔")cls="lg-ok";else if(ch==="✖")cls="lg-fail";
       else if(ch==="?")cls="lg-uns";else if(ch==="–")cls="lg-skip";else if(ch==="»")cls="lg-step";
@@ -2650,8 +2678,15 @@ function unLogRender(){
 function unLogDone(){
   if(UNPOLL){clearInterval(UNPOLL);UNPOLL=0;}
   var d=document.querySelector("#unLog .dot"); if(d)d.classList.add("off");
-  var t=document.getElementById("unLogT"); if(t)t.textContent="卸载流程已结束";
-  var b=document.getElementById("unLogBtn"); if(b){b.disabled=false;b.textContent="关闭";}
+  var st=(UNPHASE&&UNPHASE.state)||"",en=(UNEND||""),title,btn="关闭";
+  if(st==="done"||/^完成/.test(en)){title="卸载完成 · 需重启，重启后模块目录被系统删除";btn="知道了";}
+  else if(st==="abort"||/^中止/.test(en)){title="已中止 · 还原未全通过，模块仍安装";}
+  else if(st==="fail"||/^失败/.test(en)){title="卸载失败 · 未写入卸载标记，模块仍安装";}
+  else{title="流程已结束 · 结果以日志最后一行为准";}
+  var t=document.getElementById("unLogT"); if(t)t.textContent=title;
+  var b=document.getElementById("unLogBtn"); if(b){b.disabled=false;b.textContent=btn;}
+  // 流程一结束就主动拉一次状态：卸载卡会立刻变成「已标记 · 等待重启」，不用手动刷新
+  try{ if(typeof refreshOnce==="function")refreshOnce(1); }catch(e){}
 }
 function closeUnLog(){if(UNPOLL){clearInterval(UNPOLL);UNPOLL=0;}var m=document.getElementById("unLog");if(m)m.style.display="none";}
 function openUnLog(){
@@ -2664,11 +2699,14 @@ function openUnLog(){
     document.body.appendChild(m);
   }else{
     m.style.display="flex";
+    UNPHASE=null;UNEND="";
     var dot=m.querySelector(".dot"); if(dot)dot.classList.remove("off");
     var ti=document.getElementById("unLogT"); if(ti)ti.textContent="卸载进行中 · 实时日志";
     var bt=document.getElementById("unLogBtn"); if(bt){bt.disabled=true;bt.textContent="执行中";}
     var bb=document.getElementById("unLogB"); if(bb)bb.innerHTML='<div class="l lg-step">正在启动…</div>';
   }
+  if(!m)UNPHASE=null;
+  UNPHASE=null;UNEND="";
   unLogRender();
   if(UNPOLL)clearInterval(UNPOLL);
   UNPOLL=setInterval(unLogRender,800);
@@ -2682,7 +2720,7 @@ function openUnSheet(){
     document.body.appendChild(m);
   }
   m.innerHTML='<div class="sheet nt"><div class="nth" style="border-left:4px solid #ef4444;padding-left:12px;margin-left:18px">卸载模块</div>'
-   +'<div class="ntb">会按这个顺序执行：\n1. 先把本模块改过的系统设置、停用的组件全部还原，并逐项回读核对；\n2. 只有「失败 0、待确认 0」才继续，否则中止，模块保持安装；\n3. 通过后停掉后台进程，写入卸载标记。\n\n写入标记后需要重启，模块目录才会被系统真正删除；重启请你自己操作。</div>'
+   +'<div class="ntb">会按这个顺序执行：\n1. 先把本模块改过的系统设置、停用的组件全部还原，并逐项回读核对；\n2. 只有「失败 0、待确认 0」才继续，否则中止，模块保持安装；\n3. 通过后停掉后台进程，写入卸载标记。\n\n弹层里会实时标出当前在哪一步：正在还原 → 正在卸载 → 卸载完成（可重启）；中止或失败也会直接写明。\n\n写入标记后需要重启，模块目录才会被系统真正删除；重启请你自己操作。</div>'
    +'<div class="row" style="padding:0 18px 10px"><button class="btn small ghost" data-act="unclose">取消</button>'
    +'<button class="btn small danger" data-act="undo" style="margin-left:auto">先还原再卸载</button></div></div>';
   m.classList.add('on');

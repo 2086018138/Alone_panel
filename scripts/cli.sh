@@ -5,6 +5,10 @@
 if [ -n "${KSH_VERSION:-}" ] && [ -x /data/adb/ksu/bin/busybox ]; then
   exec /data/adb/ksu/bin/busybox ash "$0" "$@"
 fi
+# 面板用 ksu.exec 起的进程挂在管理器的 app cgroup 上：面板切后台整个 cgroup 被冻结，
+# 还原/卸载就会停在半路还攥着 op.lock（面板表现为永远 busy）。
+# 脱离动作在 source util.sh 之后调 cg_escape 完成：挪到 system-background / memcg 根，
+# 故意不写根 cgroup 的 procs 文件：那个文件多模块共用，写了会被检测工具判成配置冲突。
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 export MODDIR
 # 高频只读命令短路：直接 exec 对应脚本，避免每次 source apply/restore（降低轮询开销）
@@ -57,6 +61,7 @@ case "${1:-}" in
     exit 0;;
 esac
 . "$MODDIR/scripts/util.sh"
+cg_escape >/dev/null 2>&1
 . "$MODDIR/scripts/apply.sh"
 . "$MODDIR/scripts/restore.sh"
 load_conf
@@ -490,16 +495,17 @@ case "$cmd" in
       export OP_RUNID
       _start=$(date '+%Y-%m-%d %H:%M:%S')
       rm -f "$RJOB.started.$OP_RUNID" 2>/dev/null
+      log_trim "$RJOB_LOG" 2>/dev/null
       rst_job_write accepted '' '' '已受理，等待执行体启动' "$_nod" "$_start"
       op_claim_release
       # 执行体一出生就先把自己挪出管理器的 app cgroup：面板切后台会被系统中
       # 冻结整个 app cgroup（wchan=do_freezer_trap），还原会中途永久挂起。
       if [ -x "$OP_BB" ]; then
-        "$OP_BB" setsid "$OP_BB" ash -c 'trap "" HUP; echo $$ >/sys/fs/cgroup/cgroup.procs 2>/dev/null; exec sh "$1" "$2" "$3" "$4"' alone-restore \
+        "$OP_BB" setsid "$OP_BB" ash -c 'trap "" HUP; exec sh "$1" "$2" "$3" "$4"' alone-restore \
           "$MODDIR/scripts/cli.sh" __restore_all_worker "$_nod" "$OP_RUNID" \
           7>&- 8>&- </dev/null >>"$RJOB_LOG" 2>&1 &
       else
-        setsid /system/bin/sh -c 'trap "" HUP; echo $$ >/sys/fs/cgroup/cgroup.procs 2>/dev/null; exec sh "$1" "$2" "$3" "$4"' alone-restore \
+        setsid /system/bin/sh -c 'trap "" HUP; exec sh "$1" "$2" "$3" "$4"' alone-restore \
           "$MODDIR/scripts/cli.sh" __restore_all_worker "$_nod" "$OP_RUNID" \
           7>&- 8>&- </dev/null >>"$RJOB_LOG" 2>&1 &
       fi
@@ -578,7 +584,16 @@ case "$cmd" in
   oplock)
     case "${1:-status}" in
       status) op_lock_json; echo ;;
-      clear) op_lock_force_clear; echo ok ;;
+      clear)
+        # 只清记录不管进程没用：flock 绑在它的 fd 上，锁还是拿不到。
+        # 先确认 cmdline 属于本模块再 kill，避免误杀。
+        _lp=$(op_lock_pid 2>/dev/null)
+        case "$_lp" in ''|*[!0-9]*) _lp='' ;; esac
+        if [ -n "$_lp" ] && [ "$_lp" != "$$" ]; then
+          _lc=$(tr '\0' ' ' < "/proc/$_lp/cmdline" 2>/dev/null)
+          case "$_lc" in *Alone_panel*) kill -9 "$_lp" 2>/dev/null && echo "killed:$_lp";; esac
+        fi
+        op_lock_force_clear; echo ok ;;
       *) echo 'bad sub'; exit 2 ;;
     esac
     exit 0;;
@@ -1203,7 +1218,10 @@ case "$cmd" in
   logtail) tail -n 30 "$LOG" 2>/dev/null;;
   oplogtail) tail -n 40 "$OPLOG" 2>/dev/null;;
   uninstallnow) sh "$MODDIR/scripts/uninstall_now.sh";;
-  unlive) tail -n 40 "$BASE/uninstall.live" 2>/dev/null;;
+  unlive)
+    # 先给当前阶段（面板据此标注：还原中 / 卸载中 / 已完成 / 已中止），再给逐行日志
+    [ -s "$BASE/uninstall.phase" ] && cat "$BASE/uninstall.phase" 2>/dev/null
+    tail -n 40 "$BASE/uninstall.live" 2>/dev/null;;
   notice) sh "$MODDIR/scripts/update.sh" notice 2>/dev/null || printf '{}';;
   logtags) logtag_scan "${1:-20}";;
   *) echo "unknown cmd"; exit 2;;

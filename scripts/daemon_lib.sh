@@ -57,12 +57,14 @@ daemon_json(){
 # setsid alone changes the session; it does not change Android app cgroups.
 daemon_detach_groups(){
   local dg dt="${1:-daemon}"
-  for dg in /sys/fs/cgroup/cgroup.procs /dev/memcg/cgroup.procs; do
-    [ ! -w "$dg" ] || { printf '%s\n' "$$" > "$dg"; } 2>/dev/null
-  done
-  for dg in /dev/cpuset/system-background/cgroup.procs /dev/cpuctl/system-background/cgroup.procs; do
-    [ ! -w "$dg" ] || { printf '%s\n' "$$" > "$dg"; } 2>/dev/null
-  done
+  # 走统一实现：只挪到 system-background / memcg 根，不写多模块共用的 cgroup.procs
+  if command -v cg_escape_pid >/dev/null 2>&1; then
+    cg_escape_pid "$$" >/dev/null 2>&1
+  else
+    for dg in /dev/cpuset/system-background/cgroup.procs /dev/cpuctl/system-background/cgroup.procs /dev/memcg/cgroup.procs; do
+      [ ! -w "$dg" ] || { printf '%s\n' "$$" > "$dg"; } 2>/dev/null
+    done
+  fi
   log "$dt cgroup: $(tr '\n' ' ' < /proc/$$/cgroup)"
 }
 daemon_lock_busy(){
