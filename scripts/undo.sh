@@ -322,7 +322,7 @@ undo_line(){ # kind key value
 
 run_snap(){
   if [ -d "$SNAP" ]; then
-    for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
+    for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
       file=$SNAP/$f.kv
       [ -f "$file" ] || { rec skip "$f" "无快照"; continue; }
       while IFS="$TAB" read -r _f k key v; do

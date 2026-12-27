@@ -66,8 +66,8 @@ cg_escape >/dev/null 2>&1
 . "$MODDIR/scripts/restore.sh"
 load_conf
 
-feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; F_CPUFREQ) echo cpufreq;; F_BLUR) echo blur;; esac; }
-key_of(){ case "$1" in sf) echo F_SF;; smart) echo F_SMART;; debloat) echo F_DEBLOAT;; walt) echo F_WALT;; services) echo F_SERVICES;; keep) echo F_KEEPALIVE;; dex) echo F_DEX2OAT;; logs) echo F_LOGS;; game) echo F_GAME;; cool) echo F_COOL;; cpufreq) echo F_CPUFREQ;; blur) echo F_BLUR;; esac; }
+feat_of(){ case "$1" in F_SF) echo sf;; F_SMART) echo smart;; F_DEBLOAT) echo debloat;; F_WALT) echo walt;; F_SERVICES) echo services;; F_KEEPALIVE) echo keep;; F_DEX2OAT) echo dex;; F_LOGS) echo logs;; F_GAME) echo game;; F_COOL) echo cool;; F_CPUFREQ) echo cpufreq;; F_BLUR) echo blur;; F_PRELOAD) echo preload;; esac; }
+key_of(){ case "$1" in sf) echo F_SF;; smart) echo F_SMART;; debloat) echo F_DEBLOAT;; walt) echo F_WALT;; services) echo F_SERVICES;; keep) echo F_KEEPALIVE;; dex) echo F_DEX2OAT;; logs) echo F_LOGS;; game) echo F_GAME;; cool) echo F_COOL;; cpufreq) echo F_CPUFREQ;; blur) echo F_BLUR;; preload) echo F_PRELOAD;; esac; }
 
 # 布尔项打开：先 apply 再落配置（0/2/3 才置 1；1 时配置保持原值并返回 1）。
 # 整套策略与 `set F_* 1` 共用这一条路径，不另造批量逻辑。
@@ -267,8 +267,75 @@ case "$cmd" in
       *) echo "bad sub"; exit 2;;
     esac
     echo ok;;
-  init) mkdir -p "$BASE" "$SNAP"; load_conf; chmod 755 "$MODDIR/scripts/"*.sh 2>/dev/null; echo ok;;
+  init)
+    mkdir -p "$BASE" "$SNAP"; load_conf
+    chmod 755 "$MODDIR/scripts/"*.sh 2>/dev/null
+    # 机型适配：命中模块内 adapt/*.conf 时落地成 override.conf 当探测兜底（已有则不覆盖），
+    # 并清掉旧的核心表缓存让它按新表重探。探测正常的机器这一步什么都不改。
+    caps_adapt_apply >/dev/null 2>&1
+    rm -f "$BASE/caps.kv" "$BASE/caps.src" 2>/dev/null
+    echo ok;;
+  adapt)
+    # 重新按机型匹配一次适配表；输出命中的文件名，没命中输出 none
+    if caps_adapt_apply >/dev/null 2>&1; then
+      head -1 "$BASE/override.conf" 2>/dev/null
+    else
+      echo none
+    fi
+    exit 0;;
+  capspkg)
+    # 导出适配包（调试页按钮 / 命令行都走这里）
+    caps_pkg "${1:-}"
+    exit 0;;
+  capsrescan)
+    # 重探核心表：清缓存后立即重扫一次，输出这次拿到的来源与簇数
+    rm -f "$BASE/caps.kv" "$BASE/caps.src" 2>/dev/null
+    caps_scan >/dev/null 2>&1
+    printf 'src=%s n=%s\n' "$(caps_source)" "$(grep -c . "$BASE/caps.kv" 2>/dev/null || echo 0)"
+    exit 0;;
+  gprofile)
+    # 游戏档位：只写「游戏中大核/中核上限」这一套，与日常档位完全独立。
+    # 切日常档位不会调用这里，切这里也不会碰日常上限，两套各有各的标记文件。
+    p="$1"
+    case "$p" in daily|extreme|perf|balanced|eco) ;; *) echo "bad profile"; exit 2;; esac
+    op_begin "gprofile"
+    _gp=$(pcts_game "$p"); set -- $_gp; gbig=${1:-0}; gmid=${2:-0}
+    coolbig=0; coolmid=0
+    [ "$gbig" = 0 ] || coolbig=$(caps_pct big "$gbig" 2>/dev/null)
+    [ "$gmid" = 0 ] || coolmid=$(caps_pct mid "$gmid" 2>/dev/null)
+    case "$coolbig" in ''|*[!0-9]*) coolbig=0;; esac
+    case "$coolmid" in ''|*[!0-9]*) coolmid=0;; esac
+    _oldg="${GPROFILE:-balanced}"; _oldc="${COOL_MAX:-0}"; _oldm="${COOL_MID:-0}"
+    conf_set GPROFILE "$p"
+    conf_set COOL_MAX "$coolbig"
+    conf_set COOL_MID "$coolmid"
+    conf_set COOL_INDEP 1
+    printf '%s\n' "$p" > "$BASE/gamepreset.mark" 2>/dev/null
+    cool_set_step wide
+    load_conf
+    ap_result_reset
+    apply_feature cool >/dev/null 2>&1; _rc=$?
+    ap_feat_note cool "$_rc"; ap_acc "$_rc"; ap_flush "gprofile-$p"
+    case "$AP_ACC" in
+      1)
+        conf_set GPROFILE "$_oldg"; conf_set COOL_MAX "$_oldc"; conf_set COOL_MID "$_oldm"
+        load_conf
+        oplog "游戏档位：写入失败，已回滚为「$(profile_cn "$_oldg")」，请查看调试日志"
+        printf 'apply failed\n' >&2
+        exit 1;;
+      0)
+        if [ "$coolbig" = 0 ]; then _clab="不限制"; else _clab=$(awk -v v="$coolbig" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
+        if [ "$coolmid" = 0 ]; then _mlab="不限制"; else _mlab=$(awk -v v="$coolmid" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
+        oplog "游戏档位：已切到「$(profile_cn "$p")」，游戏中上限 大核 ${_clab} / 中核 ${_mlab}，日常上限未改动";;
+      2) oplog "游戏档位：已切到「$(profile_cn "$p")」（无适用项，未修改系统）";;
+      *) oplog "游戏档位：已切到「$(profile_cn "$p")」，写入后回读未确认，见调试日志";;
+    esac
+    cache_refresh
+    echo ok;;
   boot-apply)
+    # 开机先把档位预设对齐：新装或从旧版升级上来时，按当前档位比例补算日常/游戏两套上限
+    # （只在上限还全是 0 时补，不会覆盖手动设过的值），随后由本次下发写进系统。
+    preset_reconcile >/dev/null 2>&1
     # 开机应用：与其它写操作互斥，且锁内绝不 spawn 常驻进程
     # （daemon/watchdog 会继承手工 fd；持锁期间派生会让 op.lock 一直被占）。
     # 时序：取锁(最多 5s) → apply_enabled_all → 释放锁 → daemon_start。
@@ -601,7 +668,7 @@ case "$cmd" in
     k="$1"; v="$2"
     op_begin "set"
     case "$k" in
-      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|F_BLUR|COOL_AUTO)
+      F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|F_BLUR|F_PRELOAD|COOL_AUTO)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
         f=$(feat_of "$k")
         _nm=$(key_cn "$k")
@@ -714,14 +781,17 @@ case "$cmd" in
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         ap_result_reset
         cool_uncap
-        param_apply COOL_MAX "$best" cool "游戏大核上限" " kHz" n || exit 1;;
+        param_apply COOL_MAX "$best" cool "游戏大核上限" " kHz" n || exit 1
+        # 手调数值优先于档位：标成自定义并清掉档位标记，之后切档也不会被悄悄改回去
+        conf_set GPROFILE custom; printf 'custom\n' > "$BASE/gamepreset.mark" 2>/dev/null; load_conf;;
       COOL_MID)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
         best=$(awk -v t="$v" '{for(i=1;i<=NF;i++) if($i<=t && $i>b) b=$i} END{print b+0}' "$CPUD_MID"/scaling_available_frequencies 2>/dev/null)
         [ "$best" -gt 0 ] 2>/dev/null || { echo "bad freq"; exit 2; }
         ap_result_reset
         cool_uncap
-        param_apply COOL_MID "$best" cool "游戏中核上限" " kHz" n || exit 1;;
+        param_apply COOL_MID "$best" cool "游戏中核上限" " kHz" n || exit 1
+        conf_set GPROFILE custom; printf 'custom\n' > "$BASE/gamepreset.mark" 2>/dev/null; load_conf;;
       CAP_MAX|CAP_MID)
         # 日常（非游戏）上限：0 表示不限制；非 0 值对齐到该簇真实可用的最高档
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
@@ -733,7 +803,9 @@ case "$cmd" in
         ap_result_reset
         cool_uncap
         if [ "$_best" = 0 ]; then
-          conf_set "$k" 0; load_conf
+          conf_set "$k" 0
+          conf_set PROFILE custom; printf 'custom\n' > "$BASE/preset.mark" 2>/dev/null
+          load_conf
           apply_feature cool >/dev/null 2>&1; _rcc=$?
           ap_flush "set-$k"
           case "$_rcc" in
@@ -742,6 +814,7 @@ case "$cmd" in
           esac
         else
           param_apply "$k" "$_best" cool "$_lbl" " kHz" n || exit 1
+          conf_set PROFILE custom; printf 'custom\n' > "$BASE/preset.mark" 2>/dev/null; load_conf
         fi;;
       DEX_SHARES)
         case "$v" in ''|*[!0-9]*) echo "bad value"; exit 2;; esac
@@ -984,20 +1057,22 @@ case "$cmd" in
   profile)
     p="$1"
     case "$p" in
-      daily|balanced|eco) ;;
+      daily|extreme|perf|balanced|eco) ;;
       *) echo "bad profile"; exit 2;;
     esac
-    # 三档实际控制 5 组：屏幕刷新率上限、WALT 升频节奏、游戏内大/中核上限、
-    # dex2oat 性能上限、后台巡检节奏（前台/息屏）。
+    # 四档预设：每档同时定义「日常上限」和「游戏上限」两套，切一次两套一起落。
+    # 全部用相对本机簇峰值的百分比（rbig/rmid 日常，gbig/gmid 游戏），运行时按本机
+    # cpuinfo_max_freq 折算再吸附到本机可用档，跨机型通用，不写死任何绝对值。
     case "$p" in
-      # 取值全部落在本机真实档位表内（见 policy6/policy0 的 scaling_available_frequencies）。
-      # 平台 perflock 只允许向下设上限，向上写会被立刻顶回，所以“给到最高”用 0（不设限）。
-      # 游戏上限（COOL_MAX/COOL_MID）不随使用模式变化：由「性能」页单独设定，切档不碰，
-      # 否则省电档会把游戏一起压到 2.25GHz，打游戏直接掉帧。
-      daily)    up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; rbig=0;  rmid=0;  smart=0;;
-      balanced) up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; rbig=66; rmid=55; smart=1;;
-      eco)      up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; rbig=52; rmid=46; smart=1;;
+      # 日常档位只决定「刷新率 / 巡检节奏 / 编译权重 / 日常上限」；
+      # 游戏上限由独立的游戏档位（gprofile）决定，切这里一律不碰。
+      daily|extreme) up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; smart=0;;
+      perf)          up=6000;  uclamp=45; rate=auto; fgnap=7;  idlenap=18; smart=1;;
+      balanced)      up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; smart=1;;
+      eco)           up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; smart=1;;
     esac
+    # 日常上限比例：唯一数值来源在 util.sh（pcts_daily），这里只取两个数
+    set -- $(pcts_daily "$p"); rbig=${1:-0}; rmid=${2:-0}
     # 档位里的频率上限必须落在本机真实档位表内：否则面板会显示一个永远写不进去的值
     # （如 2.84GHz「本机无此档」）。取不超过目标值的最高可用档，没有可用档就按不限制。
     capfit(){ # dir target
@@ -1029,7 +1104,7 @@ case "$cmd" in
       echo "      要让它真正写入系统，先执行：set PROFILE_LOCK 0 再切档。"
       exit 0
     fi
-    _oldp="$PROFILE"; _oldup="$WALT_UP"; _oldcool="$COOL_MAX"; _oldmid="$COOL_MID"
+    _oldp="$PROFILE"; _oldup="$WALT_UP"
     _olduc="$DEX_UCLAMP"; _oldrate="${SF_RATE:-auto}"
     _oldfgnap="${DAEMON_FG_NAP:-6}"; _oldidlenap="${DAEMON_IDLE_NAP:-10}"
     _oldcapbig="${CAP_MAX:-0}"; _oldcapmid="${CAP_MID:-0}"; _oldsmart="${F_SMART:-0}"
@@ -1041,6 +1116,9 @@ case "$cmd" in
     conf_set DAEMON_IDLE_NAP "$idlenap"
     conf_set CAP_MAX "$capbig"
     conf_set CAP_MID "$capmid"
+    # 只写日常这一套：游戏上限归游戏档位管，这里绝不覆盖用户游戏侧的值
+    printf '%s\n' "$p" > "$BASE/preset.mark" 2>/dev/null
+    cool_set_step wide
     load_conf
     ap_result_reset
     apply_feature sf   >/dev/null 2>&1; _rs=$?
@@ -1092,7 +1170,7 @@ case "$cmd" in
     esac
     ap_flush profile
     if [ "$_rs" = 1 ] || [ "$_rw" = 1 ] || [ "$_rd" = 1 ] || [ "$_rc" = 1 ] || [ "$_blfail" = 1 ] || [ "$_sfail" = 1 ]; then
-      conf_set PROFILE "$_oldp"; conf_set WALT_UP "$_oldup"; conf_set COOL_MAX "$_oldcool"
+      conf_set PROFILE "$_oldp"; conf_set WALT_UP "$_oldup"
       conf_set COOL_MID "$_oldmid"; conf_set DEX_UCLAMP "$_olduc"
       conf_set SF_RATE "$_oldrate"
       conf_set DAEMON_FG_NAP "$_oldfgnap"; conf_set DAEMON_IDLE_NAP "$_oldidlenap"
@@ -1102,19 +1180,19 @@ case "$cmd" in
       [ "$_blfail" = 1 ] && restore_feature blur >/dev/null 2>&1
       [ "$_sfail" = 1 ] && restore_feature smart >/dev/null 2>&1
       load_conf
-      oplog "模式切换：写入失败，配置已回滚为「$(profile_cn "$_oldp")」，请查看调试日志"
+      oplog "日常档位：写入失败，配置已回滚为「$(profile_cn "$_oldp")」，请查看调试日志"
       printf 'apply failed\n' >&2
       exit 1
     fi
     cache_refresh
-    log "profile applied -> $p (rate=$rate walt_up=$up cool=$cool mid=$mid uclamp=$uclamp fgnap=$fgnap idlenap=$idlenap)"
+    log "profile applied -> $p (rate=$rate walt_up=$up cap=$capbig/$capmid uclamp=$uclamp fgnap=$fgnap idlenap=$idlenap)"
     if [ "$rate" = auto ]; then _rlab="最高(自适应)"; else _rlab="${rate}Hz"; fi
-    # eco/daily 档位不带 COOL_*（游戏上限不随模式变），留空会显示成「大核 / 中核 /」，这里补成文字
-    if [ -z "$cool" ]; then _clab="不限制"; else _clab="${cool}"; fi
-    if [ -z "$mid" ]; then _mlab="不限制"; else _mlab="${mid}"; fi
+    # 只报日常上限：游戏上限由游戏档位单独设置，这里不出现它的值
+    if [ "$capbig" = 0 ]; then _clab="不限制"; else _clab=$(awk -v v="$capbig" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
+    if [ "$capmid" = 0 ]; then _mlab="不限制"; else _mlab=$(awk -v v="$capmid" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
     case "$AP_ACC" in
-      0) oplog "模式切换：已切换到「$(profile_cn "$p")」，刷新率 ${_rlab} / WALT ${up}µs / 大核 ${_clab} / 中核 ${_mlab} / uclamp ${uclamp}% / 巡检 前台${fgnap}s·息屏${idlenap}s，回读确认";;
-      2) oplog "模式切换：已切换到「$(profile_cn "$p")」（无适用项，未修改系统）";;
+      0) oplog "日常档位：已切到「$(profile_cn "$p")」，日常上限 大核 ${_clab} / 中核 ${_mlab}，刷新率 ${_rlab}，WALT ${up}µs，巡检 前台${fgnap}s·息屏${idlenap}s，回读确认";;
+      2) oplog "日常档位：已切到「$(profile_cn "$p")」（无适用项，未修改系统）";;
       *) oplog "模式切换：已切换到「$(profile_cn "$p")」，但回读未确认";;
     esac
     echo ok;;

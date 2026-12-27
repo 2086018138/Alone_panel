@@ -89,7 +89,7 @@ restore_line(){ # feature kind key value -> 0 已写入 / 1 写入失败 / 2 跳
       # cpu.idle=1 的组被内核接管权重（钉成 3）并拒绝写 shares（EINVAL）：
       # 此时不写回，保留快照行，等 idle 关掉后再还原
       if [ "$(cat "${key%cpu.shares}cpu.idle" 2>/dev/null)" = 1 ]; then
-        RST_DETAIL="cpu.idle=1 时内核接管权重（shares=3），本轮跳过写回"; RST_KEEP=1; return 2
+        RST_DETAIL="cpu.idle=1 时内核接管权重（shares=3），本轮未写回"; RST_KEEP=1; return 2
       fi
       echo "$v" > "$key" 2>/dev/null || { RST_DETAIL="节点写入失败"; return 1; } ;;
     sysfs|idle|uclamp)
@@ -519,7 +519,7 @@ restore_pkg(){ # feature pkg -> 同上返回码
 restore_all_write(){
   local f file rev ff k key v rc srcf
   : > "$PEND" 2>/dev/null
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
     file="$SNAP/$f.kv"
     if [ ! -f "$file" ]; then
       log "restore $f: no snapshot"
@@ -551,14 +551,14 @@ restore_all_write(){
              printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.oks" 2>/dev/null
              [ "${RST_NOOP_LINE:-0}" = 1 ] && RST_NOOP=$((RST_NOOP + 1)) ;;
           1) rs_line fail "$f" "$key" "${RST_DETAIL:-写入失败}" ;;
-          2) rs_line skip "$f" "$key" "${RST_DETAIL:-已跳过}"
+          2) rs_line skip "$f" "$key" "${RST_DETAIL:-本机无适用项，未改动}"
              [ "$RST_KEEP" = 1 ] || printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.drops" ;;
           *) printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$PEND" 2>/dev/null ;;
         esac
       else
         case "$rc" in
           1) rs_line fail "$f" "$key" "${RST_DETAIL:-写入失败}" ;;
-          2) rs_line skip "$f" "$key" "${RST_DETAIL:-已跳过}"
+          2) rs_line skip "$f" "$key" "${RST_DETAIL:-本机无适用项，未改动}"
              [ "$RST_KEEP" = 1 ] || printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.drops" ;;
           *) printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$PEND" 2>/dev/null ;;
         esac
@@ -646,7 +646,7 @@ restore_all_verified(){
   RST_NOOP=0
   : > "$RS_LOG" 2>/dev/null
   rm -f "$PEND" "$PEND.next"
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
     rm -f "$SNAP/.$f.oks" "$SNAP/.$f.drops" "$SNAP/.$f.rev"
   done
   restore_all_write
@@ -684,7 +684,7 @@ restore_all_verified(){
     done < "$PEND"
   fi
   # 清理快照：只删已回读确认的行（按行，不整文件），其余保留供下次重试
-  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur; do
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
     rst_snap_prune "$SNAP/$f.kv" "$SNAP/.$f.oks"
     rst_snap_prune "$SNAP/$f.kv" "$SNAP/.$f.drops"
     [ -f "$SNAP/$f.kv" ] && [ ! -s "$SNAP/$f.kv" ] && rm -f "$SNAP/$f.kv"
@@ -696,7 +696,7 @@ restore_all_verified(){
   rst_count_log
   log "restore all: ok=$RST_OK skip=$RST_SKIP fail=$RST_FAIL unverified=$RST_UNSURE verify_retry_saved=$RST_RETRY poll_fail=$RST_POLLFAIL rounds=$i"
   rm -f "$PEND" "$PEND.next"
-  printf '还原校验：已回读确认 %s 项，跳过 %s 项，未确认 %s 项，失败 %s 项（verify_retry_saved=%s poll_fail=%s）\n' "$RST_OK" "$RST_SKIP" "$RST_UNSURE" "$RST_FAIL" "$RST_RETRY" "$RST_POLLFAIL"
+  printf '还原校验：已回读确认 %s 项，未改动 %s 项，未确认 %s 项，失败 %s 项（verify_retry_saved=%s poll_fail=%s）\n' "$RST_OK" "$RST_SKIP" "$RST_UNSURE" "$RST_FAIL" "$RST_RETRY" "$RST_POLLFAIL"
   [ "$RST_FAIL" -gt 0 ] && return 1
   return 0
 }
@@ -769,7 +769,9 @@ restore_all_full(){
   sh "$MODDIR/scripts/cpulock.sh" stop >/dev/null 2>&1
   sh "$MODDIR/scripts/thermal.sh" thermald resume >/dev/null 2>&1
   # 所有功能开关复位为关闭，确保守护/开机都不会再重放策略
-  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
+  # 注意：这个清单必须与「有开关的功能」一一对应，漏一个就会出现
+  # 「系统已经还原、面板开关还亮着」的状态残留（F_BLUR / F_PRELOAD 曾经就漏在这里）。
+  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_BLUR F_PRELOAD F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
     conf_set "$k" 0
   done
   # 清理运行期临时文件（游戏临时保护 / 温控护档记录）
@@ -782,7 +784,7 @@ restore_all_full(){
   watchdog_halt >/dev/null 2>&1
   log "restore all: 守护与看门狗已停止（开关全 0，不会再下发任何策略）"
   module_status_write restore >/dev/null 2>&1
-  _sum="已回读确认 ${RST_OK:-0} 项，跳过 ${RST_SKIP:-0} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL:-0} 项（verify_retry_saved=${RST_RETRY:-0} poll_fail=${RST_POLLFAIL:-0}）"
+  _sum="已回读确认 ${RST_OK:-0} 项，未改动 ${RST_SKIP:-0} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL:-0} 项（verify_retry_saved=${RST_RETRY:-0} poll_fail=${RST_POLLFAIL:-0}）"
   if [ "${RST_FAIL:-0}" -gt 0 ]; then
     oplog "一键还原：${_sum}（失败项已保留快照）"
     rst_job_write failed "$$" "${_rc:-1}" "$_sum" "$_nod" "$_start"

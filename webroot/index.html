@@ -139,10 +139,15 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .heroTop .t{flex:1;min-width:0}
 .heroTop .t b{font-size:16px;font-weight:800;display:block}
 .heroTop .t span{font-size:11.5px;color:var(--text3);display:block}
-.profiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
-.profiles button{border:1.5px solid var(--line);background:var(--gray-soft);color:var(--text2);border-radius:22px;padding:12px 4px 10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:2px}
+.profiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.profiles button{border:1.5px solid var(--line);background:var(--gray-soft);color:var(--text2);border-radius:22px;padding:12px 2px 10px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1.3;display:flex;flex-direction:column;align-items:center;gap:2px}
 .profiles button svg{width:22px;height:22px;margin-bottom:3px}
 .profiles button small{display:block;font-weight:500;font-size:10.5px;opacity:.8}
+.gpbar{margin:12px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:16px;background:var(--gray-soft)}
+.gph{display:flex;align-items:center;gap:8px}
+.gpset{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.gpset button{border:1.5px solid var(--line);background:#fff;color:var(--text2);border-radius:14px;padding:8px 0;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer}
+.gpset button.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .profiles button.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);box-shadow:0 6px 16px rgba(47,107,255,.18)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .tile{background:var(--card);border-radius:22px;padding:14px 6px 12px;box-shadow:var(--shadow);text-align:center;min-width:0;border:1px solid rgba(255,255,255,.65)}
@@ -610,8 +615,9 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.28";}
+function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.29";}
 function verTest(){return /-/.test(verCore());}
+function profileCn(p){return (p==="daily"||p==="extreme")?"极致":(p==="perf"?"性能":(p==="balanced"?"均衡":(p==="eco"?"省电":(p==="custom"?"自定义":String(p||"—")))));}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
 function verGt(a,b){
@@ -1026,8 +1032,8 @@ var IC={
 function swi(key,on){return '<input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span>';}
 function sw(key,on){return '<label class="sw">'+swi(key,on)+'</label>';}
 // 真值徽标：开关只看配置会出现"裸开/裸关"，这里把系统事实与最近一次应用结果并排显示
-var FNAME_CN={sf:"屏幕刷新率",smart:"智能刷新",debloat:"精简性能组件",walt:"CPU 升降频缓冲",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏温控",cpufreq:"CPU 频率",blur:"合成省电",gametemp:"游戏临时保护"};
-var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur"};
+var FNAME_CN={sf:"屏幕刷新率",smart:"智能刷新",debloat:"精简性能组件",walt:"CPU 升降频缓冲",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏温控",cpufreq:"CPU 频率",blur:"合成省电",preload:"触摸预启动",gametemp:"游戏临时保护"};
+var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur",F_PRELOAD:"preload"};
 function truthOf(f){var t=((S&&S.truth)||{})[f];if(t==="on"||t===1||t===true)return 1;if(t==="off"||t===0||t===false)return 0;return null;}
 function featVerdict(f){var m=((S&&S.apply&&S.apply.features)||{})[f];return (m===undefined||m===null)?null:Number(m);}
 function badgeFor(key,cfg){
@@ -1059,7 +1065,7 @@ function verdictText(){
   var ok=a.ok||0,sk=a.skip||0,un=a.unsure||0,fl=a.fail||0;
   // 整套策略：四项分开报
   if(a.op==="applyall")
-    return '整套策略：已确认 '+ok+'，跳过 '+sk+'，未确认 '+un+'，失败 '+fl;
+    return '整套策略：已确认 '+ok+'，未改动 '+sk+'，未确认 '+un+'，失败 '+fl;
   if(v===0)return '已应用并确认生效'+(ok>1?'（'+ok+' 项）':'');
   if(v===2)return '没有需要写入的项，本次未改动系统';
   if(v===3)return '已写入，但没能确认生效（成功 '+ok+' ／ 待确认 '+un+'）';
@@ -1304,16 +1310,14 @@ function marqPace(){
 /* ============ 总览 ============ */
 /* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
 var NBAN="卸载请走面板「调试 → 卸载模块」，别在 KernelSU 直接卸载";
-var NVER="V2.0.28 已发布 · 相对上一正式版 V2.0.27";
+var NVER="V2.0.29 已发布 · 相对上一正式版 V2.0.28";
 var NLEAD="卸模块请走面板，不要在 KernelSU 里直接卸载：面板的「卸载模块」会先逐项还原再卸载。若一定要在 KernelSU 卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。";
-var NITEMS=["卸载/还原不再卡死：长任务脱离管理器 app 分组执行，面板切后台也照常跑完，不再停在半路占着操作锁",
-  "不再写多模块共用的根 cgroup 文件，装多个调参模块也不会被判「配置冲突」",
-  "卸载弹层实时标阶段：正在还原（带已处理条数）→ 正在卸载 → 卸载完成·可重启；中止与失败也直接写明",
-  "还原没全通过时点名未通过的具体项目并中止卸载，模块保持安装，不会带着残留改动卸载",
-  "任务卡在「执行中」时，调试页可一键释放操作锁（先结束卡住的进程，锁随之释放）",
-  "守护进程反复崩溃时改为指数退避重启（最长 5 分钟一次），不再按固定间隔猛拉",
-  "配置文件被写坏时自动备份并重建默认值，面板不会因此打不开",
-  "还原任务日志超过体积上限自动裁剪，长期使用不会越堆越大",];
+var NITEMS=["日常档位与游戏档位彻底分开：总览的四档只改非游戏场景的上限/刷新率/巡检节奏，游戏上限改由「性能 → 游戏模式」里的游戏档位单独控制，两边互不覆盖",
+  "性能页游戏卡新增游戏档位（省电/均衡/性能/极致，默认均衡），切换后只写游戏中大核/中核上限，日常上限一点不动",
+  "手动改游戏上限即记为「自定义」，之后切档不会悄悄覆盖你手调的值；日常上限同理",
+  "触摸预启动：HyperOS 上关掉手指按下前的预拉起，非 HyperOS 提示不支持；写入带快照，还原会真删掉该设置",
+  "机型适配表：自动探测拿不到核心表的机器用 adapt/ 兜底，调试页可导出适配包回传",
+  "一键还原后所有开关同步变灰（补上遗漏的合成省电与触摸预启动），还原汇总统一写「未改动」",];
 function noticeData(){
   var n=(S&&S.notice)||{},txt=String(n.text||"").trim(),id=String(n.id||"").trim(),
       lv=String(n.level||"").trim(),ver=String(n.ver||"").trim(),
@@ -1332,9 +1336,9 @@ function noticeData(){
   return {txt:txt,id:id,lv:lv,ver:ver,lead:lead,items:items};
 }
 function renderOverview(){
-  var prof=S.profile||"daily";
+  var prof=S.profile||"balanced";
   var no=noticeData(),ntxt=no.txt,nid=no.id,nlv=no.lv,ntab="debug";
-  var pn={daily:"日用",balanced:"均衡",eco:"省电"}[prof]||"日用";
+  var pn={eco:"省电",balanced:"均衡",perf:"性能",daily:"极致",extreme:"极致"}[prof]||"均衡";
   var psi=S.psi||{};
   var cpu=parseFloat(psi.cpu_some||0),mem=parseFloat(psi.mem_some||0),io=parseFloat(psi.io_some||0);
   var full=parseFloat(psi.cpu_full||0);
@@ -1357,28 +1361,32 @@ function renderOverview(){
     +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"")
     +tile("前台应用",fg,"")
     +'</section>';
-  h+=secHead("使用模式","切档写刷新率/频率/巡检，开关功能另行下发");
-  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式</b><span>点场景切档：刷新率、频率上限、后台巡检立即写入系统</span></div></div>';
+  h+=secHead("使用模式","日常档位：只改非游戏场景的上限与刷新率");
+  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式 · 日常</b><span>只作用于非游戏场景：日常上限、刷新率、巡检节奏；游戏上限在「性能 → 游戏模式」里单独设</span></div></div>';
+  var pAct=(prof==="daily"||prof==="extreme")?"extreme":prof;
   h+='<div class="profiles">'
-    +'<button data-act="profile" data-p="daily" class="'+(prof==="daily"?"active":"")+'">'+IC.bolt+'日用<small>全功能</small></button>'
-    +'<button data-act="profile" data-p="balanced" class="'+(prof==="balanced"?"active":"")+'">'+IC.wave+'均衡<small>省心</small></button>'
-    +'<button data-act="profile" data-p="eco" class="'+(prof==="eco"?"active":"")+'">'+IC.leaf+'省电<small>精简</small></button>'
+    +'<button data-act="profile" data-p="eco" class="'+(pAct==="eco"?"active":"")+'">'+IC.leaf+'省电<small>续航优先</small></button>'
+    +'<button data-act="profile" data-p="balanced" class="'+(pAct==="balanced"?"active":"")+'">'+IC.wave+'均衡<small>默认</small></button>'
+    +'<button data-act="profile" data-p="perf" class="'+(pAct==="perf"?"active":"")+'">'+IC.bolt+'性能<small>帧率优先</small></button>'
+    +'<button data-act="profile" data-p="extreme" class="'+(pAct==="extreme"?"active":"")+'">'+IC.target+'极致<small>不限制</small></button>'
     +'</div>';
   // 主操作独占一行：9 项功能全部打开并下发，不挤在标题右侧
   h+='<div class="row" style="margin-top:12px"><button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 一键应用（全部功能）</button></div>';
   h+='<div class="note" style="margin-top:6px">一键应用 = 把 9 项功能（刷新率、智能降帧、性能组件、后台服务、保活、编译限速、日志降噪、游戏满帧、游戏降温）全部打开并写进系统，逐项回读确认。</div>';
   var M={
-    daily:["日用 · 全功能","日常用：刷新率用设备最高档、日常频率不限制、调频最积极，顺滑优先。"],
-    balanced:["均衡 · 省心","折中用：刷新率封顶 90Hz（面板不支持就退到 60）、日常频率大核／中核各封顶一档（按本机档位表取最近可用档），后台巡检放慢一档。"],
-    eco:["省电 · 精简","省电优先：刷新率封顶 60Hz、日常频率压到本机较低档，调频最保守，后台编译限到 20%，息屏巡检 30s 一次。"],
+    eco:["省电 · 续航优先","刷新率封顶 60Hz，日常上限 46%／54%（超大核／大核），后台编译限 20%、息屏巡检 30s 一次。游戏上限不受影响。"],
+    balanced:["均衡 · 出厂默认","刷新率封顶 90Hz（面板不支持就退到 60），日常上限 67%／71%。游戏上限不受影响。"],
+    perf:["性能 · 帧率优先","刷新率跟随设备最高档，日常上限 72%／78%，发热略高但重载场景更少掉帧。游戏上限不受影响。"],
+    extreme:["极致 · 不限制","日常上限不设限，跟随系统 hardware 峰值，只在温度自适应触发时才降档。游戏上限不受影响。"],
   };
-  var ord=["daily","balanced","eco"];
+  var ord=["eco","balanced","perf","extreme"];
   h+='<div class="modelist">'+ord.map(function(k){
     var d=M[k][1];
-    return '<div class="moderow'+(prof===k?" active":"")+'"><span class="mname">'+M[k][0]+'</span><span class="mdesc">'+d+'</span></div>';
+    var on=(k==="extreme")?pAct==="extreme":prof===k;
+    return '<div class="moderow'+(on?" active":"")+'"><span class="mname">'+M[k][0]+'</span><span class="mdesc">'+d+'</span></div>';
   }).join("")+'</div>';
   h+='<div class="row" style="margin-top:10px"><span class="lab">锁定细项</span>'+sw("PROFILE_LOCK",S.proflock==1)+'<span class="note" style="margin:0">开启后切档仅切换显示名称，不改动手动设置的刷新率、频率与巡检节奏</span></div>';
-  h+='<div class="note">切档只写四项：刷新率上限、升频节奏、后台编译上限、巡检节奏。游戏上限不随档位变，在「游戏满帧」卡里单独设。</div></section>';
+  h+='<div class="note">日常切档只写四组：日常上限、刷新率上限、升频节奏、巡检节奏；游戏上限完全不动，要去「性能 → 游戏模式」里的游戏档位单独设。比例都按本机硬件峰值换算，换机型自动对应自己的频率。</div></section>';
   h+='<div class="note">改动前都会先记下原值，随时可一键还原。卡顿百分比 = 最近一段时间里任务因 CPU／内存／存储忙而等待的时间占比，越高越卡。</div>';
   return h;
 }
@@ -1433,6 +1441,14 @@ function renderPerf(){
   /* 两个开关放一起、两个上限放一起，不再穿插 */
   lockBody+='<div class="row"><span class="lab">游戏降温</span>'+swb("F_COOL",f.cool)+'</div>';
   lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="tbadge '+(c.auto?"ok":"gray")+'">'+(c.auto?"开":"关")+'</span><span class="note" style="margin:0">'+(c.auto?("温度 ≥"+(parseFloat(c.hot_t||88000)/1000)+"°C 再压一档，≤"+(parseFloat(c.cool_t||82000)/1000)+"°C 自动升回"):"关着时不看温度，只按下面选的上限限频")+'</span></div>';
+  var gp=String(S.gprofile||"balanced"), gpAct=(gp==="daily"||gp==="extreme")?"extreme":gp, gpCustom=(gp==="custom");
+  lockBody+='<div class="gpbar"><div class="gph"><span class="lab">游戏档位</span><span class="tbadge '+(gpCustom?"gray":"ok")+'">'+esc(gpCustom?"自定义":(profileCn(gp)+(gp==="custom"?"":"")))+'</span></div>'
+    +'<div class="gpset">'
+    +'<button data-act="gprofile" data-p="eco" class="'+(gpCustom?"":(gpAct==="eco"?"active":""))+'">省电</button>'
+    +'<button data-act="gprofile" data-p="balanced" class="'+(gpCustom?"":(gpAct==="balanced"?"active":""))+'">均衡</button>'
+    +'<button data-act="gprofile" data-p="perf" class="'+(gpCustom?"":(gpAct==="perf"?"active":""))+'">性能</button>'
+    +'<button data-act="gprofile" data-p="extreme" class="'+(gpCustom?"":(gpAct==="extreme"?"active":""))+'">极致</button>'
+    +'</div><div class="note" style="margin:6px 0 0">只改进游戏后的上限，日常档位不受影响；下面两个下拉手动改过就记为「自定义」，切档不会覆盖你手调的值。</div></div>';
   lockBody+='<div class="row"><span class="lab">游戏中大核上限</span>'+optHtml(freqOpts(fP6,c.cap,0),c.cap,"COOL_MAX","游戏中大核上限")+'</div>';
   lockBody+='<div class="row"><span class="lab">游戏中中核上限</span>'+optHtml(freqOpts(fP0,c.mid,0),c.mid,"COOL_MID","游戏中核上限")+'</div>';
   lockBody+='<div class="stats">'
@@ -1501,9 +1517,15 @@ function renderPerf(){
     return (best||n)/1000000>=1?((best||n)/1000000).toFixed(2)+" GHz":"不限制";
   }
   var capBody='<div class="stats">'+stat("大核当前上限",ghzTxt(c.p6_max))+stat("中核当前上限",ghzTxt(c.p0_max))+'</div>';
-  capBody+='<div class="row"><span class="lab">日常大核上限</span>'+capSel("CAP_MAX",cp.big)+'</div>';
-  capBody+='<div class="row"><span class="lab">日常中核上限</span>'+capSel("CAP_MID",cp.mid)+'</div>';
-  capBody+='<div class="note">下拉只列本机真有的档位；比系统当前上限高会被系统回滚，所以不会列出来。</div>';
+  if(S.capovr){
+    capBody+='<div class="row"><span class="lab">日常大核上限</span><b>'+capEff(fP6,cp.big)+'</b></div>';
+    capBody+='<div class="row"><span class="lab">日常中核上限</span><b>'+capEff(fP0,cp.mid)+'</b></div>';
+    capBody+='<div class="note">这两个值当前由 custom_freq.conf 接管（ENABLE=1），面板下拉已停用：/storage/emulated/0/Android/Alone_panel/custom_freq.conf。把文件里 ENABLE 改成 0 即恢复面板控制。</div>';
+  }else{
+    capBody+='<div class="row"><span class="lab">日常大核上限</span>'+capSel("CAP_MAX",cp.big)+'</div>';
+    capBody+='<div class="row"><span class="lab">日常中核上限</span>'+capSel("CAP_MID",cp.mid)+'</div>';
+    capBody+='<div class="note">下拉只列本机真有的档位；比系统当前上限高会被系统回滚，所以不会列出来。</div>';
+  }
   D+=acc("perf-cap","chip","g","日常频率上限","大核 "+capEff(fP6,cp.big)+" · 中核 "+capEff(fP0,cp.mid),"",capBody,'');
 
   /* ───── 系统底层 ───── */
@@ -1579,6 +1601,12 @@ function renderBg(){
   blBody+='<div class="note">控制中心、通知栏、多任务的实时毛玻璃每帧都要 GPU 模糊采样。关掉它并把动画时长缩放到 0.5，可直接砍掉这部分显示开销；全部走系统设置写入，随时可还原。<\/div>';
   blBody+='<div class="note">代价：控制中心变成半透明纯色，不再是毛玻璃；动画更短更快。关掉开关即恢复原样。<\/div>';
   Dd+=accF("bg-blur","layers","","合成省电","关模糊 · 动画缩放 0.5 · 少做每帧 GPU 采样","F_BLUR",!!f.blur,blBody);
+  var pcBody='';
+  var _pls=(S.preload&&S.preload.sys)||"none";
+  pcBody+='<div class="stats">'+stat("当前状态",_pls==="1"?"已关闭预启动":(_pls==="none"?"系统默认（本机无此设置）":"系统默认"))+stat("本机支持",_pls==="none"?"不支持":"HyperOS")+'<\/div>';
+  pcBody+='<div class="note">HyperOS 会在手指按下前先把点击目标的应用预拉起一部分，滑动确实更跟手，代价是常驻占用一小部分 CPU。关掉只影响这层预启动，触摸采样率和动画帧率不变。<\/div>';
+  pcBody+='<div class="note">非 HyperOS 机型没有这个开关，打开会提示不支持、不改系统。关掉开关即恢复原样。<\/div>';
+  Dd+=accF("bg-preload","target","","触摸预启动","关预启动 · 省一点常驻 CPU","F_PRELOAD",(_pls==="1"),pcBody);
 
   h=secHead("后台保活","哪些应用可以一直在后台、正常收消息")+A
    +secHead("减裁","砍掉不必要的系统后台服务")+B
@@ -1629,7 +1657,7 @@ function renderDebug(){
   var FLIST=[["sf","屏幕刷新率"],["smart","帧率防护"],["debloat","精简性能组件"],
              ["walt","CPU 升降频延迟"],["services","精简后台服务"],["keep","后台保活"],
              ["dex","后台编译限速"],["logs","日志降噪"],["game","游戏满帧"],
-             ["cool","游戏降温"],["cpufreq","CPU 频率"],["blur","合成省电"]];
+             ["cool","游戏降温"],["cpufreq","CPU 频率"],["blur","合成省电"],["preload","触摸预启动"]];
   var avCn={0:"已生效",1:"未生效",2:"已符合",3:"待确认"};
   FLIST.forEach(function(x){
     var f=x[0], on=!!fset[f], lv=(f in fl)?fl[f]:undefined, av=avj[f];
@@ -1674,9 +1702,17 @@ function renderDebug(){
   D2+=accF("dbg-logtags","layers","p","日志降噪（屏蔽刷屏日志）","已屏蔽 "+lgOn+"/"+lgAll+" · 仍输出 "+(lgLive==null?"—":lgLive)+" · "+(lg.cfg_size||"—"),"F_LOGS",!!f.logs,lgBody);
   var up=UPD||{};
   var dHasNew=!!(validUpdateVersion(up.latest)&&verGt(up.latest,verCore()));
-  var lb='<div class="note" style="margin-top:0">把四个名单（游戏／消息白名单／要关闭的组件／要关闭的服务）导出成一个文件，存到 手机存储/Download/Alone_panel/lists.json。换机或重装后导回来即可，已卸载的包会自动跳过。</div>';
+  var lb='<div class="note" style="margin-top:0">把四个名单（游戏／消息白名单／要关闭的组件／要关闭的服务）导出成一个文件，存到 手机存储/Download/Alone_panel/lists.json。换机或重装后导回来即可，已卸载的包会自动忽略。</div>';
   lb+='<div class="row"><button class="btn small" data-act="listexport">导出名单</button><button class="btn small ghost" data-act="listimport">从文件导入</button></div>';
   lb+='<div class="note">导入会按文件内容直接写进系统（停用组件／服务、加入游戏监听），请确认文件来源可信；导入失败时原名单保持不变。</div>';
+  var cps=S.caps||{}, cpsN=Number(cps.n||0), cpsS=String(cps.src||"none");
+  var cpsTxt=(cpsS==="override")?("适配表兜底 · "+cpsN+" 簇"):(cpsS==="auto"?("自动探测 · "+cpsN+" 簇"):"未探测到核心表");
+  var cpsCls=(cpsN>=2)?"good":(cpsN>=1?"":"bad");
+  var cBody='<div class="kv">'+kv("核心表来源",cpsTxt,cpsCls)+kv("簇数",String(cpsN))+kv("数据文件","/data/adb/Alone_panel/caps.kv")+'</div>';
+  cBody+='<div class="note">所有档位的频率上限都按这里的簇峰值换算，所以换机型不用改配置。正常机器靠自动探测；有些机型的内核把 cpufreq 目录放在非常规位置或只给一个 policy，探测不到时用模块内的 adapt/ 适配表兜底。</div>';
+  cBody+='<div class="note">如果这块显示「未探测到核心表」，点「导出适配包」，把 Download/Alone_panel 下生成的 txt 发给作者，会在下一个版本里补上你这台机的节点表。</div>';
+  cBody+='<div class="row"><button class="btn small" data-act="capspkg">导出适配包</button><button class="btn small ghost" data-act="capsrescan">重探核心表</button></div>';
+  D2+=acc("dbg-caps","chip","","核心表与机型适配",cpsTxt+" · 频率上限按簇峰值换算","",cBody);
   D2+=acc("dbg-lists","box","g","名单备份与恢复","四个名单导出／导入 · Download/Alone_panel/lists.json","",lb);
   D2+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
   var ab='<div class="kv">'+kv("模块","系统调度面板 · "+modVer())+kv("作者","陈神")+kv("模块目录","/data/adb/modules/Alone_panel")+kv("数据目录","/data/adb/Alone_panel")+'</div>';
@@ -1708,7 +1744,7 @@ function renderDebug(){
     +'<span class="badge '+((rjc.state==="done")?"ok":(rjc.state==="failed"?"bad":"gray"))+'" style="margin-left:auto">'+esc(rStat)+'</span></div>'
     +'<div class="kv">'
     +kv("上次还原时间",rWhen||"还没有执行过")
-    +(rSum?kv("还原结果","确认 "+_rn("已回读确认")+" · 无需修改 "+_rn("跳过")+" · 待确认 "+_rn("未确认")+" · 失败 "+_rn("失败")):"")
+    +(rSum?kv("还原结果","确认 "+_rn("已回读确认")+" · 未改动 "+_rn("未改动")+" · 待确认 "+_rn("未确认")+" · 失败 "+_rn("失败")):"")
     +'</div>'
     +'<div class="note" style="margin-top:8px">只恢复本模块改过、且有原值记录的项目。还原结束会同时停掉后台服务与看门狗。</div>'
     +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>'
@@ -2355,8 +2391,13 @@ document.addEventListener("click",function(e){
     run(CLI+"smartone "+sk,null,{label:"切换中…",verdict:true});
   }
   else if(act==="profile"){
-    if(S&&(S.profile||"daily")===el.getAttribute("data-p"))toast("按该模式重新下发…");
+    if(S&&(S.profile||"balanced")===el.getAttribute("data-p"))toast("按该模式重新下发…");
     else run(CLI+"profile "+el.getAttribute("data-p"),"已切换模式，正在后台生效…",{label:"切换模式中…",delay:2500});
+  }
+  else if(act==="gprofile"){
+    var _gp=el.getAttribute("data-p");
+    if(String((S&&S.gprofile)||"balanced")===_gp)toast("按该游戏档位重新下发…");
+    else run(CLI+"gprofile "+_gp,"游戏档位已切换，正在后台生效…",{label:"切换游戏档位中…",delay:2000});
   }
   else if(act==="apply"){
     if(!f){toast("未知应用项");return;}
@@ -2469,6 +2510,25 @@ document.addEventListener("click",function(e){
     var _fp=el.getAttribute("data-pkg")||"";
     if(!_fp){toast("没识别到前台应用");return;}
     run(CLI+"msgwl add "+_fp,"已把 "+appName(_fp)+" 加入白名单");
+  }
+  else if(act==="capspkg"){
+    // 成功时 caps_pkg 的 stdout 就是生成文件的完整路径，直接回显
+    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    busyOn("导出中…");
+    execTask(CLI+"capspkg",{}).then(function(o){
+      var _p=String(o||"").trim().split("\n").pop();
+      toast(_p?("已导出："+_p.replace(/^\/storage\/emulated\/0\//,"内部存储/")):"已导出适配包");
+    },function(e){var _m=errText(e);toast("导出失败："+(_m||"未知原因"));})
+      .then(function(){busyOff();});
+  }
+  else if(act==="capsrescan"){
+    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    busyOn("重新探测…");
+    execTask(CLI+"capsrescan",{}).then(function(o){
+      var _s=String(o||"").trim().split("\n").pop();
+      toast(_s?("核心表："+_s.replace("src=","来源 ").replace(" n="," · 簇数 ")):"核心表已重新探测");
+    },function(e){var _m=errText(e);toast("重探失败："+(_m||"未知原因"));})
+      .then(function(){busyOff();});
   }
   else if(act==="listexport"){run(CLI+"listexport","已导出到 Download/Alone_panel/lists.json");}
   else if(act==="listimport"){

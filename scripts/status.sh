@@ -3,6 +3,9 @@
 MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules/Alone_panel}
 . "$MODDIR/scripts/util.sh"
 load_conf
+# 版本号只认 module.prop：缓存重建判定与面板显示共用同一个值，避免三处字面量漂移
+MODV=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1)
+[ -n "$MODV" ] || MODV="V2.0.29"
 . "$MODDIR/scripts/cpufreq.sh"
 
 jstr(){ printf '"%s"' "$1"; }
@@ -98,11 +101,18 @@ case "$CACHE_STALE_MAX" in ''|*[!0-9]*) CACHE_STALE_MAX=1200;; esac
 WANT=$BASE/status.want
 # 缓存尾部占位标记：缓存只存昂贵且 120s 内可接受的静态部分，实时块每次现算
 HLIVE_MARK=',"__live__":0}'
+cache_ver_ok(){
+  local cv
+  cv=$(sed -n 's/.*"ver":"\([^"]*\)".*/\1/p' "$CACHE" 2>/dev/null | head -1)
+  [ "$cv" = "$MODV" ]
+}
 cache_valid(){
   [ -f "$CACHE" ] || return 1
   # 只认带实时块标记的新格式；旧格式缓存必须重建，否则会缺 state/restorejob 等实时字段
   grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null || return 1
-  local age now mt
+  local age now mt cv
+  # 版本变了旧缓存立刻作废：否则刚装完新版，面板还会显示上一个版本号
+  cache_ver_ok || return 1
   now=$(date +%s); mt=$(stat -c %Y "$CACHE" 2>/dev/null || echo 0)
   age=$((now - mt))
   [ "$age" -ge 0 ] && [ "$age" -lt "$CACHE_TTL" ]
@@ -148,6 +158,8 @@ live_state_json(){
   printf '"oplock":%s,' "$(jobj "$(op_lock_json 2>/dev/null)")"
   # 卸载标记：放实时块，不走缓存。卸载刚写完，面板下一次刷新就能看到
   if [ -f "$MODDIR/remove" ]; then printf '"rmflag":1,'; else printf '"rmflag":0,'; fi
+  # 外置频率覆盖是否接管：面板据此停用下拉，避免"改了不生效"
+  printf '"capovr":%s,' "${CAP_OVR:-0}"
   printf '"modstat":{"present":%s,"updated":"%s","last":"%s","features_on":%s,"job_state":"%s","op_lock":"%s","daemon_state":"%s"}' \
     "$(jbit "$_present")" "$(json_escape "$_mupd")" "$(json_escape "$_mlast")" "$(jnum "$_mfeat")" \
     "$(json_escape "${_mjob:-}")" "$(json_escape "${_mop:-}")" "$(json_escape "${_mds:-}")"
@@ -164,7 +176,7 @@ elif ! cache_valid; then
   if [ -s "$CACHE" ]; then
     _age=$(( $(date +%s) - $(stat -c %Y "$CACHE" 2>/dev/null || echo 0) ))
   fi
-  if [ -s "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null && [ "$_age" -lt "$CACHE_STALE_MAX" ]; then
+  if [ -s "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null && [ "$_age" -lt "$CACHE_STALE_MAX" ] && cache_ver_ok; then
     date +%s > "$WANT" 2>/dev/null
   else
     sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
@@ -453,19 +465,32 @@ snap_pm_json(){ # feat -> ["pkg",...]（只取 kind=pm 的键）
   awk -F'\t' 'BEGIN{printf "["} $2=="pm"&&$3!=""{if(n++)printf ","; printf "\"%s\"", $3} END{printf "]"}' "$_sf" 2>/dev/null
 }
 printf '{'
-printf '"ver":"V2.0.28",'
+printf '"ver":"%s",' "$MODV"
 printf '"profile":"%s",' "$PROFILE"
+printf '"gprofile":"%s",' "${GPROFILE:-balanced}"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"
-printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s},' \
-  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \
+  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")" "$(jbit "${F_PRELOAD:-0}")"
 printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
   "$(jnum "$COOL_MAX")" "$(jnum "$COOL_MID")" "$P6_MAX" "$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)" \
   "$P0_MAX" "$(cat "$CPUD_MID"/cpuinfo_max_freq 2>/dev/null)" \
   "$(jbit "$([ "$_ig" = 1 ] && [ "$P6_MAX" = "$(cool_big_now)" ] && echo 1 || echo 0)")" \
   "$(jnum "${COOL_AUTO:-1}")" "$(cool_step)" "$(jnum "${COOL_HOT_MAX:-2841600}")" "$(jnum "${COOL_HOT_MID:-2227200}")" "$(jnum "${COOL_HOT_TEMP:-88000}")" "$(jnum "${COOL_COOL_TEMP:-82000}")" "$(jnum "$(cpu_temp_max)")"
+# 触摸预启动：只报系统里的真值，配置位另算（面板「当前状态」按这个显示）
+_pl_v=$(sget system touch_prestart_opt_config 2>/dev/null)
+case "$_pl_v" in
+  '') printf '"preload":{"sys":"none"},';;
+  *disable_all_package*) printf '"preload":{"sys":"1"},';;
+  *) printf '"preload":{"sys":"0"},';;
+esac
 printf '"freqs":{"p6":%s,"p0":%s},' "$(jfreq "$CPUD_BIG")" "$(jfreq "$CPUD_MID")"
+# 核心表来源：auto=自己扫到的 / override=适配表兜底 / none=都没拿到（面板据此提示导出适配包）
+_capsrc=$(caps_source 2>/dev/null)
+_capsn=$(wc -l < "$CAPS_KV" 2>/dev/null | tr -d ' ')
+case "$_capsn" in ''|*[!0-9]*) _capsn=0;; esac
+printf '"caps":{"src":"%s","n":%s},' "$(json_escape "$_capsrc")" "$_capsn"
 printf '"cap":{"big":%s,"mid":%s,"big_now":"%s","mid_now":"%s","active":%s},' \
   "$(jnum "${CAP_MAX:-0}")" "$(jnum "${CAP_MID:-0}")" \
   "$(cap_big_now)" "$(cap_mid_now)" \
@@ -502,10 +527,10 @@ else
   _opc=null
 fi
 printf '"oplog":{"count":%s,"last":"%s"},' "$(jnum "$_opc")" "$(json_escape "$_opl")"
-printf '"snapn":{"debloat":%s,"services":%s,"sf":%s,"smart":%s,"walt":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s},' \
+printf '"snapn":{"debloat":%s,"services":%s,"sf":%s,"smart":%s,"walt":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \
   "$(snap_count debloat)" "$(snap_count services)" "$(snap_count sf)" "$(snap_count smart)" \
   "$(snap_count walt)" "$(snap_count keep)" "$(snap_count dex)" "$(snap_count logs)" \
-  "$(snap_count game)" "$(snap_count cool)" "$(snap_count cpufreq)" "$(snap_count blur)"
+  "$(snap_count game)" "$(snap_count cool)" "$(snap_count cpufreq)" "$(snap_count blur)" "$(snap_count preload)"
 printf '"snappm":{"debloat":%s,"services":%s},' "$(snap_pm_json debloat)" "$(snap_pm_json services)"
 printf '"debloat":%s,' "$(jarr "$(pm_json "$DEBLOAT_PKGS")")"
 printf '"services":%s,' "$(jarr "$(pm_json "$SERVICES_PKGS")")"

@@ -1,15 +1,15 @@
 # 系统调度面板 · Alone_panel
 
-> KernelSU 模块 · 游戏自动锁 120 帧 / 温控优先 / 日用·均衡·省电三档 / 手动消息白名单 / 可视化 WebUI
+> KernelSU 模块 · 游戏自动锁最高刷新率 / 温控优先 / 日常与游戏各自四档独立上限 / 手动消息白名单 / 可视化 WebUI
 
 | 项目 | 说明 |
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.28** (versionCode 200300) |
+| 当前版本 | **V2.0.29** (versionCode 200310) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.28.zip](release/Alone_panel-V2.0.28.zip) |
+| 安装包 | [release/Alone_panel-V2.0.29.zip](release/Alone_panel-V2.0.29.zip) |
 
 ---
 
@@ -96,7 +96,7 @@
 ### 10. 可视化面板 · 一切可还原
 - KernelSU 原生 WebUI（不占端口）
 - **Android 视界风格界面**：渐变底 + 悬浮卡片 + 底部悬浮导航（总览 / 性能 / 后台 / 调试）
-- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.28 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；日用/均衡/省电三档及各自说明；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
+- 总览页：顶栏标题「总览」+ 副标题 `Alone_panel V2.0.29 · 作者 陈神` + 刷新按钮（顶部自动留出状态栏／挖孔高度，内容不会被挡住）；设备与后台服务状态；<strong>日常档位</strong>四档（省电/均衡/性能/极致）及各自说明，游戏档位在性能页单独设；CPU / 内存 / 存储卡顿、CPU 满载、当前刷新率、前台应用状态格子；底部「应用整套策略」主按钮
 - 性能页：温度与温控、游戏满帧 + 降温限频、屏幕刷新率、智能刷新率、精简性能组件（小米）、CPU 升降频反应速度（全部为折叠卡片，默认收起；卡片统一「标题行 + 状态行」两段式）
 - 后台页：后台运行策略、消息白名单、游戏临时保护、精简后台服务、后台应用编译限速
 - 调试页：运行情况（后台服务、自动重启守护、最近一次响应、最近一次还原）、实际效果检查、操作记录（默认收起，点击展开最近 40 条中文操作记录）、日志降噪、版本更新、恢复与还原、关于与免责声明、**赞赏支持**（微信 / 支付宝原始收款码，仅静态展示，不自动扫码、不自动付款）
@@ -122,7 +122,7 @@
 ## 安装
 
 1. 确认已安装 **KernelSU**（或兼容分支）并已获取 root
-2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.28/release/Alone_panel-V2.0.28.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.28/Alone_panel-V2.0.28.zip)（仓库内路径 `release/Alone_panel-V2.0.28.zip`）
+2. 下载安装包（国内镜像，二选一）：[jsDelivr CDN](https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.29/release/Alone_panel-V2.0.29.zip) / [ghproxy 加速](https://ghproxy.net/https://github.com/2086018138/Alone_panel/releases/download/V2.0.29/Alone_panel-V2.0.29.zip)（仓库内路径 `release/Alone_panel-V2.0.29.zip`）
 3. KernelSU 管理器 → 模块 → 安装 → 选择 zip → 重启
 4. 重启后进入 模块 → **系统调度面板** → 打开（进入 WebUI 面板）
 
@@ -184,7 +184,7 @@
 bash build.sh
 ```
 
-`release/Alone_panel-V2.0.28.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.28.zip`。
+`release/Alone_panel-V2.0.29.zip` 为正式分发版（KernelSU 模块 zip），另有小写兼容名 `release/Alone_panel-v2.0.29.zip`。
 
 ---
 
@@ -192,7 +192,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.28 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.29 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -221,6 +221,20 @@ Alone_panel/
 ---
 
 ## 更新日志
+
+### V2.0.29
+- 日常档位与游戏档位彻底拆开：总览四档只改非游戏场景的日常上限、刷新率上限、升频节奏、巡检节奏，**不再写任何游戏侧数值**
+- 性能页「游戏模式」卡新增游戏档位（省电/均衡/性能/极致，默认均衡）：切换只写游戏中大核/中核上限，日常上限一点不动
+- 两套各有独立标记文件（`preset.mark` / `gamepreset.mark`）与独立开机对齐，切一边绝不覆盖另一边
+- 手动改游戏或日常上限即记为「自定义」（`GPROFILE=custom` / `PROFILE=custom`），之后切档不会悄悄覆盖手调值
+- 档位百分比统一到 `util.sh` 的 `pcts_daily` / `pcts_game`，不再在 CLI 里重复写一份数字
+- 新增触摸预启动开关（仅 HyperOS）：`settings put system touch_prestart_opt_config` 关掉手指按下前的预拉起；原值缺失时落 `null` 快照，还原走 `settings delete`，不会残留；非 HyperOS 提示不支持
+- 新增机型适配表 `adapt/`：自动探测拿不到至少两个 policy 簇时，按 `#match`（soc/brand/model/cores）匹配节点表兜底，已有 `override.conf` 不覆盖
+- 调试页新增「核心表与机型适配」卡：显示核心表来源（自动探测/适配表/未探测到）与簇数，可一键导出适配包（含机型属性、各 policy 峰值/当前值/调速器/频率表、可粘贴的 `#ovr` 行）与重探核心表
+- 修一键还原后「合成省电」「触摸预启动」开关残留：功能复位清单漏了这两项，已补全
+- 装完新版后状态缓存按版本号立即作废，不再短时间显示旧版本号
+- 还原汇总与明细里的「跳过」统一改成「未改动」，界面不再出现后端词
+- 版本号 V2.0.29（versionCode 200310）
 
 ### V2.0.28
 - 修好卸载/还原卡死：面板触发的长任务脱离管理器 app 分组，面板切后台照常跑完，不再停在半路占着操作锁

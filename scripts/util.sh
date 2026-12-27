@@ -430,7 +430,7 @@ key_cn(){ case "$1" in
   F_SF) echo 刷新率策略;; F_SMART) echo 帧率匹配;; F_DEBLOAT) echo 性能组件精简;;
   F_WALT) echo WALT调频缓冲;; F_SERVICES) echo 后台服务精简;; F_KEEPALIVE) echo 消息白名单;;
   F_DEX2OAT) echo 编译降权;; F_LOGS) echo 日志降噪;; F_GAME) echo 游戏锁帧;;
-  F_COOL) echo 温控限频;; F_CPUFREQ) echo CPU频率调试;; F_BLUR) echo 合成省电;; CAP_MAX) echo 日常大核上限;; CAP_MID) echo 日常中核上限;; COOL_AUTO) echo 温度自适应;;
+  F_COOL) echo 温控限频;; F_CPUFREQ) echo CPU频率调试;; F_BLUR) echo 合成省电;; F_PRELOAD) echo 触摸预启动;; CAP_MAX) echo 日常大核上限;; CAP_MID) echo 日常中核上限;; COOL_AUTO) echo 温度自适应;;
   F_CPULOCK) echo 持续重写锁定;; F_CPULOCK_AGGR) echo 激进抢占模式;;
   WALT_UP) echo WALT升频缓冲;; WALT_DOWN) echo WALT降频缓冲;;
   COOL_MAX) echo 游戏大核上限;; COOL_MID) echo 游戏中核上限;;
@@ -438,7 +438,10 @@ key_cn(){ case "$1" in
   TEMP_ALERT) echo 温度告警阈值;; LOGD_SIZE) echo logd缓冲;; LOG_TAGS) echo 日志静默tag;;
   GAME_TEMP_ON) echo 游戏临时保护;; CPUFREQ_SHOW) echo CPU频率调试显示;;
   *) echo "$1";; esac; }
-profile_cn(){ case "$1" in daily) echo 日用;; balanced) echo 均衡;; eco) echo 省电;; *) echo "$1";; esac; }
+profile_cn(){ case "$1" in daily|extreme) echo 极致;; perf) echo 性能;; balanced) echo 均衡;; eco) echo 省电;; custom) echo 自定义;; *) echo "$1";; esac; }
+# 档位比例表（唯一的数值来源：日常与游戏各一套，面板/CLI/开机对齐都从这里取）
+pcts_daily(){ case "$1" in eco) echo "46 54";; perf) echo "72 78";; daily|extreme) echo "0 0";; *) echo "67 71";; esac; }
+pcts_game(){ case "$1" in eco) echo "62 60";; perf) echo "84 86";; daily|extreme) echo "0 0";; *) echo "82 78";; esac; }
 
 default_config(){
   mkdir -p "$BASE" "$SNAP"
@@ -455,18 +458,22 @@ F_GAME=1
 F_COOL=1
 F_CPUFREQ=0
 F_BLUR=0
+F_PRELOAD=0
 ANIM_SCALE=0.5
 F_CPULOCK=0
 F_CPULOCK_AGGR=0
 CPUFREQ_SHOW=0
 TEMP_ALERT=80
-PROFILE=daily
+PROFILE=balanced
+GPROFILE=balanced
 SF_RATE=auto
 COOL_MAX=0
 COOL_MID=0
+COOL_INDEP=1
 COOL_AUTO=1
 COOL_HOT_MAX=2841600
 CAP_MAX=0
+CAP_OVR=0
 CAP_MID=0
 COOL_HOT_MID=2227200
 COOL_HOT_TEMP=88000
@@ -508,7 +515,8 @@ load_conf(){
   local _msgwl_old=0
   grep -q '^MSG_WHITELIST=' "$CONF" 2>/dev/null || _msgwl_old=1
   . "$CONF"
-  [ -n "$PROFILE" ] || PROFILE=daily
+  [ -n "$PROFILE" ] || PROFILE=balanced
+  [ -n "${GPROFILE:-}" ] || GPROFILE=balanced
   [ -n "${SF_RATE:-}" ] || SF_RATE=auto
   # 游戏上限：0 = 不额外限制（平台 perflock 只允许向下设，向上写不上去）
   case "${COOL_MAX:-}" in ''|*[!0-9]*) COOL_MAX=0;; esac
@@ -529,6 +537,20 @@ load_conf(){
   # 日常（非游戏）大/中核上限：0 表示不限制，跟随硬件最大
   case "${CAP_MAX:-}" in ''|*[!0-9]*) CAP_MAX=0;; esac
   case "${CAP_MID:-}" in ''|*[!0-9]*) CAP_MID=0;; esac
+  # 外置覆盖文件：/storage/emulated/0/Android/Alone_panel/custom_freq.conf
+  # 只认 ENABLE / CAP_MAX / CAP_MID 三个键，用 awk 取值，不 source 用户文件（避免执行任意命令）。
+  # 有覆盖时 CAP_OVR=1，面板据此停用下拉并注明来源，避免出现"面板改了却不生效"。
+  CF_OVR=${CF_OVR:-/storage/emulated/0/Android/Alone_panel/custom_freq.conf}
+  CAP_OVR=0
+  if [ -f "$CF_OVR" ]; then
+    _oe=$(awk -F= '/^[[:space:]]*ENABLE[[:space:]]*=/{v=$2;gsub(/[[:space:]]/,"",v);print v}' "$CF_OVR" 2>/dev/null | tail -1)
+    if [ "$_oe" = 1 ]; then
+      _ob=$(awk -F= '/^[[:space:]]*CAP_MAX[[:space:]]*=/{v=$2;gsub(/[[:space:]]/,"",v);print v}' "$CF_OVR" 2>/dev/null | tail -1)
+      _om=$(awk -F= '/^[[:space:]]*CAP_MID[[:space:]]*=/{v=$2;gsub(/[[:space:]]/,"",v);print v}' "$CF_OVR" 2>/dev/null | tail -1)
+      case "$_ob" in ''|*[!0-9]*) ;; *) CAP_MAX=$_ob; CAP_OVR=1;; esac
+      case "$_om" in ''|*[!0-9]*) ;; *) CAP_MID=$_om; CAP_OVR=1;; esac
+    fi
+  fi
   # 换机型迁移：旧配置里是 8 Elite 的绝对值（大核 2.84GHz / 中核 2.23GHz），
   # 本机峰值不同就按同比例重算，避免把上限写到不存在的档位上。
   _pb=$(caps_peak big 2>/dev/null); _pm=$(caps_peak mid 2>/dev/null)
@@ -569,6 +591,7 @@ load_conf(){
   case "$GAME_TEMP_MIN" in ''|*[!0-9]*) GAME_TEMP_MIN=10;; esac
   [ -n "$F_CPUFREQ" ] || F_CPUFREQ=0
   [ -n "$F_BLUR" ] || F_BLUR=0
+  [ -n "$F_PRELOAD" ] || F_PRELOAD=0
   case "${ANIM_SCALE:-}" in 0.5|0.75|1) ;; *) ANIM_SCALE=0.5;; esac
   [ -n "$F_CPULOCK" ] || F_CPULOCK=0
   [ -n "$F_CPULOCK_AGGR" ] || F_CPULOCK_AGGR=0
@@ -1011,14 +1034,88 @@ cap_align(){ # policy dir, target
 }
 cap_big_now(){ case "${CAP_MAX:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align "$CPUD_BIG" "$CAP_MAX";; esac; }
 cap_mid_now(){ case "${CAP_MID:-0}" in ''|0|*[!0-9]*) echo 0;; *) cap_align "$CPUD_MID" "$CAP_MID";; esac; }
+# 护档取「宽档下一档」：宽档设了上限时，护档必须比它更低，否则"再压一档"等于升频
+cool_down_one(){ # dir cur
+  local d="$1" cur="$2" best=0 f
+  case "$cur" in ''|*[!0-9]*|0) printf 0; return 0;; esac
+  for f in $(cat "$d/scaling_available_frequencies" 2>/dev/null); do
+    case "$f" in ''|*[!0-9]*) continue;; esac
+    [ "$f" -lt "$cur" ] && [ "$f" -gt "$best" ] && best=$f
+  done
+  printf '%s' "$best"
+}
 cool_big_now(){
   # COOL_MAX=0 表示常态不额外限制；护档只要设了温度上限就照常生效
-  if [ "$(cool_step)" = guard ] && [ "${COOL_HOT_MAX:-0}" -gt 0 ]; then echo "$COOL_HOT_MAX"; else echo "${COOL_MAX:-0}"; fi
+  local c="${COOL_MAX:-0}" h="${COOL_HOT_MAX:-0}"
+  case "$c" in ''|*[!0-9]*) c=0;; esac
+  case "$h" in ''|*[!0-9]*) h=0;; esac
+  if [ "$(cool_step)" = guard ] && [ "$h" -gt 0 ]; then
+    [ "$c" -gt 0 ] && [ "$h" -ge "$c" ] && h=$(cool_down_one "$CPUD_BIG" "$c")
+    [ "$h" -gt 0 ] && { echo "$h"; return 0; }
+  fi
+  echo "$c"
 }
 cool_mid_now(){
-  if [ "$(cool_step)" = guard ] && [ "${COOL_HOT_MID:-0}" -gt 0 ]; then echo "$COOL_HOT_MID"; else echo "${COOL_MID:-0}"; fi
+  local c="${COOL_MID:-0}" h="${COOL_HOT_MID:-0}"
+  case "$c" in ''|*[!0-9]*) c=0;; esac
+  case "$h" in ''|*[!0-9]*) h=0;; esac
+  if [ "$(cool_step)" = guard ] && [ "$h" -gt 0 ]; then
+    [ "$c" -gt 0 ] && [ "$h" -ge "$c" ] && h=$(cool_down_one "$CPUD_MID" "$c")
+    [ "$h" -gt 0 ] && { echo "$h"; return 0; }
+  fi
+  echo "$c"
 }
 cool_set_step(){ printf '%s\n' "$1" > "$BASE/cool.step.tmp" 2>/dev/null && mv "$BASE/cool.step.tmp" "$BASE/cool.step"; }
+# 档位预设落盘：只按各自的档位比例算自己那一套上限，两套互不覆盖。
+# 全部是相对本机簇峰值的百分比，运行时折算再吸附到本机可用档，跨机型通用。
+preset_write_daily(){ # 日常 big% mid%
+  local _b=0 _m=0
+  case "${1:-0}" in ''|*[!0-9]*|0) ;; *) _b=$(caps_pct big "$1" 2>/dev/null);; esac
+  case "${2:-0}" in ''|*[!0-9]*|0) ;; *) _m=$(caps_pct mid "$2" 2>/dev/null);; esac
+  case "$_b" in ''|*[!0-9]*) _b=0;; esac
+  case "$_m" in ''|*[!0-9]*) _m=0;; esac
+  conf_set CAP_MAX "$_b"; conf_set CAP_MID "$_m"
+  printf '%s\n' "$PROFILE" > "$BASE/preset.mark" 2>/dev/null
+  return 0
+}
+preset_write_game(){ # 游戏 big% mid%
+  local _g=0 _h=0
+  case "${1:-0}" in ''|*[!0-9]*|0) ;; *) _g=$(caps_pct big "$1" 2>/dev/null);; esac
+  case "${2:-0}" in ''|*[!0-9]*|0) ;; *) _h=$(caps_pct mid "$2" 2>/dev/null);; esac
+  case "$_g" in ''|*[!0-9]*) _g=0;; esac
+  case "$_h" in ''|*[!0-9]*) _h=0;; esac
+  conf_set COOL_MAX "$_g"; conf_set COOL_MID "$_h"
+  conf_set COOL_INDEP 1
+  printf '%s\n' "$GPROFILE" > "$BASE/gamepreset.mark" 2>/dev/null
+  return 0
+}
+# 新装 / 从旧版升级上来时（没有档位标记，且四套上限都还是 0）按当前档位补算一次；
+# 手动设过上限的不动，避免覆盖用户自己的值。
+preset_reconcile(){
+  local _pm _gm _d _g
+  # 日常：没有日常档位标记、且两个日常上限都还是 0 时，按 PROFILE 补算
+  _pm=$(cat "$BASE/preset.mark" 2>/dev/null)
+  if [ "$_pm" != "$PROFILE" ]; then
+    if [ "${CAP_MAX:-0}" = 0 ] && [ "${CAP_MID:-0}" = 0 ]; then
+      _d=$(pcts_daily "$PROFILE"); set -- $_d
+      preset_write_daily "$1" "$2"
+    else
+      # 手调过的值不动，只把标记写上，避免每次开机都重算一遍
+      printf '%s\n' "$PROFILE" > "$BASE/preset.mark" 2>/dev/null
+    fi
+  fi
+  # 游戏：完全独立的一条判断，日常怎么切都不会碰这一套
+  _gm=$(cat "$BASE/gamepreset.mark" 2>/dev/null)
+  if [ "$_gm" != "$GPROFILE" ]; then
+    if [ "${COOL_MAX:-0}" = 0 ] && [ "${COOL_MID:-0}" = 0 ]; then
+      _g=$(pcts_game "$GPROFILE"); set -- $_g
+      preset_write_game "$1" "$2"
+    else
+      printf '%s\n' "$GPROFILE" > "$BASE/gamepreset.mark" 2>/dev/null
+    fi
+  fi
+  load_conf
+}
 # CPU 热区节点缓存：首次发现后只读常用节点，避免每次扫描全部 thermal_zone
 CPU_ZONES=$BASE/cpu_zones.list
 cpu_zones_refresh(){

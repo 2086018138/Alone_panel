@@ -1012,12 +1012,12 @@ feat_enabled(){ case "$1" in
   sf) [ "${F_SF:-0}" = 1 ];; smart) [ "${F_SMART:-0}" = 1 ];; debloat) [ "${F_DEBLOAT:-0}" = 1 ];;
   walt) [ "${F_WALT:-0}" = 1 ];; services) [ "${F_SERVICES:-0}" = 1 ];; keep) [ "${F_KEEPALIVE:-0}" = 1 ];;
   dex) [ "${F_DEX2OAT:-0}" = 1 ];; logs) [ "${F_LOGS:-0}" = 1 ];; game) [ "${F_GAME:-0}" = 1 ];;
-  cool) [ "${F_COOL:-0}" = 1 ];; cpufreq) [ "${F_CPUFREQ:-0}" = 1 ];; blur) [ "${F_BLUR:-0}" = 1 ];; *) return 0;; esac; }
+  cool) [ "${F_COOL:-0}" = 1 ];; cpufreq) [ "${F_CPUFREQ:-0}" = 1 ];; blur) [ "${F_BLUR:-0}" = 1 ];; preload) [ "${F_PRELOAD:-0}" = 1 ];; *) return 0;; esac; }
 # 只应用开关为 1 的功能（一键还原后所有开关为 0，此处不会重放任何策略）
 apply_enabled_all(){
   local f r acc=2
   AP_ACC=2
-  for f in sf smart game cool walt services debloat dex logs keep blur cpufreq; do
+  for f in sf smart game cool walt services debloat dex logs keep blur preload cpufreq; do
     feat_enabled "$f" || continue
     apply_feature "$f"
     r=$?
@@ -1040,11 +1040,36 @@ apply_enabled_all(){
   return "$acc"
 }
 
+apply_preload(){
+  # 触摸预启动：HyperOS 在手指按下前就先把预加载任务拉起来，滑动更跟手，但常驻会占一部分 CPU。
+  # 关掉只影响"预启动"这一层，触摸采样与帧率不受影响；键值是 JSON 字符串，写完回读比对。
+  # 非 HyperOS 机型没有这个键：直接跳过，不改系统、不留快照。
+  local key=touch_prestart_opt_config
+  local val='{featureDisable:false,bgExceptionInterceptDisable:false,touchDownPreStartBlackList:[disable_all_package]}'
+  AP_ACC=2
+  case "$(gp_c ro.mi.os.version.name)$(gp_c ro.miui.ui.version.name)$(gp_c ro.mi.os.version.incremental)" in
+    '')
+      ap_item preload setting_sys "$key" "$val" 2 "本机不是 HyperOS，没有这个开关，未修改系统"
+      ap_acc $?
+      return "$AP_ACC";;
+  esac
+  # 原值可能是「系统里根本没有这个键」：用 null 落快照，还原时走 settings delete，
+  # 否则快照为空 → snap_add 拒写 → 关闭开关/一键还原都没得还，键会残留在系统里。
+  _pl_old=$(sget system "$key")
+  [ -n "$_pl_old" ] || _pl_old=null
+  snap_add preload setting_sys "$key" "$_pl_old"
+  settings put system "$key" "$val" >/dev/null 2>&1
+  ap_item preload setting_sys "$key" "$val" $?
+  ap_acc $?
+  log "apply preload: touch prestart blacklist -> disable_all"
+  return "$AP_ACC"
+}
+
 apply_feature(){ # feature -> 0 已确认 / 1 失败 / 2 无适用项 / 3 未确认
   case "$1" in
     sf) apply_sf;; smart) apply_smart;; smarton) apply_smart_on;; debloat) apply_debloat;; walt) apply_walt;;
     services) apply_services;; keep) apply_keep;; dex) apply_dex;; logs) apply_logs;;
-    game) apply_game;; cool) apply_cool;; blur) apply_blur;;
+    game) apply_game;; cool) apply_cool;; blur) apply_blur;; preload) apply_preload;;
     cpufreq)
       # 逐项明细与子进程内计数由 cpufreq.sh 自己写（feature=cpufreq，落 apply.result.log）；
       # 父进程这里按四态补一次计数，保证 apply.last 的 ok/skip/unsure/fail 与实际一致。

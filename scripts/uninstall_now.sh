@@ -36,7 +36,7 @@ cn(){ case "$1" in
   sf) echo "屏幕刷新率";; smart) echo "智能刷新率";; game) echo "游戏满帧";;
   cool) echo "游戏温控";; walt) echo "CPU 升降频";; services) echo "后台服务";;
   debloat) echo "性能组件";; dex) echo "后台编译限速";; logs) echo "日志降噪";;
-  keep) echo "消息白名单";; cpufreq) echo "CPU 频率";; blur) echo "合成省电";;
+  keep) echo "消息白名单";; cpufreq) echo "CPU 频率";; blur) echo "合成省电";; preload) echo "触摸预启动";;
   *) echo "$1";; esac; }
 sym(){ case "$1" in ok) echo "✔";; skip) echo "–";; unverified) echo "?";; fail) echo "✖";; *) echo "·";; esac; }
 emit(){ # 把 restore.result.log 的新行翻译成人话
