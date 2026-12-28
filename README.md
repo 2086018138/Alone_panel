@@ -6,27 +6,26 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.42** (versionCode 200420) |
+| 当前版本 | **V2.0.43** (versionCode 200430) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.42.zip](release/Alone_panel-V2.0.42.zip) |
+| 安装包 | [release/Alone_panel-V2.0.43.zip](release/Alone_panel-V2.0.43.zip) |
 
 ---
 
-## 最新版本 V2.0.42 修了什么（相对上个发布版 V2.0.30）
+## 最新版本 V2.0.43 修了什么（相对上个发布版 V2.0.42）
 
-这次的改动几乎不在功能表上（只把 WALT 补进「一键应用」，9 项 → 10 项），两千多行代码都花在把"看起来做了"改成"确实做了并回读确认"：
+这版只有一件事是真正的功能变化：**面板里点「确认安装」，装完即生效，不用重启手机**。其余是把换机型要用的东西补齐。
 
-1. **关了开关真还原**：以前没有快照就直接跳过、按"未修改系统"记账，结果面板显示已关、系统还锁着刷新率／上限。现在新增 `feat_release_semantic()`，无快照／快照不可读／快照为空／整行被跳过四条分支一律按语义交还：刷新率六键＋显示模式＋内容帧率匹配＋10 条降帧闸、游戏上限只解除自己写过的值、日志 tag 双读删、组件 `pm enable` 回读。
-2. **状态读取不再堵住同步桥**：请求路径只做毫秒级动作（催后台重建＋直读结果文件），全量采集放 `setsid` 后台；新增 `status.sh kick` 回吐 JSON 并落盘，不再整页 `timeout`。
-3. **首屏必出界面**：`status.out` 缺失时用 `config.conf`＋`module.prop` 拼最小可用状态渲染，`fillPartial()` 补默认结构，渲染加 `try/catch`，进面板几秒看到完整卡片。
-4. **装完不替你开功能**：13 个功能键与档位联动默认全部 `0`；归零迁移放在 `util.sh` 的 `load_conf()`（标记 `.default-off`，只做一次），不走管理器安装、只用 unzip 覆盖也会生效。
-5. **一键应用项数对齐**：`cli.sh` 循环补上 `walt`，真 10 项，文案一致。
-6. **卸载对齐清理包口径**：四步实况（还原逐项回读 → 兜底清偿 → 停进程 → 写标记），拿不到汇总或有失败／未确认一律中止、不写标记；`undo.sh` 补刷新率与 `persist.vendor.disable_idle_fps` 等清偿。
-7. **版号不再漂移**：`WVER0` 缓存版号并回填，`verCore()` 兜底当前版本，旧缓存加"同版本＋非占位"校验。
-8. **界面与命名**：总览新增「档位与预设」四档卡、性能页游戏四档条与巡检节奏；名称统一为"系统调帧行为／CPU 升降频反应／游戏降温"；开关关着时刷新率卡写「已关闭 · 不干预」。
+1. **确认安装免重启**：安装路径从 `ksud module install`（那个要重启才生效）换成 `scripts/online_install.sh`——解包到暂存 → 校验包内 `id=Alone_panel` → 备份整块模块目录 → 整块替换 `scripts/` `webroot/` `adapt/` `data/` → 删 `disable` / `update` / `remove` / `skip_mount` → 重启后台服务 → 回读版本与 pid。任一步失败整块回滚；`/data/adb/Alone_panel` 里的配置与快照一律不碰。装完提示「已安装并生效：后台服务已自动重启，不用重启手机」，面板下拉刷新一次就是新版界面。
+2. **自检报告误判修复**：`compat.sh` 用 `grep -o` 取回来的是整段 `vsyncRate=120.00`，没切前缀就参与 `[!0-9.]` 判定，于是采到了值也判「刷新率实时读取: 不可用」。已加 `cut -d= -f2`。
+3. **报告加指纹**：新增 `soc=`（`ro.soc.model` → `ro.board.platform` → `ro.hardware`）与 `cores=`，这两行就是 `adapt/<soc>.conf` 的匹配键。
+4. **报告加适配建议**：直接输出可落表的 `#match soc=` / `#match cores=` / `#ovr cpu-dir …` 行，别人换机型把报告整份发回来即可补表，不用人工换算簇编号。
+5. **报告加节点判据**：限频（`scaling_max_freq` 可写）、编译限速（`dex2oat` cgroup）、调度权重（`stune`/`cpuctl`）、刷新率锁定（四个键的当前值）四类，一眼看出本机能不能用，不用靠"功能开了没生效"倒推。
+6. **自检输出改回整份全文**（原来只回结论段），面板和 APP 都能直接看全貌；报告末尾写明「整份直接发作者即可」。
+7. **脚本级热补丁**：新增 `scripts/hotfix.sh` 与 `cli.sh hotfix <补丁号>`，支持一次替换多个文件（`scripts/` 与 `webroot/`），先全校验 sha256 再落盘，失败整块回滚。小修不重装、不改版本号。
 
-新增脚本：`scripts/accept.sh`（验收自检，只读）、`scripts/compat.sh`（本机兼容性自检，只读）。
+新增脚本：`scripts/online_install.sh`（免重启在线安装）、`scripts/hotfix.sh`（脚本级热补丁）。
 
 ---
 
@@ -244,7 +243,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.42 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.43 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -273,6 +272,12 @@ Alone_panel/
 ---
 
 ## 更新日志
+### V2.0.43（正式版）
+- 面板「确认安装」改为免重启在线铺包：解包 → 校验 id → 备份 → 整块替换 → 清 KernelSU 标记 → 重启后台服务 → 回读，失败自动回滚
+- 自检报告修掉「采到 vsyncRate 却判不可用」的误判
+- 自检报告新增 soc / cores 指纹、适配表建议、节点判据，输出改为整份全文
+- 新增脚本级热补丁 `cli.sh hotfix`：多文件替换、sha256 全通过才落盘、失败回滚
+- 版本号 V2.0.43 / versionCode 200430
 
 ### V2.0.42（正式版）
 - 关闭开关真还原：新增 `feat_release_semantic()`，无快照／快照不可读／快照为空／整行被跳过四条分支改为语义交还（刷新率六键 + `clear-user-preferred-display-mode` + `set-match-content-frame-rate-pref 0` + 10 条降帧闸；游戏上限只解除 `cap6.applied`/`cap0.applied` 记录过且当前等于该值的；日志双读删 `persist.log.tag.*`；组件与服务 `pm enable` 并回读），返回码按回读真值给

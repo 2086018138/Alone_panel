@@ -1,25 +1,24 @@
 {
-  "version": "V2.0.42",
-  "title": "系统调度面板 V2.0.42 正式版",
-  "notes": "V2.0.42 是正式版（相对上个发布版 V2.0.30）：1) 装完不预设：13 个功能开关与档位联动默认全关，档位不再自动套用，归零迁移放在配置加载里，用 unzip 覆盖安装也生效；2) 关闭开关真还原：刷新率六键+display 用户模式+内容帧率匹配+降帧闸、游戏上限、日志 tag、组件与服务，没有快照也按语义交还并按回读给结果；3) 首屏必出界面：结果文件缺失时用 config.conf 直接渲染，不再卡「读取中」；4) 状态读取不再堵死：请求只做毫秒级动作，全量采集放后台，新增 kick 回吐；5) 面板内卸载对齐清理包口径：先还原逐项回读，再兜底清偿，全部通过才写卸载标记；6) 文案全梳理，删掉「出厂默认」「预设」等误导表述；7) 版号不再漂移。versionCode 200420。",
-  "url": "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/tag/V2.0.42",
-  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.42/release/Alone_panel-V2.0.42.zip",
+  "version": "V2.0.43",
+  "title": "系统调度面板 V2.0.43 正式版",
+  "notes": "V2.0.43 正式版（相对 V2.0.42）：1) 「确认安装」改成免重启在线铺包——解包 → 校验包内 id → 备份 → 整块替换 scripts/webroot/adapt/data → 清 disable/update/remove/skip_mount → 重启后台服务 → 回读版本与 pid，任一步失败整块回滚，装完不用重启手机；2) 自检报告修掉「采到 vsyncRate 却判不可用」的误判（grep 取值没切 vsyncRate= 前缀）；3) 报告新增 soc / cores 指纹、适配表建议（可直接落 adapt/<soc>.conf 的 #match / #ovr 行）、节点判据（限频 / 编译限速 / 调度权重 / 刷新率锁定），换机型整份发回作者即可补表；4) 自检输出改回整份全文；5) 新增脚本级热补丁：cli.sh hotfix <补丁号>，小修不重装、不改版本号，失败自动回滚。versionCode 200430。",
+  "url": "https://gh-proxy.com/https://github.com/2086018138/Alone_panel/releases/tag/V2.0.43",
+  "download": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@V2.0.43/release/Alone_panel-V2.0.43.zip",
   "mandatory": false,
-  "published": "2026-12-28",
+  "published": "2026-12-29",
   "notice": {
-    "id": "20261229-noreboot1-hotfix",
+    "id": "20261229-v2043-release",
     "level": "info",
     "tab": "debug",
-    "ver": "V2.0.42 脚本热补丁 noreboot-1",
-    "text": "面板「确认安装」改成免重启：装完自动重启后台服务，立即生效",
-    "lead": "以前「确认安装」走 ksud module install，装完要重启手机才生效。这版改成在线铺包：解包 → 校验包内 id → 备份 → 整块替换 scripts/webroot/adapt/data → 清掉 disable/update/remove/skip_mount 标记 → 重启后台服务 → 回读版本与 pid；任一步失败自动整块回滚，/data/adb/Alone_panel 里的配置与快照不动。装完提示会变成「已安装并生效，不用重启手机」，面板下拉刷新一次就是新版界面。",
+    "ver": "V2.0.43 正式版已发布",
+    "text": "「确认安装」现在装完即生效，不用重启手机",
+    "lead": "V2.0.43 把面板的「确认安装」从 ksud module install 改成在线铺包：解包 → 校验包内 id → 备份 → 整块替换 scripts/webroot/adapt/data → 清掉 disable/update/remove/skip_mount → 重启后台服务 → 回读版本与 pid。任一步失败自动整块回滚，/data/adb/Alone_panel 里的配置与快照一律不碰。装完提示是「已安装并生效」，面板下拉刷新一次就是新版界面。",
     "items": [
-      "确认安装不再调 ksud module install，改为直接铺文件，装完即生效",
-      "自动重启后台服务并回读 pid，不需要重启手机、不需要重开 KernelSU 管理器",
-      "铺之前先备份整块模块目录，铺失败或回读版本不符会自动回滚，不留半新半旧",
+      "确认安装免重启：装完自动重启后台服务，立即生效，不用重启手机、不用重开管理器",
+      "安装前备份整块模块目录，失败或回读版本不符自动回滚，不留半新半旧",
       "只认 id=Alone_panel 的包，别家模块的包会被拒绝",
-      "旧版本里删掉的脚本会被清掉（整块替换 scripts/webroot/adapt/data），不会残留",
-      "本补丁同时更新 scripts/bgjob.sh、scripts/online_install.sh（新增）、webroot/index.html 三个文件"
+      "自检报告修掉「采到 vsyncRate 仍判不可用」的误判，并加 soc/cores 指纹与适配表建议",
+      "新增脚本级热补丁 hotfix：小修不重装、不改版本号，校验 sha256 后才落盘"
     ]
   }
 }
