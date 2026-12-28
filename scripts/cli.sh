@@ -1517,6 +1517,7 @@ case "$cmd" in
   logtail) tail -n 40 "$LOG" 2>/dev/null;;
   oplogtail) tail -n 80 "$OPLOG" 2>/dev/null;;
   uninstallnow) sh "$MODDIR/scripts/uninstall_now.sh";;
+  hotfix) sh "$MODDIR/scripts/hotfix.sh" "${2:-compat-2}";;
   unlive)
     # 先给当前阶段（面板据此标注：还原中 / 卸载中 / 已完成 / 已中止），再给逐行日志
     [ -s "$BASE/uninstall.phase" ] && cat "$BASE/uninstall.phase" 2>/dev/null

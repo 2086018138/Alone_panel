@@ -175,6 +175,31 @@
 
 ---
 
+## 热补丁（脚本级，不用重装模块）
+
+有些修复只动 `scripts/` 里的一个脚本，不需要重装模块、不需要重启 daemon，也不该占新版本号。
+这类修复走「热补丁」：版本号保持 **V2.0.42** 不变，只替换出问题的那一个脚本。
+
+模块自带 `scripts/hotfix.sh`，面板/APP 或终端一条命令即可：
+
+```sh
+su -c 'sh /data/adb/modules/Alone_panel/scripts/cli.sh hotfix compat-2'
+```
+
+它做四件事：依次试 jsDelivr（cdn / fastly / gcore）→ gh-proxy → raw.githubusercontent 拉
+`patches/<补丁号>.sha256` 与 `patches/<补丁号>.sh`；校验 sha256；把原文件备份成 `<文件>.bak`；
+覆盖并回读校验。任何一步失败都回滚，不留半新半旧。
+
+老版本（还没带 `hotfix.sh` 的 V2.0.42 首发包）直接一条 curl 覆盖 `scripts/compat.sh` 即可，效果一样。
+
+补丁清单：
+
+| 补丁号 | 改的文件 | 内容 |
+|---|---|---|
+| compat-2 | `scripts/compat.sh` | 自检报告：修 `vsyncRate=` 前缀导致的「刷新率不可用」误判；新增 `soc` / `cores` 指纹、适配表建议（可直接落 `adapt/<soc>.conf` 的 `#match` / `#ovr` 行）、节点判据（限频 / 编译限速 / 调度权重 / 刷新率锁定四类本机能否用）；自检输出改为整份全文。报告里出现 `补丁=compat-2` 即为已打上 |
+
+---
+
 ## 兼容性说明
 
 | 部分 | 说明 |
@@ -186,6 +211,9 @@
 | WALT 调频缓冲 | 仅高通 + WALT 内核（`/sys/.../policy*/walt/` 存在时生效，否则自动跳过） |
 | 温控大核限频 | 按本机簇编号写 `policy6`，其他 SoC 簇编号不同时可能不生效 |
 | dex2oat cgroup | 需 `/dev/cpuctl/dex2oat` 存在，否则自动跳过 |
+
+换机型第一件事：面板「调试 → 本机自检」或 `cli.sh compat run`，报告存 `/sdcard/alone_compat.txt`。
+报告自带 `soc` / `cores` 指纹与「适配表建议」，把整份发回作者即可补上你这台机的簇表，不需要另外描述。
 
 **已在 Xiaomi 15 Ultra / HyperOS 4.0 / Android 17 实测通过**；其他小米机型理论可用但未实测；**非小米机型不建议刷**（大量 MIUI 专有逻辑失效）。
 
