@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.42 · 正式版）"
+ui_print " 系统调度面板（Alone_panel V2.0.46 · 正式版）"
 ui_print " 作者：陈神"
 ui_print "********************************"
 ui_print "- 刷新率：日常可选档位 · 息屏自动降帧 · 游戏自动提升至面板最高刷新率并防止被压低至 60Hz"
@@ -77,4 +77,42 @@ set_perm "$MODPATH/uninstall.sh" 0 0 0755
 mkdir -p /data/adb/Alone_panel 2>/dev/null
 set_perm /data/adb/Alone_panel 0 0 0700 || true
 if [ -d /data/adb/Alone_panel/snap ]; then set_perm /data/adb/Alone_panel/snap 0 0 0700 || true; fi
+
+# ---- 安装即自愈 ----
+# 起因：V2.0.44 的面板免重启铺包会把 scripts 铺到一半就断（版本号变了、库文件缺一个），
+# 残机再点「确认安装」跑的还是那个坏脚本，等于死循环。
+# 这里在管理器安装阶段补一次：把新包里 scripts/webroot 缺的或大小不对的文件同步到
+# 当前生效目录（/data/adb/modules/<id>），再重启后台服务 —— 刷完当场生效，不用重启手机。
+# 只补不删：不碰用户数据、不碰快照，失败了也只是维持原样。
+_N_SH=$(ls "$MODPATH"/scripts/*.sh 2>/dev/null | wc -l)
+ui_print "- 脚本完整性：包内 $_N_SH 个脚本（应为 23）"
+LIVE=/data/adb/modules/Alone_panel
+if [ -d "$LIVE" ] && [ "$MODPATH" != "$LIVE" ]; then
+  _fixed=0
+  for _f in $(cd "$MODPATH" 2>/dev/null && ls scripts/*.sh webroot/index.html module.prop service.sh uninstall.sh 2>/dev/null); do
+    _src=$MODPATH/$_f; _dst=$LIVE/$_f
+    [ -s "$_src" ] || continue
+    if [ ! -s "$_dst" ] || [ "$(stat -c %s "$_src" 2>/dev/null)" != "$(stat -c %s "$_dst" 2>/dev/null)" ]; then
+      mkdir -p "${_dst%/*}" 2>/dev/null
+      cp -f "$_src" "$_dst" 2>/dev/null && _fixed=$((_fixed + 1))
+    fi
+  done
+  ui_print "- 已同步 $_fixed 个文件到当前生效目录"
+  rm -f "$LIVE/disable" "$LIVE/update" "$LIVE/remove" "$LIVE/skip_mount" 2>/dev/null
+  _live_n=$(ls "$LIVE"/scripts/*.sh 2>/dev/null | wc -l)
+  if [ "$_live_n" -ge 23 ] && sh -n "$LIVE/scripts/cli.sh" 2>/dev/null; then
+    if sh "$LIVE/scripts/cli.sh" daemon restart >/dev/null 2>&1; then
+      _dp=$(cat /data/adb/Alone_panel/daemon.pid 2>/dev/null)
+      case "$_dp" in
+        ''|*[!0-9]*) ui_print "- 后台服务未能确认启动，重启手机后会自动接管";;
+        *) ui_print "- 后台服务已自动重启（PID $_dp），不用重启手机";;
+      esac
+    else
+      ui_print "- 后台服务未能确认启动，重启手机后会自动接管"
+    fi
+  else
+    ui_print "- 生效目录脚本数 $_live_n（应 23），同步不完整：重启手机后由安装器整包接管即可"
+  fi
+fi
+rm -f "$MODPATH/disable" "$MODPATH/update" "$MODPATH/remove" "$MODPATH/skip_mount" 2>/dev/null
 true

@@ -6,14 +6,25 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.45** (versionCode 200450) |
+| 当前版本 | **V2.0.46** (versionCode 200460) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.45.zip](release/Alone_panel-V2.0.45.zip) |
+| 安装包 | [release/Alone_panel-V2.0.46.zip](release/Alone_panel-V2.0.46.zip) |
 
 ---
 
-## 最新版本 V2.0.45 修了什么（相对上个发布版 V2.0.44）
+## 最新版本 V2.0.46 修了什么（相对 V2.0.45）
+
+修的是**已经中招的机器怎么办**。V2.0.44 的免重启铺包在部分机器上会把 `scripts/` 铺到一半就断，于是「版本号变了、库文件缺一个」，面板报 `can't open .../scripts/daemon_lib.sh` 或 `restore.sh`；残机再点「确认安装」跑的还是那个坏脚本，等于死循环。
+
+1. **管理器安装阶段自愈**：`customize.sh` 把新包里缺的或大小不对的脚本同步到当前生效目录（`/data/adb/modules/Alone_panel`），再重启后台服务——**刷完当场生效、不用重启手机**。只补不删，不碰用户数据与快照。
+2. **自查方法**：`su -c 'ls /data/adb/modules/Alone_panel/scripts | wc -l'`，正常是 **23**，少于 23 就是残的。
+3. **中招后的处理**：别反复点面板「确认安装」，去 KernelSU 管理器「从本地安装」刷本包。修好前别点「卸载模块」或在管理器直接删模块——它们要调 `restore.sh`。
+4. 没报错的用户不用任何操作，下次面板更新即可。
+
+---
+
+## V2.0.45 修了什么（相对 V2.0.44）
 
 这版只修一个真问题：**面板「确认安装」免重启铺包时，偶发出现「版本号已经变成新版、但 scripts 里少一个 daemon_lib.sh，后台服务起不来」**，面板报 `can't open .../scripts/daemon_lib.sh: No such file or directory`。
 
@@ -252,7 +263,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.45 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.46 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -281,6 +292,11 @@ Alone_panel/
 ---
 
 ## 更新日志
+### V2.0.46（正式版）
+- customize.sh 新增「安装即自愈」：管理器安装时把缺的脚本同步到生效目录并重启后台服务，不用重启手机
+- 自查口径：scripts 目录脚本数应为 23
+- 中招用户改为「管理器从本地安装刷一次」，不再反复点面板确认安装
+- 版本号 V2.0.46 / versionCode 200460
 ### V2.0.45（正式版）
 - 修「确认安装后报 can't open scripts/daemon_lib.sh」：铺文件改同分区 mv，整块原子替换
 - 铺完按包内清单逐文件比对大小，缺一个就整块回滚并报文件名
