@@ -25,7 +25,7 @@ M5="https://raw.githubusercontent.com/$REPO/main"
 
 say(){ printf '%s\n' "$*"; }
 get(){ # get <仓库相对路径> <输出文件>
-  _gu="$1"; _go="$2"; _gk
+  _gu="$1"; _go="$2"
   for _gk in "$M1" "$M2" "$M3" "$M4" "$M5"; do
     if curl -fsSL --max-time 12 "$_gk/$_gu?t=$(date +%s)" -o "$_go" 2>/dev/null && [ -s "$_go" ]; then
       return 0
@@ -43,8 +43,12 @@ case "$TAG" in
   ''|*[!a-zA-Z0-9._-]*) say "补丁号不合法"; exit 2;;
 esac
 
-T=$(mktemp -d /data/local/tmp/ap-hotfix.XXXXXX 2>/dev/null) || T=/data/local/tmp/ap-hotfix.$$
-mkdir -p "$T" 2>/dev/null
+# 临时目录：真机优先 /data/local/tmp（root 可写、不被清理），非 Android 环境退回 TMPDIR
+if [ -d /data/local/tmp ] && [ -w /data/local/tmp ] 2>/dev/null; then _tb=/data/local/tmp
+elif [ -n "${TMPDIR:-}" ] && [ -d "${TMPDIR:-}" ]; then _tb=$TMPDIR
+else _tb=/tmp; fi
+T=$(mktemp -d "$_tb/ap-hotfix.XXXXXX" 2>/dev/null) || T="$_tb/ap-hotfix.$$"
+mkdir -p "$T" 2>/dev/null || { say "建不了临时目录 $_tb"; exit 1; }
 LIST=$T/list
 
 say "取补丁 $TAG 的描述…"
