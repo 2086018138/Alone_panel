@@ -324,7 +324,51 @@ run_snap(){
   if [ -d "$SNAP" ]; then
     for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
       file=$SNAP/$f.kv
-      [ -f "$file" ] || { rec skip "$f" "无快照"; continue; }
+      if [ ! -f "$file" ]; then
+        # 刷新率钉在系统 settings 里，和 sysfs 那种"重启就回落"的内存态不是一回事：
+        # 快照缺失时若直接跳过，屏幕会一直停在模块写过的高档位（卸载后还锁 90/120 就是这一条）。
+        if [ "$f" = sf ]; then
+          _n=0
+          for _k in peak_refresh_rate min_refresh_rate plugin_refresh_rate thermal_limit_refresh_rate; do
+            _v=$(settings get system "$_k" 2>/dev/null)
+            case "$_v" in ''|null) ;; *) settings delete system "$_k" >/dev/null 2>&1; _n=$((_n + 1));; esac
+          done
+          for _k in user_refresh_rate miui_refresh_rate; do
+            _v=$(settings get secure "$_k" 2>/dev/null)
+            case "$_v" in ''|null) ;; *) settings delete secure "$_k" >/dev/null 2>&1; _n=$((_n + 1));; esac
+          done
+          _v=$(cmd display get-user-preferred-display-mode 2>/dev/null)
+          case "$_v" in *null*|*None*|*none*|'') ;; *) cmd display clear-user-preferred-display-mode >/dev/null 2>&1; _n=$((_n + 1));; esac
+          _v=$(cmd display get-match-content-frame-rate-pref 2>/dev/null | sed -n 's/.*type: *\([0-9][0-9]*\).*/\1/p')
+          case "$_v" in ''|0) ;; *) cmd display set-match-content-frame-rate-pref 0 >/dev/null 2>&1; _n=$((_n + 1));; esac
+          # 降帧闸：只有 persist.vendor.disable_idle_fps 会跨重启活着，其余 ro./vendor.display.*
+          # 重启已回默认；同一次开机内撤销时也一并复位，避免「模块卸载了还在压帧」。
+          for _kv in persist.vendor.disable_idle_fps=false \
+                     vendor.display.enable_hal_self_refresh=1 \
+                     vendor.display.enable_idle_content_fps_hint=1 \
+                     vendor.display.enable_optimal_refresh_rate=1 \
+                     vendor.display.enable_dpps_dynamic_fps=1; do
+            _k=${_kv%%=*}; _want=${_kv#*=}
+            _curp=$(getprop "$_k" 2>/dev/null)
+            [ -n "$_curp" ] || continue
+            [ "$_curp" = "$_want" ] && continue
+            setprop "$_k" "$_want" >/dev/null 2>&1; _n=$((_n + 1))
+          done
+          _pv=$(settings get system peak_refresh_rate 2>/dev/null)
+          case "$_pv" in
+            ''|null)
+              if [ "$_n" -gt 0 ]; then
+                rec ok sf "无快照，已交还系统默认($_n 项)"; N_OK=$((N_OK + 1)); N_FORCED=$((N_FORCED + 1))
+              else
+                rec skip sf "无快照，系统本来就是默认"; N_SKIP=$((N_SKIP + 1))
+              fi ;;
+            *) rec unsure sf "无快照，已交还但峰值仍为[$_pv]"; N_UNSURE=$((N_UNSURE + 1)) ;;
+          esac
+        else
+          rec skip "$f" "无快照"
+        fi
+        continue
+      fi
       while IFS="$TAB" read -r _f k key v; do
         [ -n "$k" ] || continue
         undo_line "$k" "$key" "$v"

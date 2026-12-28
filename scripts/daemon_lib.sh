@@ -98,25 +98,52 @@ daemon_launch(){
     setsid /system/bin/sh -c 'trap "" HUP; exec /system/bin/sh "$1"' alone-daemon "$MODDIR/scripts/daemon.sh" 7>&- 8>&- 9>&- </dev/null >>"$BASE/daemon.stderr.log" 2>&1 &
   fi
   dl_i=0
-  while [ "$dl_i" -lt 5 ]; do
+  while [ "$dl_i" -lt 10 ]; do
     sleep 1
     if daemon_alive && [ -s "$BASE/daemon.heartbeat" ]; then echo started; return 0; fi
+    # 进程已经在了、心跳还没落地：再多给它一轮，别急着报失败
+    if [ "$dl_i" -ge 6 ] && daemon_alive; then echo started; return 0; fi
     dl_i=$((dl_i + 1))
   done
   log 'daemon start failed; see daemon.stderr.log'
   echo 'daemon start failed' >&2
   return 1
 }
-daemon_halt(){
-  local dh_p dh_i dh_wait
-  dh_wait="${1:-15}"
+daemon_lock_holders(){ # 列出把 daemon.lock 打开在 fd 9 上的进程（不含自己）
+  local _p _t
+  for _p in /proc/[0-9]*; do
+    _p=${_p#/proc/}
+    [ "$_p" = "$$" ] && continue
+    [ "$_p" = "1" ] && continue
+    _t=$(readlink "/proc/$_p/fd/9" 2>/dev/null) || continue
+    case "$_t" in "$BASE/daemon.lock"|"$BASE/daemon.lock (deleted)") printf '%s\n' "$_p";; esac
+  done
+}
+daemon_lock_purge(){ # 0=已清空 1=仍被占用
+  local _p _i=0
+  for _p in $(daemon_lock_holders); do kill -TERM "$_p" 2>/dev/null; done
+  while [ "$_i" -lt 8 ]; do
+    /data/adb/ksu/bin/busybox flock -n "$BASE/daemon.lock" true >/dev/null 2>&1 && return 0
+    [ -x /data/adb/ksu/bin/busybox ] || return 0
+    for _p in $(daemon_lock_holders); do kill -9 "$_p" 2>/dev/null; done
+    sleep 0.4; _i=$((_i + 1))
+  done
+  return 1
+}
+daemon_halt(){ # [wait_s] [force]  force=1 表示用户主动重启：超时允许强杀
+  local dh_p dh_i dh_wait dh_force
+  dh_wait="${1:-15}"; dh_force="${2:-0}"
   case "$dh_wait" in ''|*[!0-9]*|0) dh_wait=15;; esac
   dh_p=$(cat "$PIDF" 2>/dev/null)
   if daemon_alive; then
-    log "daemon stop requested pid=$dh_p"
+    log "daemon stop requested pid=$dh_p force=$dh_force"
     kill "$dh_p" 2>/dev/null || return 1
     dh_i=0
     while daemon_pid_valid "$dh_p" && [ "$dh_i" -lt "$dh_wait" ]; do sleep 1; dh_i=$((dh_i + 1)); done
+    if daemon_pid_valid "$dh_p" && [ "$dh_force" = 1 ]; then
+      log "daemon stop forced kill pid=$dh_p"
+      kill -9 "$dh_p" 2>/dev/null; sleep 1
+    fi
     if daemon_pid_valid "$dh_p"; then
       log "daemon stop timed out pid=$dh_p; no forced kill"
       echo 'daemon stop timeout' >&2
@@ -149,14 +176,19 @@ watchdog_launch(){
   echo 'watchdog start failed' >&2
   return 1
 }
-watchdog_halt(){
-  local wh_p wh_i
+watchdog_halt(){ # [force]
+  local wh_p wh_i wh_force
+  wh_force="${1:-0}"
   wh_p=$(cat "$WPIDF" 2>/dev/null)
   if watchdog_alive; then
-    log "watchdog stop requested pid=$wh_p"
+    log "watchdog stop requested pid=$wh_p force=$wh_force"
     kill "$wh_p" 2>/dev/null || return 1
     wh_i=0
     while watchdog_pid_valid "$wh_p" && [ "$wh_i" -lt 10 ]; do sleep 1; wh_i=$((wh_i + 1)); done
+    if watchdog_pid_valid "$wh_p" && [ "$wh_force" = 1 ]; then
+      log "watchdog stop forced kill pid=$wh_p"
+      kill -9 "$wh_p" 2>/dev/null; sleep 1
+    fi
     if watchdog_pid_valid "$wh_p"; then
       log "watchdog stop timed out pid=$wh_p; no forced kill"
       echo 'watchdog stop timeout' >&2

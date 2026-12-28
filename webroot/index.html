@@ -29,6 +29,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{min-height:100%;background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 38%,var(--bg3) 100%) fixed}
+html,body{overflow-anchor:none;overflow-x:hidden}
 body{min-height:100vh;min-height:100dvh;background:transparent;color:var(--text);font:14px/1.55 -apple-system,"MiSans","HarmonyOS Sans SC","Noto Sans SC",system-ui,sans-serif;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(108px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
 body::before{content:"";position:fixed;top:-120px;right:-80px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(91,140,255,.26),transparent 70%);pointer-events:none;z-index:0}
 body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,240,.15),transparent 70%);pointer-events:none;z-index:0}
@@ -41,6 +42,7 @@ body::after{content:"";position:fixed;bottom:70px;left:-110px;width:260px;height
 .stat.wide{grid-column:span 2}
 .modelist{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .moderow{background:var(--gray-soft);border-radius:20px;padding:11px 14px;border:1px solid transparent}
+button.moderow{display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;box-shadow:none;-webkit-appearance:none;appearance:none}
 .moderow.active{border-color:var(--accent);background:var(--accent-soft)}
 .moderow .mname{display:block;font-size:12.5px;font-weight:700}
 .moderow.active .mname{color:var(--accent)}
@@ -110,14 +112,39 @@ input[type=range]{flex:1;accent-color:var(--accent);height:26px;min-width:100px}
 select,input[type=number],textarea{background:var(--gray-soft);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:8px 10px;font-size:12.5px;outline:none;font-family:inherit}
 textarea{width:100%;margin-top:10px;font:12px/1.6 ui-monospace,monospace;min-height:74px;resize:vertical}
 select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+.hitcard{box-shadow:0 0 0 2px rgba(37,99,235,.35),0 8px 24px rgba(37,99,235,.12);transition:box-shadow .25s}
+.pill[data-act]{cursor:pointer}
 .sw{position:relative;display:inline-block;width:46px;height:28px;flex:none}
 .sw input{opacity:0;width:0;height:0;position:absolute}
 .sw span{position:absolute;inset:0;background:#d7e1f3;border-radius:999px;transition:.22s;cursor:pointer}
+/* 按下即反馈：先给一个按压位移，再进流光加载，不让"点了像没点" */
+.sw:active span{transform:scale(.94)}
+.sw:active span:before{box-shadow:0 1px 4px rgba(30,60,120,.42)}
+.sw{position:relative}
+/* 开关在跑时：轨道变浅蓝，上面走一道白光，圈不再用（位置容易跑） */
+.sw.loading span{background:#d9e1ee!important;overflow:hidden}
+.sw.loading input:checked+span{background:#a9e4c6!important;overflow:hidden}
+.sw.loading span:before{background:#fff}
+/* 开关在跑时：行首挂一枚橙色「切换中…」药丸（正常排版元素，不用绝对定位，位置不会跑） */
+.row.loading::before{content:"切换中…";flex:none;font-size:11px;line-height:16px;padding:0 7px;border-radius:8px;background:#fff2e2;color:#8a5a00;border:1px solid #f2dcba;animation:softpulse 1.2s ease-in-out infinite}
+.row.loading .lab{color:#8a5a00}
+.chead.loading .t::after{content:"正在切换…";display:block;font-size:11px;font-weight:600;color:#8a5a00;margin-top:2px}
+.sw.loading span::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(255,255,255,0) 18%,rgba(255,255,255,1) 50%,rgba(255,255,255,0) 82%);background-size:220% 100%;animation:sweep 1.05s linear infinite}
+.sw.loading span:before{transform:scale(.9);box-shadow:0 0 0 3px rgba(47,107,255,.16)}
 .sw span:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(30,60,120,.3);transition:.22s}
-.sw input:checked+span{background:linear-gradient(180deg,#4a84ff,#2f6bff)}
+.sw input:checked+span{background:linear-gradient(180deg,#66dba6,#45c38b)}
+.btn.sbtn{flex:1;min-width:0;max-width:230px;font-weight:600;letter-spacing:.2px}
+.btn.sbtn.running::after{display:none}
+.btn.sbtn.on{background:linear-gradient(180deg,#66dba6,#45c38b);color:#fff;border:1px solid #45c38b;box-shadow:0 2px 8px rgba(69,195,139,.22)}
+.btn.sbtn.off{background:#eceef3;color:#8b91a1;border:1px solid #dfe3ea;box-shadow:none}
+.btn.sbtn.off.loading{background:linear-gradient(100deg,#e9eef6 0%,#fbfcff 40%,#e2e8f2 62%,#e9eef6 100%)!important;background-size:220% 100%!important;color:#5c6880!important;border:1px solid #d9e0ec!important;box-shadow:none!important;animation:sweep 1.5s linear infinite,softpulse 1.8s ease-in-out infinite}
+.btn.sbtn.on.loading{background:linear-gradient(100deg,#c8efdc 0%,#f4fffa 40%,#bfeacf 62%,#c8efdc 100%)!important;background-size:220% 100%!important;color:#2d8f60!important;border:1px solid #aee5c8!important;box-shadow:none!important;animation:sweep 1.5s linear infinite,softpulse 1.8s ease-in-out infinite}
+/* 加载过渡：浅底上有一道流光从左扫到右，比转圈更贴合卡片，也不会跑位 */
+@keyframes sweep{0%{background-position:130% 0}100%{background-position:-30% 0}}
+@keyframes softpulse{0%,100%{opacity:1}50%{opacity:.72}}
 .sw input:checked+span:before{transform:translateX(18px)}
 .tbadge{font-size:11px;line-height:16px;padding:0 6px;border-radius:8px;margin-left:6px;white-space:nowrap;border:1px solid transparent}
-.tbadge.ok{background:#e8f7ee;color:#1a7f43;border-color:#bfe6cd}
+.tbadge.ok{background:#ebf9f2;color:#2d8f60;border-color:#c9ecda}
 .tbadge.unk{background:#eef1f6;color:#68748c;border-color:#d9e0ec}
 .tbadge.bad{background:#fdeaea;color:#b3261e;border-color:#f3c6c6}
 .tbadge.warn{background:#fff4e5;color:#8a5a00;border-color:#f3ddb5}
@@ -133,6 +160,7 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .btn.block svg{width:18px;height:18px}
 .btn.ghost{background:var(--gray-soft);color:var(--text2);box-shadow:none;border:1px solid var(--line)}
 .btn.danger{background:var(--red-soft);color:var(--red);box-shadow:none}
+.btn.danger-ghost{background:transparent;color:var(--red);box-shadow:none;border:1px solid var(--red-soft)}
 .btn.small{padding:7px 12px;font-size:12px;border-radius:11px;box-shadow:none}
 .btn[disabled]{opacity:.5}
 .heroTop{display:flex;align-items:center;gap:10px}
@@ -153,6 +181,34 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .tile{background:var(--card);border-radius:22px;padding:14px 6px 12px;box-shadow:var(--shadow);text-align:center;min-width:0;border:1px solid rgba(255,255,255,.65)}
 @media (prefers-color-scheme: dark){.tile{border-color:rgba(255,255,255,.05)}}
 .tile .tl{font-size:10.5px;color:var(--text3);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fgroup{margin-top:10px}
+.fgroup:first-child{margin-top:0}
+.fgt{display:flex;align-items:baseline;gap:8px;font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:6px}
+.fgt small{font-weight:400;font-size:10.5px;color:var(--text3)}
+.frow{display:flex;flex-wrap:wrap;gap:8px}
+.fchip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:14px;border:1px solid rgba(0,0,0,.06);background:rgba(255,255,255,.7);font-size:12.5px;color:var(--text2)}
+.fchip .dot{width:6px;height:6px;border-radius:50%;background:#C6C9D2;flex:0 0 auto}
+.fchip.on .dot{background:var(--green)}
+#logPre .tp{color:#3b76ff}#logPre .tt{color:var(--text2)}#logPre .tg{color:#0e9a52}
+@media (prefers-color-scheme: dark){#logPre .tp{color:#6f9dff}#logPre .tg{color:#3fd47f}}
+#topTitle.swapin{animation:tin .22s cubic-bezier(.25,.8,.25,1)}
+@keyframes tin{from{opacity:.35}to{opacity:1}}
+/* 切页改左右滑动：不做上下浮动、不做整页透明度动画（整层混合在 WebView 上就是卡）。
+   只让内容层在 X 轴平移一小段，纯位移走合成层，代价最低。 */
+#cards.slideR{animation:slR .24s cubic-bezier(.22,.9,.26,1)}
+#cards.slideL{animation:slL .24s cubic-bezier(.22,.9,.26,1)}
+@keyframes slR{from{transform:translate3d(32px,0,0)}to{transform:translate3d(0,0,0)}}
+@keyframes slL{from{transform:translate3d(-32px,0,0)}to{transform:translate3d(0,0,0)}}
+.anchor-hl{animation:ahl 1.6s ease-out}
+@keyframes ahl{0%{box-shadow:0 0 0 0 rgba(45,120,255,.55)}25%{box-shadow:0 0 0 4px rgba(45,120,255,.35)}100%{box-shadow:0 0 0 0 rgba(45,120,255,0)}}
+.fchip.on{color:var(--text);border-color:rgba(45,190,120,.35)}
+.fchip.nodot{padding-left:13px}
+.tile.wide{grid-column:span 2}
+.tile .dual{display:flex;gap:6px;justify-content:center;align-items:flex-end;margin-top:4px}
+.tile .dual span{flex:1;min-width:0}
+.tile .dual b{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;display:block;white-space:nowrap}
+.tile .dual small{font-size:10px;color:var(--text3);display:block;margin-top:1px}
+.tile .dual .sep{flex:0 0 auto;color:var(--text3);font-size:14px;padding-bottom:14px}
 .tile .tv{font-size:15px;font-weight:800;display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .tile.ok .tv{color:var(--green)}
 .tile.warn .tv{color:var(--orange)}
@@ -240,18 +296,20 @@ select:focus,input:focus,textarea:focus{border-color:var(--accent)}
 .alertbox{background:var(--red-soft);color:var(--red);border:1px solid rgba(229,72,77,.4);border-radius:14px;padding:10px 12px;font-size:12.5px;font-weight:600;margin-top:8px;line-height:1.6}
 .redbox{background:var(--red-soft);color:var(--red);border:1px solid rgba(229,72,77,.35);border-radius:14px;padding:10px 12px;font-size:11.5px;line-height:1.7;margin-top:8px}
 .hl.mint{background:var(--green-soft);color:var(--green);border-radius:12px;padding:8px 10px;font-size:12px;margin-top:8px;line-height:1.6}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
-.navin{pointer-events:auto;display:flex;gap:4px;background:rgba(255,255,255,.94);backdrop-filter:blur(16px);border-radius:32px;padding:6px;box-shadow:0 12px 32px rgba(40,80,160,.18),0 2px 6px rgba(40,80,160,.08);border:1px solid rgba(255,255,255,.9);width:100%;max-width:460px}
-@media (prefers-color-scheme: dark){.navin{background:rgba(25,31,46,.92);border-color:rgba(255,255,255,.06)}}
+nav::before{content:"";position:fixed;left:0;right:0;bottom:0;height:150px;pointer-events:none;z-index:-1;background:linear-gradient(180deg,rgba(233,241,255,0) 0%,rgba(233,241,255,.86) 62%,var(--bg1) 100%)}
+@media (prefers-color-scheme: dark){nav::before{background:linear-gradient(180deg,rgba(14,19,32,0) 0%,rgba(14,19,32,.86) 62%,var(--bg1) 100%)}}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;transform:translateZ(0);display:flex;justify-content:center;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
+.navin{pointer-events:auto;display:flex;gap:4px;background:rgba(255,255,255,.68);-webkit-backdrop-filter:blur(22px) saturate(1.35);backdrop-filter:blur(22px) saturate(1.35);border-radius:32px;padding:6px;box-shadow:0 12px 32px rgba(40,80,160,.16),0 2px 6px rgba(40,80,160,.07);border:1px solid rgba(255,255,255,.7);width:100%;max-width:460px;transform:translateZ(0)}
+@media (prefers-color-scheme: dark){.navin{background:rgba(25,31,46,.7);border-color:rgba(255,255,255,.08)}}
 .navin button{flex:1;border:none;background:transparent;color:var(--text2);border-radius:26px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;min-width:0}
 .navin button svg{width:22px;height:22px;display:block}
 .navin button.on{background:linear-gradient(180deg,#4a84ff,#2f6bff);color:#fff;box-shadow:0 8px 18px rgba(47,107,255,.35)}
-#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--text);color:var(--bg1);font-size:12px;border-radius:999px;padding:7px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center}
-#toast.show{opacity:.94}
-#busy{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:160;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.82);border-radius:999px;padding:9px 16px;pointer-events:none;max-width:88vw}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:rgba(255,255,255,.97);color:#39435c;font-size:12px;line-height:1.6;border-radius:14px;padding:9px 16px;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:86vw;text-align:center;border:1px solid #e2e9f5;box-shadow:0 6px 22px rgba(38,60,110,.14);backdrop-filter:blur(6px)}
+#toast.show{opacity:1}
+#busy{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:160;display:none;align-items:center;gap:0;background:#fff;border:1px solid #e4eaf5;border-radius:14px;padding:10px 16px 12px;pointer-events:none;max-width:88vw;box-shadow:0 12px 32px rgba(23,43,77,.14);overflow:hidden}
 #busy.on{display:flex}
 /* 顶部细进度条：表示后台有任务在跑 */
-#runbar{position:fixed;left:0;right:0;top:0;height:3px;z-index:310;display:none;overflow:hidden;pointer-events:none}
+#runbar{position:fixed;left:0;right:0;top:0;height:4px;z-index:310;display:none;overflow:hidden;pointer-events:none;box-shadow:0 0 8px rgba(47,107,255,.35)}
 #runbar.on{display:block}
 #runbar i{position:absolute;top:0;height:100%;width:45%;background:linear-gradient(90deg,rgba(47,107,255,0),var(--accent),rgba(47,107,255,0));animation:runSlide 1.15s linear infinite}
 @keyframes runSlide{from{left:-45%}to{left:100%}}
@@ -262,18 +320,25 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 /* 按压反馈：任何按钮/可点行按下都有明确的形变 */
 .btn:active,.ibtn:active,.navin button:active,.moderow:active,.accstat:active,.appchip:active,.pill:active{transform:scale(.95);filter:brightness(.97)}
 .btn:active,.navin button:active{opacity:.9}
-#busy .spin{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:wSpin .9s linear infinite}
-#busy .txt{font-size:12px;color:#fff;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 加载提示按「不要转圈、不要黑底」做：白卡 + 底部一条来回流动的细光条 */
+#busy .spin{display:none}
+#busy .txt{font-size:12.5px;color:#2b3445;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#busy::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,rgba(255,181,109,0),#ffb56d,rgba(255,181,109,0));background-size:200% 100%;animation:sweep 1.4s linear infinite}
 #welcome{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;min-height:100vh;min-height:100dvh;background:radial-gradient(120% 90% at 50% 10%,var(--accent-soft) 0%,var(--bg1) 55%,var(--bg3) 100%) fixed;overflow:hidden;cursor:pointer;transition:opacity .55s ease,visibility .55s}
 #welcome.hide{opacity:0;visibility:hidden;pointer-events:none}
 #welcome .halo{position:absolute;width:78vw;height:78vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,var(--accent) 0%,transparent 62%);opacity:.16;filter:blur(6px);animation:wPulse 2.6s ease-in-out infinite}
 #welcome .ring{position:absolute;width:64vw;height:64vw;max-width:460px;max-height:460px;border-radius:50%;border:1.5px solid var(--accent);opacity:.22;animation:wSpin 9s linear infinite}
 #welcome .ring:before{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px 3px var(--accent)}
 #welcome .crown{font-size:34px;animation:wFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 4px 14px rgba(255,180,0,.45))}
-#welcome .greet{font-size:15px;letter-spacing:4px;color:var(--text2);opacity:0;animation:wUp .7s ease .25s forwards}
+#welcome .wrow{display:flex;align-items:center;gap:8px;opacity:0;animation:wUp .6s ease .18s forwards}
+#welcome .wid{font-size:10px;font-weight:600;letter-spacing:1.4px;color:var(--text3);border:1px solid var(--line);border-radius:20px;padding:3px 11px;background:var(--bg2)}
+#welcome .wver{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:3px 11px;background:var(--accent-soft)}
+#welcome .wfeat{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:300px;opacity:0;animation:wUp .7s ease .95s forwards}
+#welcome .wfeat span{font-size:10px;letter-spacing:.4px;color:var(--text2);background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:4px 9px}
+#welcome .greet{font-size:13px;letter-spacing:3px;color:var(--text2);opacity:0;animation:wUp .7s ease 1.1s forwards}
 #welcome .greet b{color:var(--orange);font-weight:700}
 #welcome .dev{font-size:clamp(30px,9vw,54px);font-weight:800;text-align:center;padding:0 18px;line-height:1.25;background:linear-gradient(100deg,var(--accent) 15%,var(--purple) 38%,var(--orange) 62%,var(--accent) 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:wUp .8s cubic-bezier(.2,1.4,.4,1) .5s both,wShine 2.8s linear 1.2s infinite;filter:drop-shadow(0 2px 18px var(--accent-soft))}
-#welcome .sub{font-size:11px;color:var(--text3);letter-spacing:2px;opacity:0;animation:wUp .7s ease 1.15s forwards}
+#welcome .sub{font-size:11px;color:var(--text3);letter-spacing:2px;opacity:0;animation:wUp .7s ease 1.3s forwards}
 #welcome .spark{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:0;animation:wSpark 2.4s ease-in-out infinite}
 @keyframes wPulse{0%,100%{transform:scale(.92)}50%{transform:scale(1.06)}}
 @keyframes wSpin{to{transform:rotate(360deg)}}
@@ -281,7 +346,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 @keyframes wUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
 @keyframes wShine{to{background-position:-220% 0}}
 @keyframes wSpark{0%{opacity:0;transform:translateY(10px) scale(.6)}30%{opacity:.85}100%{opacity:0;transform:translateY(-46px) scale(1.25)}}
-@media (prefers-reduced-motion: reduce){#welcome .halo,#welcome .ring,#welcome .crown,#welcome .dev,#welcome .spark{animation:none}#welcome .greet,#welcome .sub,#welcome .dev{opacity:1;animation:none}}
+@media (prefers-reduced-motion: reduce){#welcome .halo,#welcome .ring,#welcome .crown,#welcome .dev,#welcome .spark{animation:none}#welcome .wrow,#welcome .wfeat,#welcome .greet,#welcome .sub,#welcome .dev{opacity:1;animation:none}}
 @media (max-width:340px){
   .tiles{grid-template-columns:repeat(2,1fr)}
   .profiles button{font-size:13px}
@@ -292,7 +357,6 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 .btn:active{transform:scale(.96)}
 .ibtn:active{transform:scale(.92)}
 #nav button:active{transform:scale(.94)}
-
 /* 卡片头部统一两行：第一行 图标+标题+开关；第二行 状态徽标（与标题左对齐） */
 .acchead{flex-wrap:nowrap;padding:14px 14px 12px}
 .acchead.hasstat{padding-bottom:8px}
@@ -362,25 +426,112 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 .marq.lv-urgent{background:linear-gradient(100deg,#ef4444,#dc2626,#f97316,#ef4444);box-shadow:0 6px 18px rgba(239,68,68,.34),0 0 24px rgba(249,115,22,.24),inset 0 1px 0 rgba(255,255,255,.40)}
 .marq-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);z-index:3;width:20px;height:20px;line-height:19px;text-align:center;border-radius:50%;
   background:rgba(255,255,255,.30);color:#fff;font-size:13px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.18);cursor:pointer}
+
+/* ══════════════════════════════════════════════════════════════
+   最终版视觉 V2.0.34：一块纸的配色，青绿当唯一强调色，细描边取代重阴影
+   —— 只覆盖观感，不改任何一处的结构与逻辑
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --bg1:#F3F5F0;--bg2:#F6F8F3;--bg3:#EFF2EB;
+  --card:#FFFFFF;--text:#12161A;--text2:#5A636D;--text3:#98A1A9;
+  --line:#E1E6DD;--line2:#EEF2E9;
+  --accent:#0E9F6E;--accent2:#12B981;--on-accent:#fff;--accent-soft:#E6F6EE;
+  --green:#0E9F6E;--green-soft:#E6F6EE;--orange:#C2761A;--orange-soft:#FBF0E1;
+  --red:#C0392B;--red-soft:#FBEBE9;--purple:#5754C4;--purple-soft:#EDECFB;
+  --gray-soft:#F5F7F2;--radius:20px;
+  --shadow:0 1px 2px rgba(22,32,24,.045),0 10px 26px rgba(22,32,24,.055);
+  --shadow-s:0 1px 2px rgba(22,32,24,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg1:#0C0F12;--bg2:#101418;--bg3:#0A0D10;
+    --card:#151A1E;--text:#EDF1F0;--text2:#A4AEB2;--text3:#6E7A80;
+    --line:#222A2C;--line2:#1B2224;
+    --accent:#2ED8A0;--accent2:#4FE3B0;--on-accent:#05221A;--accent-soft:#12261F;
+    --green:#2ED8A0;--green-soft:#12261F;--orange:#F0A45A;--orange-soft:#2A1E12;
+    --red:#FF7B6B;--red-soft:#30181A;--purple:#9E9BFF;--purple-soft:#1D1B36;
+    --gray-soft:#181E21;--shadow:0 1px 2px rgba(0,0,0,.4),0 12px 28px rgba(0,0,0,.35);
+    --shadow-s:0 1px 2px rgba(0,0,0,.4);
+  }
+}
+html{background:var(--bg1) fixed}
+body::before,body::after{display:none}
+.wrap{gap:12px}
+.topbar{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 82%,rgba(243,245,240,0) 100%)}
+@media (prefers-color-scheme: dark){.topbar{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg1) 82%,rgba(12,15,18,0) 100%)}}
+.topbar .ttl b{font-size:24px;font-weight:850;letter-spacing:-.3px}
+.topbar .ttl small{font-size:11px;color:var(--text3);margin-top:3px}
+.ibtn{border-radius:13px;box-shadow:none;border:1px solid var(--line);background:var(--card)}
+.card,.acc{border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow);padding:16px}
+.acc{padding:0}
+.acchead{padding:13px 15px}
+.ic{width:36px;height:36px;border-radius:11px}
+.ic svg{width:19px;height:19px}
+.sechead{margin:18px 6px 8px;font-size:12px;letter-spacing:.4px;color:var(--text2);font-weight:800}
+.sechead:before{width:4px;height:12px;border-radius:2px}
+.sechead em{font-size:10.5px;font-weight:500;letter-spacing:0;color:var(--text3)}
+.stats{gap:6px;margin-top:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:9px 11px;box-shadow:none}
+.stat .label{font-size:9.5px;letter-spacing:.3px;color:var(--text3);text-transform:uppercase}
+.stat .value{font-size:14.5px;font-weight:820;margin-top:2px;letter-spacing:-.2px}
+.heroTop .t b{font-size:15.5px;font-weight:820}
+.heroTop .t span{font-size:11px;color:var(--text3)}
+/* 开关：关=石子灰，开=青绿，白点略小，按压回缩 */
+.sw span{background:#DBE1DA}
+.sw input:checked+span{background:var(--accent);box-shadow:none}
+.sw span:before{width:22px;height:22px;box-shadow:0 1px 3px rgba(18,28,22,.24)}
+.sw.loading span{background:#E6EBE4!important}
+.sw.loading input:checked+span{background:#9FDCC4!important}
+.sw.loading span:before{box-shadow:0 0 0 3px rgba(14,159,110,.16)}
+/* 按钮：青绿实心，按下回缩 */
+.btn{background:var(--accent);border-radius:13px;box-shadow:0 6px 16px rgba(14,159,110,.20);transition:transform .12s}
+.btn:active{transform:scale(.975);opacity:1}
+.btn.ghost{background:var(--gray-soft);border:1px solid var(--line);color:var(--text2);box-shadow:none}
+.btn.sbtn.on{background:var(--accent);border-color:var(--accent);box-shadow:0 6px 14px rgba(14,159,110,.20)}
+.btn.sbtn.off{background:var(--gray-soft);color:var(--text3);border:1px solid var(--line)}
+.pill{background:var(--card);border:1px solid var(--line);box-shadow:none;font-weight:650}
+.navin{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:24px;box-shadow:0 14px 34px rgba(22,32,24,.12)}
+@media (prefers-color-scheme: dark){.navin{background:rgba(21,26,30,.92);box-shadow:0 14px 34px rgba(0,0,0,.55)}}
+.navin button{border-radius:19px;color:var(--text3);font-weight:650}
+.navin button.on{background:var(--accent);color:var(--on-accent);box-shadow:0 6px 16px rgba(14,159,110,.26)}
+.fchip{background:var(--card);border:1px solid var(--line);border-radius:11px;color:var(--text2)}
+.fchip.on{background:var(--green-soft);border-color:rgba(14,159,110,.35);color:var(--text)}
+.marq{background:linear-gradient(100deg,#0E9F6E,#12B981,#0E9F6E)}
+.hitcard{box-shadow:0 0 0 2px rgba(14,159,110,.35),0 8px 24px rgba(14,159,110,.10)}
+/* 首屏骨架：状态还没采回来时先把界面立起来，别让整块页面只有一句"正在读取" */
+.skcard{padding:16px 16px 18px}
+.sk{border-radius:8px;background:linear-gradient(100deg,#E7ECE6 18%,#F4F6F2 50%,#E7ECE6 82%);background-size:220% 100%;animation:skf 1.3s linear infinite}
+.sk.h1{height:14px;width:42%}
+.sk.h2{height:12px;width:64%;margin-top:10px}
+.sk.h3{height:12px;width:38%;margin-top:8px}
+.sk.pill{height:11px;width:84px;border-radius:999px}
+.skhint{display:flex;align-items:center;gap:8px;margin:2px 2px 12px;color:#5C6B60;font-size:13px}
+.skhint i{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:skp 1.1s ease-in-out infinite}
+@keyframes skf{from{background-position:120% 0}to{background-position:-120% 0}}
+@keyframes skp{0%,100%{opacity:.35}50%{opacity:1}}
+@media (prefers-color-scheme: dark){.sk{background:linear-gradient(100deg,#1B2228 18%,#232B31 50%,#1B2228 82%);background-size:220% 100%}.skhint{color:#93A39A}}
 </style>
 </head>
 <body>
 <div id="welcome" role="dialog" aria-label="欢迎">
   <div class="halo"></div><div class="ring"></div>
   <div class="crown">👑</div>
-  <div class="greet">欢迎<b>尊贵的至尊</b></div>
+  <div class="wrow"><span class="wid">Alone_panel</span><span class="wver" id="wVer">V2.0.42</span></div>
   <div class="dev" id="wDev">···</div>
-  <div class="sub">系统调度面板 · 已为您护航 · 轻触进入</div>
+  <div class="wfeat"><span>性能调度</span><span>刷新率</span><span>后台保活</span><span>一键还原</span></div>
+  <div class="greet">作者 <b>陈神</b></div>
+  <div class="sub">轻触屏幕进入</div>
 </div>
 <div class="wrap">
   <header class="topbar">
     <button class="ibtn" id="backBtn" data-act="goback" aria-label="返回" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="ttl" id="titleBlock"><b id="topTitle">总览</b><small id="subTitle">Alone_panel V2.0.0 · 作者 陈神</small></div>
+    <div class="ttl" id="titleBlock"><b id="topTitle">总览</b><small id="subTitle">Alone_panel · 作者 陈神</small></div>
     <button class="ibtn" data-act="refresh" aria-label="刷新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></svg></button>
   </header>
   <div class="statusbar">
     <span class="pill" id="devPill"><i></i>📱 …</span>
     <span class="pill" id="statePill"><i></i>后台服务 …</span>
+    <span class="pill" id="modePill"><i></i>日常 …</span>
   </div>
   <div id="banner">未检测到 KernelSU WebUI 接口：请在 KernelSU 管理器 → 模块 → 本模块 → WebUI 中打开本页面。</div>
   <main id="cards" style="display:flex;flex-direction:column;gap:12px"></main>
@@ -398,7 +549,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-conte
 "use strict";
 var CLI="sh /data/adb/modules/Alone_panel/scripts/cli.sh ";
 var view="overview", CP=null, cpTimer=null, lockBusy=0, tmBusy=0;
-var S=null, busy=false, welcomed=false, UPD=null, DEVNAME="", SERR="", _refreshing=null;
+var S=null, busy=false, welcomed=false, UPD=null, DEVNAME="", SERR="", _refreshing=null, _BOOTJ="";
 var APPLIST=null, PICKER={mode:"msgwl",query:"",showSys:false,onlyGame:false,from:"bg",title:"应用选择"}, wlBusy=0;
 var openCards={};
 var UPOL={installBlocked:true,trustedVersions:[],checksumPolicy:"local-sha256"};
@@ -614,6 +765,7 @@ function showWelcome(){
   var w=document.getElementById("welcome");if(!w)return;
   var name=DEVNAME||((S&&S.device&&S.device.name)||"Android");
   var wd=document.getElementById("wDev");if(wd)wd.textContent=name;
+  var wv=document.getElementById("wVer");if(wv)wv.textContent=verCore();
   if(welcomed){welcomeHide();return;}
   welcomed=true;
   for(var i=0;i<14;i++){
@@ -625,7 +777,18 @@ function showWelcome(){
   }
   welcomeBind();
 }
-function verCore(){var v=String((S&&S.ver)||"").trim();return v?("V"+v.replace(/^v/i,"")):"V2.0.30";}
+var WVER0=(function(){try{var w=document.getElementById("wVer");return w?String(w.textContent||"").trim():"";}catch(e){return "";}})();
+function verCore(){
+  var v=String((S&&S.ver)||"").trim();
+  if(v)return "V"+v.replace(/^v/i,"");
+  /* 状态还没读回来时，标题也必须显示真实模块版本：优先用进页面时缓存下来的
+     欢迎页版号（那一刻 DOM 一定还在），其次用脚本里的版本常量，
+     都不写死具体版本号——写死会出现「模块已是 34-3、标题还显示 34-2」的漂移。 */
+  var t=WVER0;
+  if(!t){var w=document.getElementById("wVer");t=w?String(w.textContent||"").trim():"";}
+  if(!t)t=String(NVER||"").split(/\s+/)[0];
+  return t||"V2.0.42";
+}
 function verTest(){return /-/.test(verCore());}
 function profileCn(p){return (p==="daily"||p==="extreme")?"极致":(p==="perf"?"性能":(p==="balanced"?"均衡":(p==="eco"?"省电":(p==="custom"?"自定义":String(p||"—")))));}
 function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
@@ -661,6 +824,92 @@ function exec(cmd,timeoutMs){
     }catch(e){settled=true;clearTimeout(timer);delete window[cb];rej(e);}
   });
 }
+/* ===== 直读文件通道：ksu.exec 每次都起一个 root shell，读状态/读日志/轮询任务结果全走它会拖住界面。
+   ksu.io.FileInputStream 能直接读文件（不起 shell），有它走它，没有才退回 exec。 */
+var BASE_DIR="/data/adb/Alone_panel", STATUS_OUT=BASE_DIR+"/status.out", JOB_DIR=BASE_DIR+"/job";
+var _fis=null,_IO_OK=false;
+function b64ToText(b){
+  try{
+    var str=atob(b),n=str.length,u=new Uint8Array(n);
+    for(var i=0;i<n;i++)u[i]=str.charCodeAt(i);
+    if(window.TextDecoder)return new TextDecoder("utf-8").decode(u);
+    return decodeURIComponent(escape(str));
+  }catch(e){return "";}
+}
+/* ok:true 表示这条通道可用（文件不存在就是空串）；只有 ok:false 才退回 exec，
+   避免"文件还没生成"被当成"通道不可用"而去起 shell */
+function ioGet(path){
+  try{
+    if(!window.ksu||!ksu.io||typeof ksu.io.FileInputStream!=="function")return {ok:false};
+    if(!_fis)_fis=ksu.io.FileInputStream();
+    var id=_fis.open(path);
+    if(!id){_IO_OK=true;return {ok:true,data:""};}
+    var out="",chunk,g=0;
+    while(g++<256){chunk=_fis.read(id);if(!chunk)break;out+=b64ToText(chunk);}
+    _fis.close(id);
+    _IO_OK=true;
+    return {ok:true,data:out};
+  }catch(e){return _IO_OK?{ok:true,data:""}:{ok:false};}
+}
+function readText(path,ms){
+  var r=ioGet(path);
+  if(r.ok)return Promise.resolve(r.data);
+  return exec("cat "+path,ms||4000);
+}
+/* 让后台重采一份状态（异步任务，不占主线程），再直读结果文件 */
+function buildState(opt){
+  /* 只催一次后台重建。status kick 是毫秒级命令（写一个时间戳 + setsid 起子进程）。
+     绝对不能在请求路径里跑全量采集：ksu.exec 是同步桥接，一条十几秒到几十秒的
+     status fresh 会把后面所有读取（连 cat 一个文件）一起堵死，整页就变成
+     「状态读取失败: timeout」，而且 fresh 那条路径不写 status.out，越点越读不到。 */
+  return exec(CLI+"status kick",6000).then(function(o){
+    /* kick 会把手上最好的一份 JSON 直接吐回来（可能是带配置的占位）：
+       存一份，status.out 还没生成时拿它当首屏数据，页面就不会空着等。 */
+    o=String(o||"").replace(/^\s+|\s+$/g,"");
+    if(o&&o.charAt(0)==="{")_BOOTJ=o;
+    return o;
+  }).catch(function(){});
+}
+/* 最后的兜底：直接读 config.conf + module.prop 拼一份最小可用状态（两次纯文件读，毫秒级）。
+   只要模块装好了这两个文件就一定在，所以面板永远不会停在"读取中"。 */
+var CONF_FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",F_CPUFREQ:"cpufreq",F_BLUR:"blur",F_PRELOAD:"preload"};
+function bootFromConf(){
+  var conf="", ver="";
+  return Promise.all([
+    exec("cat "+BASE_DIR+"/config.conf",3000).catch(function(){return "";}),
+    exec("sed -n 's/^version=//p' /data/adb/modules/Alone_panel/module.prop",2000).catch(function(){return "";})
+  ]).then(function(r){
+    conf=String(r[0]||""); ver=String(r[1]||"").replace(/\s+/g,"");
+    var c={}, lines=conf.split("\n"), i, eq, k, v;
+    for(i=0;i<lines.length;i++){
+      eq=lines[i].indexOf("="); if(eq<1)continue;
+      k=lines[i].slice(0,eq).replace(/\s/g,""); v=lines[i].slice(eq+1);
+      if(k)c[k]=v;
+    }
+    var feats={}, key;
+    for(key in CONF_FEAT){ feats[CONF_FEAT[key]]=(String(c[key]||"0")==="1"); }
+    var j={ver:ver||"",state:"conf",partial:1,build:0,device:{},profile:String(c.PROFILE||"balanced"),
+      gprofile:String(c.GPROFILE||"balanced"),proflock:Number(c.PROFILE_LOCK||0),
+      features:feats,sf:{rate:String(c.SF_RATE||"auto"),sleep_fps:String(c.SLEEP_FPS||"0"),force:String(c.SF_FORCE||"0"),rates:[]},
+      cool:{},game:{pkgs:[],fg:""},smart:{},walt:{},dex:{},truth:{},apply:{features:{}},logs:{tags:[]},snapn:0};
+    return JSON.stringify(j);
+  }).catch(function(){return "";});
+}
+function readState(force){
+  /* 催完给后台重建一个起步时间，再直读结果文件（优先 ksu 的 io 读，退化为 cat）。
+     刚装完是 status.out 还不存在的时候：这时读失败要当成「正在采集」，
+     不能把 "cat: No such file" 抛上去变成一整页「状态读取失败」。 */
+  return (force?buildState().then(function(){return new Promise(function(r){setTimeout(r,700);});}):Promise.resolve())
+    .then(function(){return readText(STATUS_OUT,6000).catch(function(){return "";});})
+    .then(function(o){
+      o=String(o||"").replace(/^\s+|\s+$/g,"");
+      if(!o)o=_BOOTJ;
+      /* 连催采都拿不到（守护进程没起/命令被超时杀掉）时，最后用配置文件兜底：
+         界面先立起来、开关按配置摆对，实测值等下一轮补 —— 绝不停在"读取中"。 */
+      if(!o)return bootFromConf().then(function(x){return x||'{"build":1,"state":"building"}';});
+      return o;
+    });
+}
 function toast(m){
   try{ if(window.ksu&&ksu.toast){ksu.toast(m);} }catch(e){}
   var t=document.getElementById("toast");if(!t)return;t.textContent=m;t.classList.add("show");
@@ -692,10 +941,12 @@ function batchAdd(rows,lim,mode){
   }
   step();
 }
-function busyOn(txt){
+function busyOn(txt,silent){
   busy=true;
-  var b=document.getElementById("busy"); if(b)b.classList.add("on");
-  var t=document.getElementById("busyTxt"); if(t&&txt)t.textContent=txt;
+  if(!silent){
+    var b=document.getElementById("busy"); if(b)b.classList.add("on");
+    var t=document.getElementById("busyTxt"); if(t&&txt)t.textContent=txt;
+  }
   // 保险：遮罩最多常驻 180 秒，防止异常路径下永久锁屏
   clearTimeout(_busyTimer);
   _busyTimer=setTimeout(function(){ busyOff(); },180000);
@@ -717,7 +968,12 @@ function markRun(el,on){if(el&&el.classList)el.classList.toggle("running",!!on);
 function busyTip(same,label){
   toast(same?("「"+label+"」正在运行中，完成后再点"):("已有「"+label+"」在运行，等它结束再操作"));
 }
+var TASK_TTL=8000;   /* 任务锁最长挂 8 秒：异常中断留下的锁自动作废，不让点击永远没反应 */
 function taskBegin(el,label){
+  if(_running&&Date.now()-_running.since>TASK_TTL){
+    _running=null;runBar(false);
+    if(typeof busy==="undefined"||!busy)busyOff();
+  }
   if(_running){busyTip(el===_running.el||label===_running.name,_running.name);return null;}
   _running={el:el,name:label,since:Date.now(),view:view};
   markRun(el,true);runBar(true);
@@ -734,26 +990,25 @@ function execBg(cmd,opt){
   // 复合命令/带引号的命令不套后台（再套一层 shell 会丢引号语义），直接同步执行
   if(/["'|;&<>$`]/.test(body))return exec(cmd,opt.timeout||60000);
   var id="j"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-  var started=Date.now(),limit=opt.timeout||180000,poll=opt.poll||1200;
+  var started=Date.now(),limit=opt.timeout||180000,poll=opt.poll||420;
   return exec(CLI+"bg "+id+" "+body,8000).then(function(){
     return new Promise(function(res,rej){
+      function finish(rc){
+        readText(JOB_DIR+"/"+id+".log",6000).catch(function(){return "";}).then(function(out){
+          out=String(out||"");
+          if(rc==="0"){res(out);return;}
+          var tail=out.replace(/\s+$/,"").split("\n").pop()||("exit "+rc);
+          var er=new Error(tail);er.text=out;er.code=rc;rej(er);
+        });
+      }
+      /* 任务完成没完成，只看 job/<id>.rc 在不在：直读文件，不再每秒起一个 root shell */
       function tick(){
         if(Date.now()-started>limit){rej(new Error("timeout"));return;}
-        // 用户正在滑动/点击时先让开，避免同步桥接抢主线程造成"卡一下"
-        if(Date.now()-_lastAct<600){setTimeout(tick,400);return;}
-        exec(CLI+"jobstat "+id,2500).then(function(o){
-          var txt=String(o||"");
-          var lines=txt.replace(/\s+$/,"").split("\n");
-          var head=lines[0]||"";
-          if(head.indexOf("done")===0){
-            var rc=(head.split(/\s+/)[1]||"0");
-            var out=lines.slice(1).join("\n");
-            if(rc==="0")res(out);
-            else{var er=new Error(txt.trim().split("\n").pop()||("exit "+rc));er.text=out;er.code=rc;rej(er);}
-            return;
-          }
+        readText(JOB_DIR+"/"+id+".rc",4000).then(function(rc){
+          rc=String(rc||"").trim();
+          if(rc){finish(rc);return;}
           setTimeout(tick,poll);
-        }).catch(function(){setTimeout(tick,1000);});
+        }).catch(function(){setTimeout(tick,Math.max(poll,600));});
       }
       setTimeout(tick,poll);
     });
@@ -773,25 +1028,72 @@ function execTask(cmd,opt){
   var b=document.getElementById("busy");
   if(b&&!b._bound){ b._bound=1; b.addEventListener("click",function(){ busyOff(); }); }
 })();
+/* 只读系统里这一项的真实值：1=开 0=关 -1=读不到 */
+function smartGet(k){
+  return exec(CLI+"smartget "+k,4000).then(function(o){
+    var t=String(o||"").replace(/\s+/g,"");
+    if(t.charAt(0)==="1")return 1;
+    if(t.charAt(0)==="0")return 0;
+    return -1;
+  }).catch(function(){return -1;});
+}
+/* 单按钮的独立执行通道：不占用全局任务锁，别的按钮照样能点；
+   同一 key 只挡自己重复点，不再弹「还在运行中」 */
+var FREE={};
+function actFree(key,cmd,opt){
+  opt=opt||{};
+  if(FREE[key])return Promise.resolve();
+  FREE[key]=1;
+  return execBg(cmd,{poll:700,timeout:25000})
+    .then(function(out){ if(opt.onOk)opt.onOk(out); })
+    .catch(function(e){ if(opt.onFail)opt.onFail(e); var m=errText(e); if(m)toast("失败: "+m); })
+    .then(function(){ delete FREE[key]; if(opt.onEnd)opt.onEnd(); });
+}
+/* 圈停的条件：真实状态已经等于点击时的目标值。
+   没对上就再重采一轮（最多 n 次），圈一直转，避免"还没开就说开好了" */
+function verifyLoop(opt,n){
+  if(!opt||!opt.verify)return Promise.resolve(true);
+  var ok=false;
+  try{ok=!!opt.verify();}catch(e){ok=false;}
+  if(ok)return Promise.resolve(true);
+  if(n<=0)return Promise.resolve(false);
+  return new Promise(function(r){setTimeout(r,700);})
+    .then(function(){ return refresh(true,true); })
+    .then(function(){ return verifyLoop(opt,n-1); });
+}
 function run(cmd,msg,opt){
   opt=opt||{};
-  if(busy){toast("上一个操作还在执行，请稍候");return Promise.resolve();}
+  if(busy){
+    toast("上一步还在确认结果，稍等一下再点");
+    if(opt.spin){try{opt.spin(false);}catch(e0){}}
+    return Promise.resolve();
+  }
   var el=opt.el||_lastClickEl;
   var nm=taskName(el,opt);
-  if(!taskBegin(el,nm))return Promise.resolve();
-  busyOn(opt.label||"处理中…");
+  if(!taskBegin(el,nm)){ if(opt.spin){try{opt.spin(false);}catch(e1){}} return Promise.resolve(); }
+  busyOn(opt.label||"处理中…",opt.silent);
   return execBg(cmd,opt)
     .then(function(){ return opt.delay?new Promise(function(r){setTimeout(r,opt.delay);}):null; })
     .then(function(){
       if(_running&&_running.view&&_running.view!==view)_suppressRender=true;
-      return refresh();
+      /* noRefresh：这类单项开关改用轻量单项回读确认，避免整轮 status 把主线程卡住 */
+      if(opt.noRefresh)return null;
+      /* 写完必须重采：refresh() 默认 3 秒内复用旧状态，会出现"提示成功但开关还停在原来位置" */
+      return refresh(true,true);
     })
-    .then(function(){
+    .then(function(){ return opt.after?opt.after():verifyLoop(opt,3); })
+    .then(function(ok){
+      if(ok===false){ if(opt.spin){try{opt.spin(false);}catch(e){}} if(opt.onFail){try{opt.onFail();}catch(eF){}} if(opt.failMsg)toast(opt.failMsg); return; }
+      /* 确认成功后才改界面：先落状态再重画，一次性到位，不来回跳 */
+      if(opt.onOk){ try{opt.onOk();}catch(eOK){} }
+      if(opt.spin){try{opt.spin(false);}catch(e){}}
+      if(opt.onOk)render();
       // 结果文案只从后端四态来（apply.last → status.apply.verdict），前端不再自带"已应用"
-      if(opt.verdict)toast(verdictText());
+      if(opt.okMsg)toast(opt.okMsg());
+      else if(opt.verdict)toast(verdictText());
       else if(msg)toast(msg);
     })
-    .catch(function(e){ var m=errText(e); if(m)toast(m==="no-ksu"?"请在 KSU 管理器 WebUI 中打开":("失败: "+m)); })
+    .catch(function(e){ if(opt.spin){try{opt.spin(false);}catch(e2){}} if(opt.onFail){try{opt.onFail();}catch(eF2){}} try{render();}catch(eR){} var m=errText(e); if(m)toast(m==="no-ksu"?"请在 KSU 管理器 WebUI 中打开":("没改成功："+m+"，可再点一次")); })
     .then(function(){ busyOff(); taskEnd(); });
 }
 /* 恢复类操作的文案只认后端 stdout 的 restore:<code>[:noop] 标记（cli.sh 打印），
@@ -813,11 +1115,11 @@ function rstToast(out,label,mode){
 }
 function runRestore(cmd,label,mode,opt){
   opt=opt||{};
-  if(busy){toast("上一个操作还在执行，请稍候");return Promise.resolve();}
+  if(busy){toast("上一步还在确认结果，稍等一下再点");return Promise.resolve();}
   busyOn(opt.label||"处理中…");
   return exec(cmd,opt.timeout||45000)
     .then(function(out){
-      return refresh().then(function(){ toast(rstToast(out,label||"",mode||"pkg")); });
+      return refresh(true,true).then(function(){ toast(rstToast(out,label||"",mode||"pkg")); });
     })
     .catch(function(e){
       return refresh().then(function(){ toast("失败："+(e&&e.message?e.message:"未知错误")); });
@@ -854,11 +1156,13 @@ function restoreStart(){
     return refresh(true);
   });
 }
-function restorePoll(n){
+function restorePoll(n,_fails){
   if(!restoreBusy)return;
   // 轮询上限约 5 分钟（240×1.2s）；超时只停止本面板等待，
   // 任务本身仍在后台执行——必须如实说明，不能显示成功也不能显示失败
-  if(n>240){restoreBusy=0;restoreBtn(false);busyOff();taskEnd();toast("等待超时：还原可能仍在后台执行，请稍后刷新查看「还原任务」");return refresh(true);}
+  if(n>240){restoreBusy=0;restoreBtn(false);busyOff();taskEnd();toast("等待超时：还原可能仍在后台执行，请到「调试 → 停止还原」查看或结束它");return refresh(true);}
+  // 约 72 秒还没结束：给一次明确提示，告诉用户哪里可以手动结束
+  if(n===60)toast("还原已运行超过 1 分钟：不动就点「调试 → 停止还原」");
   clearTimeout(_restorePollTimer);
   _restorePollTimer=setTimeout(function(){
     exec(CLI+"restorejob",8000).then(function(o){
@@ -866,7 +1170,8 @@ function restorePoll(n){
       var job=j.job||{},st=job.state||"idle";
       if(st==="accepted"||st==="running"){
         var t=document.getElementById("busyTxt");
-        if(t)t.textContent="正在一键还原…"+(job.summary?("（"+job.summary+"）"):"");
+        var _el=(job.age>0)?("已 "+job.age+" 秒"):"";
+        if(t)t.textContent="正在一键还原…"+(_el?"（"+_el+"）":(job.summary?("（"+job.summary+"）"):""));
         restorePoll(n+1);return;
       }
       restoreBusy=0;restoreBtn(false);busyOff();taskEnd();
@@ -877,7 +1182,12 @@ function restorePoll(n){
       return refresh(true);
     }).catch(function(){
       if(!restoreBusy)return;
-      _restorePollTimer=setTimeout(function(){restorePoll(n+1);},2000);
+      _fails=(_fails||0)+1;
+      // 连续读不到进度就不再无限转圈：如实说明读不到，任务可能仍在后台
+      if(_fails>=6){restoreBusy=0;restoreBtn(false);busyOff();taskEnd();
+        toast("读不到还原进度（接口无响应）：任务可能仍在后台，请到「调试 → 停止还原」处理");
+        return refresh(true);}
+      _restorePollTimer=setTimeout(function(){restorePoll(n+1,_fails);},2000);
     });
   },1200);
 }
@@ -903,12 +1213,42 @@ function jsonFix(t){
     .replace(/:[ \t]*([,}\]])/g,":null$1")
     .replace(/,[ \t]*([}\]])/g,"$1");
 }
-function refreshOnce(force){
-  return exec(CLI+"status"+(force?" fresh":""),8000).then(function(o){
+var _lastFetch=0,_lastKick=0;
+function refreshOnce(force,quiet){
+  /* 3 秒内已经取过一份状态就复用：切 tab、回前台、连点刷新都会重复触发，
+     每次都进一次同步桥接才是最费时的部分。 */
+  if(!force&&S&&Date.now()-_lastFetch<3000){render();return Promise.resolve();}
+  /* 用户点出来的刷新（非定时轮询）：先催后台重建一次，等 900ms 再读，
+     这样"点完功能马上看状态"拿到的是刚采回来的真实值，而不是 8 秒前的。 */
+  var pre=Promise.resolve();
+  if(!force&&Date.now()-_lastKick>5000){
+    _lastKick=Date.now();
+    pre=buildState();
+  }
+  return pre.then(function(){ return readState(!!force); }).then(function(o){
+    _lastFetch=Date.now();
+    var _keepS=S;
     try{S=JSON.parse(o);}
     catch(e0){S=JSON.parse(jsonFix(o));}
-
-    SERR="";
+    /* build:1 只是"后台还在采"的占位：有旧数据就继续用旧的（不能把开关全显示成关闭），
+       一份都没有就退回"正在读取"，等自动重试。占位也绝不能写进本地缓存。 */
+    if(S&&S.build){
+      if(_keepS&&_keepS.ver&&!_keepS.build){S=_keepS;}
+      /* 占位里带了真实配置（features/profile/sf.rate）：先按它把界面和开关位置画对，
+         实测值等后台采完再填。只有连 features 都没有的旧占位才退回"读取中"。 */
+      else if(S.features&&Object.keys(S.features).length){S.partial=1;S=fillPartial(S);}
+      else if(S.state==="conf"||S.partial){S.partial=1;S=fillPartial(S);}
+      else{S=null;}
+    }
+    if(S)lokApply(S);
+    if(S&&!S.build&&!S.partial){try{localStorage.setItem("apS",JSON.stringify(S));}catch(eLS){}}
+    /* 后台正在生成首份缓存（status.sh 返回 build:1）：先把页面画出来，2.5s 后自己再读一次，
+       不弹「读取失败」，也不让用户连点重试把采集又打回同步路径 */
+    if(S&&(S.build||S.partial)){
+      /* 占位/配置态都只是过渡：3 秒后自己再读一次真值 */
+      clearTimeout(_buildTimer);
+      _buildTimer=setTimeout(function(){refresh(force);},3000);
+    }
     if(_suppressRender){_suppressRender=false;}
     else{
       var bn=document.getElementById("banner");if(bn)bn.style.display="none";
@@ -917,9 +1257,16 @@ function refreshOnce(force){
     }
   });
 }
-function refresh(force){
+var _buildTimer=0;
+function refresh(force,quiet){
   /* 单飞：并发调用复用同一个 Promise，避免连点 tab 打爆 status */
-  if(_refreshing)return _refreshing;
+  if(_refreshing){
+    /* 不加这一句，一键应用/开关刚改完调 refresh(true) 会直接拿到改造之前那次请求的旧数据，
+       界面就一直停在旧状态，只能手动点刷新 —— 也就是"应用成功了但开关没变"。 */
+    if(!force)return _refreshing;
+    var _prev=_refreshing;
+    return _prev.then(function(){return refresh(true,quiet);},function(){return refresh(true,quiet);});
+  }
   /* 任务期间用户已经切到别的页面：这次只更新数据，不重绘当前页，避免"点完就闪一下" */
   if(_running&&_running.view&&_running.view!==view)_suppressRender=true;
   /* 手指刚离开屏幕：让这一次刷新等半秒，别在滑动的瞬间抢主线程 */
@@ -929,9 +1276,12 @@ function refresh(force){
     return Promise.resolve();
   }
   var n=0, t0=Date.now();
+  /* ksu.exec 是同步桥接：调用那一刻主线程被占住。先让出一帧，让按钮的按下态
+     和 toast 先画出来，再进桥接，避免「点下去屏幕就定住」。 */
+  function nextFrame(){return new Promise(function(r){setTimeout(r,16);});}
   function attempt(){
     n++;
-    return refreshOnce(force).catch(function(e){
+    return nextFrame().then(function(){return refreshOnce(force,quiet);}).catch(function(e){
       /* exec 为同步桥接：重试按总耗时预算封顶（5s 内、最多 2 次尝试），避免连续阻塞主线程 */
       if(n>=2||Date.now()-t0+1500>=5000)throw e;
       return new Promise(function(r){setTimeout(r,1500);}).then(attempt);
@@ -942,6 +1292,8 @@ function refresh(force){
     SERR=(e&&e.message)?e.message:"未知错误";
     var bn=document.getElementById("banner");
     if(SERR==="no-ksu"){if(bn)bn.style.display="block";}
+    else if(quiet){}
+    else if(S&&S.ver){toast("这次读取超时，显示的是上次数据");}
     else{toast("状态读取失败: "+SERR+"（已尝试 "+n+" 次）");}
     render();
   }).then(function(){ _refreshing=null; busyOff(); });
@@ -1042,15 +1394,24 @@ var IC={
 function swi(key,on){return '<input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span>';}
 function sw(key,on){return '<label class="sw">'+swi(key,on)+'</label>';}
 // 真值徽标：开关只看配置会出现"裸开/裸关"，这里把系统事实与最近一次应用结果并排显示
-var FNAME_CN={sf:"屏幕刷新率",smart:"智能刷新",debloat:"精简性能组件",walt:"CPU 升降频缓冲",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏温控",cpufreq:"CPU 频率",blur:"合成省电",preload:"触摸预启动",gametemp:"游戏临时保护"};
+var FNAME_CN={sf:"屏幕刷新率",smart:"系统调帧行为",debloat:"精简性能组件",walt:"CPU 升降频反应",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏降温",cpufreq:"CPU 频率",blur:"合成省电",preload:"触摸预启动",gametemp:"游戏临时保护"};
 var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur",F_PRELOAD:"preload"};
 function truthOf(f){var t=((S&&S.truth)||{})[f];if(t==="on"||t===1||t===true)return 1;if(t==="off"||t===0||t===false)return 0;return null;}
 function featVerdict(f){var m=((S&&S.apply&&S.apply.features)||{})[f];return (m===undefined||m===null)?null:Number(m);}
+function _hba(a){
+  a=Number(a); if(!isFinite(a))return "";
+  if(a<0)return " · 刚启动，还没有心跳";
+  if(a<2)return " · 刚刚有响应";
+  if(a<60)return " · "+a+" 秒前有响应";
+  return " · "+Math.round(a/60)+" 分钟前有响应";
+}
 function badgeFor(key,cfg){
   var f=FEAT[key]||"",t=f?truthOf(f):null,v=f?featVerdict(f):null;
   if(cfg){
     if(t===1)return '<span class="tbadge ok">开 · 已生效</span>';
-    if(t===0)return '<span class="tbadge bad">开 · 未生效</span><span class="tnote">应用没有写入成功，可再点一次</span>';
+    if(key==="game"||key==="cool"||key==="gametemp")
+      return '<span class="tbadge ok">开 · 进游戏生效</span><span class="tnote">现在不在游戏里，进游戏后自动提帧</span>';
+    if(t===0)return '<span class="tbadge bad">开 · 没写进去</span><span class="tnote">系统里还是关着，可再点一次</span>';
     /* 开着就让它是绿的：没有反证不叫"待确认"，开关状态本身就是事实 */
   return '<span class="tbadge ok">开</span>';
   }
@@ -1075,7 +1436,7 @@ function verdictText(){
   var ok=a.ok||0,sk=a.skip||0,un=a.unsure||0,fl=a.fail||0;
   // 整套策略：四项分开报
   if(a.op==="applyall")
-    return '整套策略：已确认 '+ok+'，未改动 '+sk+'，未确认 '+un+'，失败 '+fl;
+    return '一键应用（10 项常用）：已确认 '+ok+'，未改动 '+sk+'，未确认 '+un+'，失败 '+fl;
   if(v===0)return '已应用并确认生效'+(ok>1?'（'+ok+' 项）':'');
   if(v===2)return '没有需要写入的项，本次未改动系统';
   if(v===3)return '已写入，但没能确认生效（成功 '+ok+' ／ 待确认 '+un+'）';
@@ -1085,10 +1446,10 @@ function verdictText(){
 /* 频率显示：未读到状态时显示 —，不要出现 NaN GHz */
 function ghzTxt(v){var n=parseInt(v,10);return (isNaN(n)||n<=0)?"—":(n/1000000).toFixed(2)+" GHz";}
 function hzTxt(v){var n=parseFloat(v);return isFinite(n)&&n>0?(Math.round(n)+" Hz"):"—";}
-function stat(l,v,cls){return '<div class="stat"><span class="label">'+esc(l)+'</span><span class="value '+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</span></div>';}
-function tile(l,v,cls){return '<div class="tile '+(cls||"")+'" title="'+esc(v==null?"":v)+'"><span class="tl">'+esc(l)+'</span><span class="tv">'+esc(v==null||v===""?"—":v)+'</span></div>';}
+function stat(l,v,cls,tid){return '<div class="stat"'+(tid?' data-tile="'+tid+'"':'')+'><span class="label">'+esc(l)+'</span><span class="value '+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</span></div>';}
+function tile(l,v,cls,tid){return '<div class="tile '+(cls||"")+'"'+(tid?' data-tile="'+tid+'"':'')+' title="'+esc(v==null?"":v)+'"><span class="tl">'+esc(l)+'</span><span class="tv">'+esc(v==null||v===""?"—":v)+'</span></div>';}
 function ageCn(n){n=Number(n||0);if(!isFinite(n)||n<0)return "—";if(n<60)return n+" 秒前";if(n<3600)return Math.floor(n/60)+" 分钟前";if(n<86400)return Math.floor(n/3600)+" 小时前";return Math.floor(n/86400)+" 天前";}
-function kv(k,v,cls){return '<div class="kvrow"><span>'+esc(k)+'</span><b class="'+(cls||"")+'">'+esc(v==null||v===""?"—":v)+'</b></div>';}
+function kv(k,v,cls,tid){return '<div class="kvrow"'+(tid?' data-tile="'+tid+'"':'')+'><span>'+esc(k)+'</span><b class="'+(cls||"")+'"'+(tid?' data-kv="1"':'')+'>'+esc(v==null||v===""?"—":v)+'</b></div>';}
 function appChip(pkg,extra,act){
   return '<span class="appchip"><span class="cn"><b>'+esc(appName(pkg))+'</b><small>'+esc(pkg)+'</small></span>'+(extra||'')+'<button class="x" data-act="'+act+'" data-pkg="'+esc(pkg)+'" aria-label="移除">×</button></span>';
 }
@@ -1108,8 +1469,220 @@ function chipsFold(key,list,render,limit){
   }
   return h;
 }
+/* 折叠卡的正文不进首屏 DOM：内容存在 LAZYBODY，展开那一下才注入。
+   调试页十几张卡、每张几十个控件，一次性铺进 DOM 就是"切进去卡住"的根源。 */
+var LAZYBODY={};
+/* 帧率防护四项的本地状态读写：用于点了立刻反馈，真实值由 status 回读覆盖 */
+/* 系统调帧四项的真值：true=开 / false=关 / null=读不到。
+   面板徽标、回读文案、调试页三处都走这一个入口，否则会出现"卡片说开、调试页说关"。 */
+function smartTri(k,o){
+  o=o||S||{}; var sf=o.sf||{}, sm=o.smart||{}, v;
+  function t(x){
+    if(x===undefined||x===null)return null;
+    x=String(x).trim().toLowerCase();
+    if(x===""||x==="null"||x==="unknown"||x==="n/a"||x==="-1")return null;
+    return x;
+  }
+  if(k==="match"){v=t(sf.match);return v===null?null:v!=="0";}
+  if(k==="detect"){v=t(sm.content_detect);return v===null?null:(v!=="false"&&v!=="0");}
+  if(k==="smartfps"){v=t(sm.is_smart_fps);return v===null?null:v!=="0";}
+  if(k==="idle"){v=t(sm.idle_fps);return v===null?null:(v!=="true"&&v!=="1");}
+  return null;
+}
+function smartVal(k){return smartTri(k,S);}
+var SMART_NAME={match:"视频匹配",detect:"按画面调帧",smartfps:"智能刷新率",idle:"静止降帧"};
+/* 写完让后台重采一次状态（不占主线程），再读缓存：界面上的开/关只认这次真实回读 */
+/* 后端（apply.sh）每次写完都会把逐项回读结果原子写进 apply.last.json：
+   features[功能]=0 已生效 / 2 已符合 / 1 未生效 / 3 待确认。
+   面板直接读这个文件就能拿到"系统回读确认"，不必再跑一遍整轮采集。 */
+function applyLast(){
+  return readText(BASE_DIR+"/apply.last.json",1200).then(function(t){
+    try{return JSON.parse(String(t||"{}"));}catch(e){return {};}
+  }).catch(function(){return {};});
+}
+function applyVerdict(key){
+  var f=FEAT[key]||"";
+  return applyLast().then(function(a){
+    var m=(a&&a.features)||{};
+    if(!f||!(f in m))return null;
+    var v=Number(m[f]);
+    if(v===0||v===2)return true;
+    if(v===1||v===3)return false;
+    return null;
+  });
+}
+function reRead(){
+  var old=S;
+  /* 先让后台重采一份（不占主线程），再读重建好的缓存：绕开 refresh 的 3 秒复用，
+     否则刚写完就读到几秒前的旧状态，会把成功说成失败 */
+  return readState(true).then(function(o){
+    _lastFetch=Date.now();
+    var nn=null;
+    try{nn=JSON.parse(o);}catch(e0){try{nn=JSON.parse(jsonFix(o));}catch(e1){nn=null;}}
+    S=(nn&&!nn.build)?nn:old;
+    if(S)lokApply(S);
+    if(S){try{localStorage.setItem("apS",JSON.stringify(S));}catch(eLS){}}
+    render();
+  }).catch(function(){ render(); });
+}
+function featName(key){var f=FEAT[key]||"";return FNAME_CN[f]||key||"该功能";}
+/* 普通开关的结果文案：只按回读到的真实值说，不说"已开启"却在系统里没开 */
+function tgtName(key){var f=FEAT[key]||"";return f?(FNAME_CN[f]||key):(key||"该功能");}
+function verifySoon(key,tgt){
+  setTimeout(function(){
+    applyVerdict(key).then(function(ok){
+      if(ok===true)return;
+      var f=FEAT[key]||"";
+      if(!f)return;
+      if(truthOf(f)===tgt)return;
+      reRead();
+    }).catch(function(){});
+  },900);
+}
+function smartVerifySoon(k,tgt){
+  setTimeout(function(){
+    smartSettle(k,tgt,4).then(function(ok){
+      if(!ok)reRead();
+    }).catch(function(){});
+  },600);
+}
+function setFb(key,tgt){
+  var f=FEAT[key]||"",t=f?truthOf(f):null,nm=featName(key);
+  if(t===null)return nm+(tgt?"已下发开启，但读不到系统状态":"已下发关闭，但读不到系统状态");
+  if(t===tgt)return nm+(tgt?"已开启，回读确认":"已关闭，回读确认");
+  return nm+(tgt?"没开成功，系统仍是关":"没关成功，系统仍是开")+"，可再点一次";
+}
+/* 单项真值直读：只读这一项的系统值，不起整轮采集，通常 200ms 内就有结论 */
+function smartProbe(k){
+  return exec(CLI+"smartget "+k,4000).then(function(o){
+    var t=String(o||"").replace(/\s/g,"");
+    if(t.charAt(0)==="1")return 1;
+    if(t.charAt(0)==="0")return 0;
+    return -1;
+  }).catch(function(){return -1;});
+}
+function smartSettle(k,tgt,n){
+  return smartProbe(k).then(function(v){
+    if(v===(tgt?1:0))return true;
+    if(n<=0)return false;
+    return new Promise(function(r){setTimeout(r,250);}).then(function(){return smartSettle(k,tgt,n-1);});
+  });
+}
+function smartFb(k,tgt){
+  var v=smartVal(k),nm=SMART_NAME[k]||"该功能";
+  if(v===null)return nm+"已下发，但这个键读不到系统值（可能本机不支持），点开调试页可看原始输出";
+  if(v===tgt)return nm+(tgt?"已开启，回读确认":"已关闭，回读确认");
+  return nm+(tgt?"没开成功，系统仍是关":"没关成功，系统仍是开")+"，可再点一次";
+}
+function smartSet(k,on){
+  if(!S)return;
+  lokSetS(k,on);
+  S.sf=S.sf||{}; S.smart=S.smart||{};
+  if(k==="match")S.sf.match=on?"1":"0";
+  else if(k==="detect")S.smart.content_detect=on?"true":"false";
+  else if(k==="smartfps")S.smart.is_smart_fps=on?"1":"0";
+  else if(k==="idle")S.smart.idle_fps=on?"true":"false";
+}
+/* 转圈状态记在 LOADING 里：页面每次重绘后自动重新挂上，
+   直到真正回读确认才清掉 —— 不然一重绘圈就没了，看着像"闪一下就消失" */
+var LOADING={},LOADTXT={};
+function applyLoading(){
+  for(var k in LOADING){
+    if(!LOADING[k])continue;
+    var id=k.slice(2);
+    if(k.charAt(0)==="s"){
+      var b=document.querySelector('button.sbtn[data-k="'+id+'"]');
+      if(b&&!b.classList.contains("loading")){
+        b.classList.add("loading"); b.innerHTML=LOADTXT[k]||'正在切换…';
+      }
+    }else{
+      var i=document.querySelector('.sw input[data-key="'+id+'"]');
+      var l=i&&i.closest?i.closest("label.sw"):null;
+      if(l){
+        l.classList.add("loading");
+        var box=l.closest?l.closest(".row, .chead"):null;
+        if(box)box.classList.add("loading");
+      }
+    }
+  }
+}
+function smartLoading(dk,on,tgt){
+  LOADING["s:"+dk]=!!on;
+  if(on&&tgt!==undefined)LOADTXT["s:"+dk]=(tgt?"正在开启…":"正在关闭…");
+  var b=document.querySelector('button.sbtn[data-k="'+dk+'"]');
+  if(b){
+    b.classList.toggle("loading",!!on);
+    if(on)b.innerHTML=LOADTXT["s:"+dk]||'正在切换…';
+  }
+}
+function swLoading(key,on){
+  if(!key)return;
+  LOADING["w:"+key]=!!on;
+  var i=document.querySelector('.sw input[data-key="'+key+'"]');
+  var l=i&&i.closest?i.closest("label.sw"):null;
+  if(l){
+    l.classList.toggle("loading",!!on);
+    var box=l.closest?l.closest(".row, .chead"):null;
+    if(box)box.classList.toggle("loading",!!on);
+  }
+}
+/* 点了立刻按新状态画，别等 status 回读（回读要几百毫秒到几秒）；真实值随后盖回来 */
+function optimisticToggle(key,on){
+  if(!S||!key)return;
+  var f=FEAT[key];
+  S.feat=S.feat||{}; S.truth=S.truth||{};
+  S.feat[key]=on?1:0;
+  if(f){
+    /* 卡片开关本体读的是 S.features（不是 S.feat）：这里不改它，开关就会一直灰着等下一轮状态 */
+    S.features=S.features||{};
+    S.features[f]=on?1:0;
+    S.truth[f]=on?"on":"off";
+    if(S.apply){S.apply.features=S.apply.features||{};S.apply.features[f]=on?1:0;}
+    lokSet(f,on);
+  }
+  render();
+}
+/* 接到写操作确认后到系统回读追上之间：这 9 秒里别让一份更早采好的状态把开关翻回去，
+   否则用户会看到"刚变绿又变灰、几秒后才绿" */
+var LOK={},LOKS={},LOK_MS=15000;
+function lokSet(f,v){if(!f)return;LOK[f]={v:v?1:0,ts:Date.now()};}
+function lokSetS(k,v){if(!k)return;LOKS[k]={v:v?1:0,ts:Date.now()};}
+function smartRawOf(o,k){return smartTri(k,o);}
+function smartPatch(o,k,v){
+  o.sf=o.sf||{};o.smart=o.smart||{};
+  if(k==="match")o.sf.match=v?"1":"0";
+  else if(k==="detect")o.smart.content_detect=v?"true":"false";
+  else if(k==="smartfps")o.smart.is_smart_fps=v?"1":"0";
+  else if(k==="idle")o.smart.idle_fps=v?"true":"false";
+}
+function lokApply(o){
+  if(!o)return o;
+  var now=Date.now(),k,e,cv;
+  /* 功能开关：truth（徽标）和 features（开关本体）都要护住，否则会出现"徽标绿、开关灰" */
+  for(k in LOK){
+    e=LOK[k]; if(!e)continue;
+    var t=(o.truth||{})[k], tv=(t==="on"?1:(t==="off"?0:null));
+    var fv=((o.features||{})[k]===undefined)?null:Number(o.features[k]);
+    if(tv===e.v&&fv===e.v){delete LOK[k];continue;}
+    if(now-e.ts<LOK_MS){
+      o.truth=o.truth||{}; o.truth[k]=e.v?"on":"off";
+      o.features=o.features||{}; o.features[k]=e.v;
+    }else delete LOK[k];
+  }
+  /* 系统调帧四项：护住 sf/smart 原始值，否则刚拨的开关会被旧状态拨回去 */
+  for(k in LOKS){
+    e=LOKS[k]; if(!e)continue;
+    cv=smartRawOf(o,k);
+    if(cv===null){delete LOKS[k];continue;}
+    if(!!cv===!!e.v){delete LOKS[k];continue;}
+    if(now-e.ts<LOK_MS)smartPatch(o,k,e.v);
+    else delete LOKS[k];
+  }
+  return o;
+}
 function acc(id,ic,icCls,title,sub,head,body,stat){
   var open=!!openCards[id];
+  LAZYBODY[id]=body;
   return '<section class="card acc'+(open?' open':'')+'" data-card="'+id+'">'
     +'<div class="acchead'+(stat?' hasstat':'')+'" data-act="acc" data-id="'+id+'">'
     +'<span class="ic '+(icCls||'')+'">'+(IC[ic]||'')+'</span>'
@@ -1117,14 +1690,211 @@ function acc(id,ic,icCls,title,sub,head,body,stat){
     +(head||'')
     +'<span class="chev">'+IC.chev+'</span></div>'
     +(stat?'<div class="accstat" data-act="acc" data-id="'+id+'">'+stat+'</div>':'')
-    +'<div class="accbody">'+body+'</div></section>';
+    +'<div class="accbody"></div></section>';
+}
+/* 把某张卡的正文注入 DOM（只做一次；重复展开不重建，避免丢输入） */
+function mountAcc(id){
+  var card=document.querySelector('[data-card="'+id+'"]');
+  if(!card)return null;
+  var bd=card.querySelector(".accbody");
+  if(!bd)return null;
+  var body=LAZYBODY[id];
+  if(!bd.getAttribute("data-mounted")&&body!=null){
+    bd.innerHTML=body;
+    bd.setAttribute("data-mounted","1");
+    bd._sig=body;
+    enhanceSelects(bd);
+    if(id==="dbg-log")loadLog();
+    return bd;
+  }
+  /* 已经展开过的卡：状态变了得把新状态的开关和徽标重新画进来。
+     不重画的后果是卡头写「系统真实设置 4/4 项开着」，里面四个开关还是展开那一刻的样子（全灰），
+     用户根本看不出到底开没开。手指正在卡里操作（滑块/下拉/输入框）时先跳过，下一轮再补。 */
+  if(body!=null&&bd._sig!==body&&id!=="dbg-log"){
+    var _ae=document.activeElement;
+    if(_ae&&bd.contains(_ae)&&(_ae.tagName==="INPUT"||_ae.tagName==="TEXTAREA"||_ae.tagName==="SELECT"))return bd;
+    bd.innerHTML=body; bd._sig=body;
+    enhanceSelects(bd);
+  }
+  return bd;
+}
+function mountOpenCards(){
+  var cs=document.querySelectorAll(".card.acc.open");
+  for(var i=0;i<cs.length;i++)mountAcc(cs[i].getAttribute("data-card"));
 }
 /* 带开关的功能卡片：开关在标题右侧，状态徽标单独一行 */
 function accF(id,ic,icCls,title,sub,key,on,body,badge){return acc(id,ic,icCls,title,sub,swt(key,on),body,badge||badgeFor(key,on));}
 /* 页面内分区标题：把同类功能归到一组，页面从上到下按使用场景读 */
 function secHead(t,sub){return '<div class="sechead">'+t+(sub?'<em>'+sub+'</em>':'')+'</div>';}
+function jumpWantCard(){
+  if(!_wantCard)return;
+  var key=_wantCard; _wantCard="";
+  var c=document.querySelector('[data-card="'+key+'"]');
+  if(!c)return;
+  var y=(window.scrollY||0)+c.getBoundingClientRect().top-14;
+  try{window.scrollTo(0,Math.max(0,y));}catch(e){}
+  saveScroll();
+  c.classList.add("hitcard");
+  setTimeout(function(){c.classList.remove("hitcard");},1400);
+}
 function scrollTop(){try{window.scrollTo(0,0);}catch(e){}}
+var TABORDER=["overview","perf","bg","debug"];
+/* dir>0：新页在原页右边，从右侧滑入；dir<0 反之 */
+function gotoView(tb,dir){
+  if(!tb||tb===view)return;
+  var oi=TABORDER.indexOf(view),ni=TABORDER.indexOf(tb);
+  _slideDir=(dir!=null)?dir:((ni>oi)?1:-1);
+  saveScroll();
+  if(view==="cpu"){stopCpuPoll();cpClearTimers();CP=null;}
+  view=tb;render();
+}
+/* 每个页面各记一份滚动位置：来回切页时必须回到原来看到的地方，
+   不能因为切过去/展开一张卡就跳回顶部。 */
+var SCROLLP={};
+var _topHold=0;
+/* 只存像素值会被"页面高度变了"打歪：切回来时展开的折叠卡正文还没挂载，
+   页面比原来短，浏览器把 scrollY 夹到最大高度，就停在中间了。
+   所以记「哪个区块在顶部 + 它被滚过去了多少」，布局稳定后再按这个区块对齐。 */
+function topBlock(){
+  var node=document.getElementById("cards");
+  if(!node)return null;
+  var kids=node.children, best=null;
+  for(var i=0;i<kids.length;i++){
+    var r=kids[i].getBoundingClientRect();
+    if(r.bottom>0){ best={i:i,d:r.top}; break; }
+  }
+  return best;
+}
+function saveScroll(){
+  if(view==="cpu"||view==="picker")return;
+  SCROLLP[view]={y:window.scrollY||0,b:topBlock()};
+}
+function targetY(v){
+  var m=SCROLLP[v];
+  if(!m)return 0;
+  var node=document.getElementById("cards");
+  if(m.b&&node&&node.children[m.b.i]){
+    var el=node.children[m.b.i];
+    /* 区块在文档里的绝对位置 = 当前滚动值 + 它在视口里的位置；
+       要让它的视口位置回到记录的 d，滚动值必须是「绝对位置 − d」。
+       写成 + d 会差两倍偏移（顶部区块滚出屏幕 50px，就差 100px）。 */
+    var docTop=(window.scrollY||0)+el.getBoundingClientRect().top;
+    var y=docTop-m.b.d;
+    return y<0?0:y;
+  }
+  return m.y||0;
+}
+function restoreScroll(v){
+  var y=targetY(v);
+  if(Math.abs((window.scrollY||0)-y)<1)return;
+  try{window.scrollTo(0,y);}catch(e){}
+}
+/* 恢复必须排在"布局真正稳定"之后：先挂载展开卡正文，再等两帧，再对齐一次；
+   否则正文一注入高度变化，位置又被顶歪。 */
+/* 位置已在 paintCards 里同步摆好，这里只保证"点了当前页签回顶部"那一秒不被旧位置覆盖 */
+function settleScroll(v){
+  if(Date.now()<_topHold&&view===v){ try{window.scrollTo(0,0);}catch(e){} }
+}
+/* 左右滑动切页：四页按 总览→性能→后台→调试 顺序，左滑进下一页、右滑回上一页。
+   判定要严一点，否则和纵向滚动、下拉选择、滑杆打架：
+   横向位移 > 70px、且明显大于纵向位移 1.6 倍、全程 700ms 内、起点不在控件上。 */
+var _sw={x:0,y:0,t:0,on:false},_swLock=0;
+function _swBlocked(t){
+  for(var n=t;n&&n.tagName;n=n.parentNode){
+    var tg=n.tagName;
+    if(tg==="INPUT"||tg==="SELECT"||tg==="TEXTAREA"||tg==="OPTION")return true;
+    if(n.classList&&(n.classList.contains("profiless")||n.classList.contains("norow")))return true;
+    if(n.classList&&n.classList.contains("hscroll"))return true;
+    /* 展开的卡片正文里不切页：那里全是按钮、开关、滑块，手一斜就会误触，
+       表现为"滑一下别的页也跟着动了" */
+    if(n.classList&&n.classList.contains("accbody"))return true;
+  }
+  return false;
+}
+if(typeof document!=="undefined"){
+  document.addEventListener("touchstart",function(e){
+    if(view==="cpu"||view==="picker"){_sw.on=false;return;}
+    if(!e.touches||e.touches.length!==1){_sw.on=false;return;}
+    if(_swBlocked(e.target)){_sw.on=false;return;}
+    var t=e.touches[0];
+    _sw={x:t.clientX,y:t.clientY,t:Date.now(),on:true};
+  },{passive:true});
+  document.addEventListener("touchend",function(e){
+    if(!_sw.on)return;
+    _sw.on=false;
+    var t=(e.changedTouches&&e.changedTouches[0])||null;
+    if(!t)return;
+    if(Date.now()<_swLock)return;                 /* 刚切过页：这段时间内的滑动一律忽略，避免一滑跳两页 */
+    var dx=t.clientX-_sw.x, dy=t.clientY-_sw.y;
+    if(Date.now()-_sw.t>600)return;
+    if(Math.abs(dx)<80)return;
+    if(Math.abs(dy)>70)return;                    /* 纵向也拖了一段：这是滚动，不是切页 */
+    if(Math.abs(dx)<Math.abs(dy)*2)return;
+    var i=TABORDER.indexOf(view);
+    if(i<0)return;
+    var ni=(dx<0)?i+1:i-1;      /* 左滑=下一页，右滑=上一页 */
+    if(ni<0||ni>=TABORDER.length)return;
+    _swLock=Date.now()+520;
+    gotoView(TABORDER[ni],(dx<0)?1:-1);
+  },{passive:true});
+}
+if(typeof window!=="undefined"){
+  window.addEventListener("scroll",function(){
+    if(Date.now()<_animUntil)return;   /* 入场动画期间区块有位移，此时记位置会记偏 */
+    if(view&&view!=="cpu"&&view!=="picker")SCROLLP[view]={y:window.scrollY||0,b:topBlock()};
+  },{passive:true});
+}
+/* 精准跳转：先切页，等卡片真正挂载后再滚到那张卡，并短暂高亮；
+   折叠卡没展开就先展开，否则滚过去只有一个标题条。 */
+var _pendAnchor="", _pendTries=0;
+function jumpToCard(id){
+  if(!id){scrollTop();return;}
+  var _w=_animUntil-Date.now();
+  if(_w>0){ setTimeout(function(){jumpToCard(id);},_w+20); return; }
+  var el=document.querySelector('[data-card="'+id+'"]');
+  if(!el){
+    if(_pendTries++<8){setTimeout(function(){jumpToCard(id);},120);}
+    else{_pendAnchor="";_pendTries=0;}
+    return;
+  }
+  /* 折叠卡就地展开：不能靠 render() 去展开。展开状态不在重绘签名里，
+     render 会被"没有变化"挡掉，卡片于是永远打不开、看着像被锁死。
+     就地加 open + 挂正文，一步到位。 */
+  if(el.classList.contains("acc")&&!el.classList.contains("open")){
+    openCards[id]=1;
+    el.classList.add("open");
+    mountAcc(id);
+    /* 正文还没挂上（这一页刚渲染、懒加载表里还没有它）：补一次 render 再来，
+       最多补两轮，避免"卡是开的但里面是空的"看起来像打不开。 */
+    var _bd=el.querySelector(".accbody");
+    if(_bd&&!_bd.getAttribute("data-mounted")&&_pendTries++<2){
+      render();
+      setTimeout(function(){jumpToCard(id);},80);
+      return;
+    }
+  }
+  if(!el.offsetHeight&&_pendTries++<8){setTimeout(function(){jumpToCard(id);},120);return;}
+  _pendTries=0;
+  _pendAnchor="";
+  /* 顶部标题栏是 sticky 的，用它的真实高度做安全边距：
+     写死 70px 时大状态栏机型会把目标卡的头压到标题栏下面，点不到、像被锁住。 */
+  var tb=document.querySelector(".topbar");
+  var gap=(tb&&tb.offsetHeight?tb.offsetHeight:70)+10;
+  var r=el.getBoundingClientRect();
+  var y=(window.scrollY||0)+r.top-gap;
+  try{window.scrollTo(0,y<0?0:y);}catch(e){}
+  el.classList.add("anchor-hl");
+  setTimeout(function(){el.classList.remove("anchor-hl");},1600);
+  SCROLLP[view]=window.scrollY||0;
+}
 function psiCls(v){return v<5?"ok":(v<20?"warn":"err");}
+/* 内存占用/温度这两类指标的正常区间和 PSI 不一样，不能共用一个阈值：
+   内存用到 70% 是常态，按 PSI 的 20% 划线会一路报红。 */
+function memCls(v){v=parseFloat(v);return !isFinite(v)?"":(v>=88?"err":(v>=75?"warn":"ok"));}
+function tempCls(v){v=parseFloat(v);if(!(v>0))return "";var c=v/1000;return c>=60?"err":(c>=48?"warn":"ok");}
+/* 电池 35℃ 以下正常、40℃ 起偏热、45℃ 起该降档；功耗按整机 3W/6W 划线 */
+function batCls(v){v=parseFloat(v);if(!(v>0))return "";return v>=45?"err":(v>=40?"warn":"ok");}
+function pwCls(v){v=parseFloat(v);if(!(v>0))return "";return v>=6?"err":(v>=3?"warn":"ok");}
 // ---- 运行状态优先级：后端实算 state > 真实进程字段 > module_status > 配置 ----
 // 绝不用配置/开关值兜底（那会把"没运行"显示成"运行中"）
 function procState(){
@@ -1136,6 +1906,11 @@ function procState(){
   if(ms.present&&ms.daemon_state)return ms.daemon_state;
   return "unknown";
 }
+function appliedN(){
+  var f=(S&&S.features)||{},n=0,k;
+  for(k in f){ if(Object.prototype.hasOwnProperty.call(f,k)&&Number(f[k])===1)n++; }
+  return n;
+}
 function stateUI(){
   var d=(S&&S.daemon)||{},ms=(S&&S.modstat)||{};
   switch(procState()){
@@ -1143,7 +1918,9 @@ function stateUI(){
     case "restoring":return{cls:"pill busy",txt:"正在一键还原"};
     case "stale":return{cls:"pill warn",txt:"后台服务已停止"};
     case "stopped":
-      /* 还原后主动停后台：说清是"已还原"，不是服务挂了 */
+      /* 后台停着不等于没应用：只要还有功能开着，就必须说"已应用"，
+         否则一键应用成功后顶栏还挂着"已还原"，和实际情况正好反着 */
+      if(appliedN()>0)return{cls:"pill warn",txt:"已应用 · 后台已停止"};
       if(ms&&ms.last==="restore")return{cls:"pill warn",txt:"已还原 · 后台已停止"};
       return{cls:"pill warn",txt:"后台服务未启动"};
     case "unknown":default:return{cls:"pill unk",txt:"状态读取失败"};
@@ -1159,7 +1936,7 @@ function opName(a){
   if(a.indexOf("restore-")===0)return "还原单项";
   if(a.indexOf("set-")===0)return "修改设置";
   if(a.indexOf("svc-")===0||a.indexOf("deb-")===0||a.indexOf("game-")===0||a.indexOf("msgwl-")===0)return "修改应用名单";
-  if(a.indexOf("profile")===0)return "切换使用模式";
+  if(a.indexOf("profile")===0)return "切换日常使用模式";
   return a;
 }
 function rjStateCn(st){return {accepted:"已受理",running:"进行中",done:"已完成",failed:"失败",lost:"中途中断",busy:"被占用",idle:"没有记录"}[st]||st||"没有记录";}
@@ -1273,6 +2050,18 @@ function enhanceSelects(root){
   }
 }
 
+/* 首屏骨架：每页列出真实卡片标题，下面用流光条占位，读完状态再整页替换 */
+var SKT={overview:["日常调度","开着的功能","快捷操作"],perf:["游戏满帧 + 降温限频","屏幕刷新率","日常频率上限","系统调帧行为"],bg:["后台应用编译限速","合成省电","后台保活"],debug:["调试与自检","更新与版本"]};
+function skHTML(v){
+  var list=SKT[v]||SKT.overview,i,h='';
+  h+='<div class="skhint"><i></i>'+(SERR?("状态读取失败："+esc(SERR)+" · 点右上角刷新重试"):"正在读取模块状态…")+'</div>';
+  for(i=0;i<list.length;i++){
+    h+='<section class="card skcard"><div style="font-size:15px;font-weight:600;color:#2B342E">'+esc(list[i])+'</div>'
+     +'<div class="sk h2"></div><div class="sk h3"></div></section>';
+  }
+  return h;
+}
+
 function render(){
   var titles={overview:"总览",perf:"性能",bg:"后台",debug:"调试",cpu:"CPU 频率调试",picker:(PICKER.title||"应用选择")};
   var isSub=(view==="cpu"||view==="picker");
@@ -1282,10 +2071,18 @@ function render(){
   var navb=document.querySelectorAll("#nav button");
   for(var ni=0;ni<navb.length;ni++){ navb[ni].className=(navb[ni].getAttribute("data-tab")===view)?"on":""; }
   if(!S){
+    /* 状态还没采回来：先把界面立起来（骨架卡），别让整页只剩一句提示。
+       骨架不调任何 build 函数，纯静态，绝不会因为 S 为空而抛错。 */
     var c0=document.getElementById("cards");
-    if(c0)c0.innerHTML='<section class="card"><div class="note" style="margin:0">'
-      +(SERR?("状态读取失败："+esc(SERR)+"（已自动重试，仍失败）"):"正在读取模块状态…")
-      +'</div><div class="row"><button class="btn small" data-act="retrystatus">重新读取</button></div></section>';
+    if(c0)c0.innerHTML=skHTML(view);
+    var sb0=document.getElementById("subTitle");
+    if(sb0)sb0.innerHTML='Alone_panel <span class="wver">'+esc(verCore())+'</span> · 作者 陈神';
+    var dp0=document.getElementById("devPill");
+    if(dp0)dp0.innerHTML='<i></i>📱 读取中';
+    var sp0=document.getElementById("statePill");
+    if(sp0){sp0.className="pill unk";sp0.innerHTML='<i></i>读取中';sp0.onclick=null;}
+    var mp0=document.getElementById("modePill");
+    if(mp0){mp0.className="pill unk";mp0.innerHTML='<i></i>读取中';mp0.style.display=(view==="overview"||view==="perf")?"":"none";}
     return;
   }
   var sb=document.getElementById("subTitle");
@@ -1293,19 +2090,143 @@ function render(){
   var dp=document.getElementById("devPill");
   if(dp)dp.innerHTML='<i></i>📱 '+esc((S.device&&S.device.name)||"Android");
   var sp=document.getElementById("statePill");
-  if(sp){ var su=stateUI(); sp.className=su.cls; sp.innerHTML='<i></i>'+esc(su.txt); }
-  if(view==="cpu"){renderCpuView();enhanceSelects(document.getElementById("cards"));return;}
-  if(view==="picker"){renderPickerView();enhanceSelects(document.getElementById("cards"));return;}
+  if(sp){
+    var su=stateUI(); sp.className=su.cls; sp.innerHTML='<i></i>'+esc(su.txt);
+    sp.setAttribute("data-act","gostate"); sp.style.cursor="pointer";
+  }
+  /* 当前档位直接显示在顶部：打开面板第一眼就知道现在是哪一档，不用翻到档位卡 */
+  var mp=document.getElementById("modePill");
+  if(mp){
+    var _pfv=String((S&&S.profile)||"balanced"),_apn=appliedN();
+    mp.className=_apn>0?"pill":"pill unk";
+    var _mtxt="还没应用";
+    if(_apn>0){ _mtxt="日常 "+profileCn(_pfv)+((Number((S&&S.proflock)||0)===1)?" · 细项锁定":""); }
+    mp.innerHTML='<i></i>'+esc(_mtxt);
+    mp.setAttribute("data-act","goprofile");
+    mp.style.cursor="pointer";
+    mp.style.display=(view==="overview"||view==="perf")?"":"none";
+  }
+  /* 页面主体（几千个节点）不在这一帧拼：先把标题/胶囊画出来，主体下一帧再挂。
+     以前 render() 是同步长任务，切到调试页或总览页时主线程被占住 = 屏幕定住、点不动。 */
+  clearTimeout(_paintTimer);
+  _paintTimer=setTimeout(paintCards,0);
+}
+/* 主体绘制：内容与上次完全一致就直接跳过（定时刷新/回前台常常一个字都没变，
+   全量重建 innerHTML 才是「刷新时掉帧」的主因）。 */
+var _paintTimer=0,_paintRetry=0,_lastCards="",_paintWasSameView=false,_wantCard="",_lastCardsView="",_lastSig="",_vswapTimer=0,_enterTimer=0,_animUntil=0,_slideDir=1,_settleTok=0,_lastOpenSig="";
+/* 决定"要不要重绘"的签名：只放功能状态类字段（开关、生效结果、档位、守护状态、游戏锁帧）。
+   实时数字（CPU 频率、PSI、measured_at）每个采样都在变，把它们算进来会导致每轮都整页重建，
+   结果就是"为了实时反而更卡"。这些数字在对应页面有自己的轮询。 */
+function stateSig(){
+  if(!S)return "";
+  try{
+    return JSON.stringify([S.ver,S.state,S.features,S.flive,S.apply,S.modstat,S.oplock,
+      S.rmflag,S.capovr,S.profile,S.gprofile,S.proflock,S.profilepreset,S.sf,S.smart,S.snapn]);
+  }catch(e){return "";}
+}
+/* 配置态（占位）补默认结构：只给子对象，不伪造实测值（真实值仍显示"—"）。
+   目的是让各 build 函数按同一套形状取值，不会因为某个子对象缺失而抛错退成骨架。 */
+function fillPartial(st){
+  var d={device:{},daemon:{},cpulive:{},modstat:{},apply:{features:{},op:""},oplock:{},restorejob:{state:"idle"},
+    cap:{big:0,mid:0,big_now:"",mid_now:"",active:0},cool:{cap:0,mid:0,p6_max:"",p6_hw:"",p0_max:"",p0_hw:"",active:0,auto:1,temp:0,step:""},
+    freqs:{p6:[],p0:[]},game:{pkgs:[],fg:""},smart:{},walt:{},dex:{},truth:{},caps:{},cpufreq:{},psi:{},slice:{},
+    logs:{tags:[]},debloat:[],services:[],msgwl:[],snappm:{},oplog:{},orphan:[],snapn:0,preload:0,thermald:{}};
+  for(var k in d){ if(st[k]===undefined||st[k]===null) st[k]=d[k]; }
+  if(!st.sf)st.sf={};
+  return st;
+}
+function paintCards(){
+  if(!S)return;
+  /* 子页（CPU 调试 / 应用选择）自己写 DOM，必须把它记成"当前已画的视图并清掉缓存"：
+     否则返回上一页时 h 和 view 都跟进入子页前一样，重绘门判定"没变化"直接跳过，
+     结果就是标题和底栏已经回到「后台」，列表还停在选择页 —— 看着像返回键失效。 */
+  if(view==="cpu"){renderCpuView();_lastCardsView="cpu";_lastCards="";_lastOpenSig="";enhanceSelects(document.getElementById("cards"));return;}
+  if(view==="picker"){renderPickerView();_lastCardsView="picker";_lastCards="";_lastOpenSig="";enhanceSelects(document.getElementById("cards"));return;}
   var h="";
-  if(view==="overview")h=renderOverview();
-  else if(view==="perf")h=renderPerf();
-  else if(view==="bg")h=renderBg();
-  else h=renderDebug();
-  document.getElementById("cards").innerHTML=h;
-  enhanceSelects(document.getElementById("cards"));
+  try{
+    if(view==="overview")h=renderOverview();
+    else if(view==="perf")h=renderPerf();
+    else if(view==="bg")h=renderBg();
+    else h=renderDebug();
+  }catch(e){
+    /* 首屏配置态（部分字段还空）渲染时任何一处取值异常，都不能让整页空掉：退回骨架重试 */
+    try{console.warn("render fail",e);}catch(e2){}
+    var n0=document.getElementById("cards");
+    if(n0)n0.innerHTML=skHTML(view);
+    _lastCards="";_lastCardsView="";_lastSig="";
+    clearTimeout(_buildTimer);
+    _buildTimer=setTimeout(function(){refresh(true);},1500);
+    return;
+  }
+  if(S&&S.partial)h='<div class="skhint"><i></i>正在读取实测值…</div>'+h;
+  var node=document.getElementById("cards");
+  var sig=stateSig();
+  /* 折叠卡的展开/收起也算一种"变化"：不算进来，靠 render 打开卡会被挡掉 */
+  var osig="",_ok;
+  for(_ok in openCards){ if(openCards[_ok]) osig+=_ok+","; }
+  var mustPaint=(h!==_lastCards||view!==_lastCardsView||osig!==_lastOpenSig)&&(sig!==_lastSig||view!==_lastCardsView||osig!==_lastOpenSig||sig==="");
+  if(node&&mustPaint){
+    /* 用户正在这张卡里打字/选下拉时不要重建，等下一轮：实时不能以丢输入为代价 */
+    var ae=document.activeElement;
+    if(ae&&node.contains(ae)&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"||ae.tagName==="SELECT"))return;
+    var changed=(view!==_lastCardsView);
+    /* 手指刚离开屏幕：这一轮先别重建，等用户停手再画，
+       否则滚动中被 innerHTML 换掉会让页面"跳一下" */
+    if(!changed&&Date.now()-_lastAct<450){
+      clearTimeout(_paintRetry);
+      _paintRetry=setTimeout(paintCards,500);
+      return;
+    }
+    var _paintWasSameView=(_lastCardsView===view);
+    var sy=window.scrollY||0;
+    /* 切页时绝对不能沿用上一页的滚动值：内容已经换成新页，按旧值摆位置，
+       就是"刚切过去又被拽到上一页停的地方"，两个页面看着一起滑。
+       同页刷新才沿用当前值。 */
+    var _keepY=sy;
+    node.innerHTML=h; _lastCards=h; _lastCardsView=view; _lastSig=sig; _lastOpenSig=osig;
+    enhanceSelects(node);
+    applyLoading();
+    /* 位置必须在新页 DOM 已经进树之后再算：targetY 是按"顶部区块在文档里的位置"算的，
+       拿旧页的节点算出来会偏。 */
+    if(!_paintWasSameView)_keepY=targetY(view);
+    try{window.scrollTo(0,_keepY);}catch(eSC2){}
+    /* 重建后高度可能微调（图片/换行），下一帧再压一次同一个目标值，
+       否则浏览器会自己把位置挪走 */
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      try{if(!_pendAnchor){window.scrollTo(0,_keepY);}}catch(eSC3){}
+    });});
+    if(changed){
+      var _cls=(_slideDir<0)?"slideL":"slideR";
+      node.classList.remove("slideR"); node.classList.remove("slideL");
+      void node.offsetWidth;
+      node.classList.add(_cls);
+      _animUntil=Date.now()+300;
+      clearTimeout(_enterTimer);
+      _enterTimer=setTimeout(function(){node.classList.remove(_cls);},320);
+      var _tt=document.getElementById("topTitle");
+      if(_tt){
+        _tt.classList.remove("swapin"); void _tt.offsetWidth;
+        _tt.classList.add("swapin");
+        clearTimeout(_vswapTimer);
+        _vswapTimer=setTimeout(function(){_tt.classList.remove("swapin");},260);
+      }
+    }
+  }else if(node){ _lastCards=h; _lastCardsView=view; _lastSig=sig; _lastOpenSig=osig; }
+  mountOpenCards();
+  /* 关键：滚动位置只在"切页"时按记忆恢复。同一页的定时刷新绝不能按旧记忆拽位置，
+     否则用户停在某处、过几秒就被弹回上一次记录的位置（看着像页面自己乱跳）。 */
+  if(!_pendAnchor){
+    if(_paintWasSameView){ saveScroll(); }   /* 把记忆对齐到用户现在真正在的地方 */
+    else{ restoreScroll(view); }
+  }
+  settleScroll(view);
+  setTimeout(jumpWantCard,0);
+  if(view==="debug"&&openCards["dbg-log"]){
+    var lp=document.getElementById("logPre");
+    if(lp&&LASTLOG&&lp.innerHTML.indexOf("点开后")>=0)lp.innerHTML=termHtml(LASTLOG);
+    loadLogSoon();   /* 操作记录打开期间跟随刷新，新记录不用手动收起再展开 */
+  }
   marqPace();
-  if(view==="picker")renderPickList();
-  if(view==="debug"&&openCards["dbg-log"])loadLog();
 }
 
 /* 横幅一直循环：按文字实际宽度定速，短句也不留空档、不停 */
@@ -1319,13 +2240,17 @@ function marqPace(){
 }
 /* ============ 总览 ============ */
 /* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
-var NBAN="卸载请走面板「调试 → 卸载模块」，别在 KernelSU 直接卸载";
-var NVER="V2.0.30 已发布 · 相对上一正式版 V2.0.29";
-var NLEAD="卸模块请走面板，不要在 KernelSU 里直接卸载：面板的「卸载模块」会先逐项还原再卸载。若一定要在 KernelSU 卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。";
-var NITEMS=["修好「下载完成但装不上」：面板下载完会重新读取本机信任策略，不再拿着下载前的旧状态把「确认安装」一直禁用",
-  "未信任的版本多出一个「从仓库同步这个版本的信任记录」按钮：发布后白名单同步有延迟时，点一下就能补齐，不用等下一次检查",
-  "日常档位与游戏档位继续各管各的：总览四档只改日常，游戏档位在「性能 → 游戏模式」里单独设，互不覆盖",
-  "触摸预启动（仅 HyperOS）、机型适配表、还原后开关全部变灰等上一版内容保持不变",];
+var NBAN="卸载模块请走面板「调试 → 卸载模块」，不要在 KernelSU 中直接卸载";
+var NVER="V2.0.42 正式版 · 关了就真还原"
+var NLEAD="卸载模块请走面板「调试 → 卸载模块」：它会先逐项还原系统改动并回读，再做一遍不依赖快照的兜底清偿，最后才写入卸载标记。还原有失败或未确认时不会往下走。若必须在 KernelSU 中直接卸载，请先执行「一键还原全部改动」并确认逐项回读通过。";
+var NITEMS=["所有功能安装后默认关闭，档位也不会替你选；要什么自己开，想省事再到「档位与预设」里选一档",
+  "关闭开关现在真的会把系统交还：屏幕刷新率、日志降噪、精简组件、精简服务、游戏与降温上限这五类，即使快照缺失也按语义还原（刷新率删掉档位键与降帧闸、日志清 persist 属性、组件服务改回启用），返回码按真实回读结果给",
+  "首屏必出界面：结果文件缺失时用 config.conf 直接拼一份可用状态渲染，进入面板几秒内就能看到完整卡片和开关位置，实测值先显示「—」再补上",
+  "状态读取不再堵死：刷新只催后台重建＋直读结果文件，全量采集全部放后台进程，请求路径只做毫秒级动作，不再出现「状态读取失败: timeout」",
+  "卸载流程：面板内卸载改成四步实况（正在还原→兜底清偿→正在卸载→完成），兜底把被禁用的组件改回启用并回读、清 persist.log.tag 与探针，刷新率残留一并交还；任何一项失败或未确认都不写卸载标记",
+  "移除口令按钮与一句话面板整套入口，底栏固定为 总览／性能／后台／调试 四格",
+  "修掉标题版本号漂移（旧缓存显示 V2.0.0、渲染时把版号来源元素覆盖掉导致版号消失）",
+  "界面口径对齐：开关关着时刷新率卡不再写「锁定 90Hz」，改显示「已关闭 · 不干预」，下拉档位注明只在重新打开时生效"];
 function noticeData(){
   var n=(S&&S.notice)||{},txt=String(n.text||"").trim(),id=String(n.id||"").trim(),
       lv=String(n.level||"").trim(),ver=String(n.ver||"").trim(),
@@ -1350,7 +2275,8 @@ function renderOverview(){
   var psi=S.psi||{};
   var cpu=parseFloat(psi.cpu_some||0),mem=parseFloat(psi.mem_some||0),io=parseFloat(psi.io_some||0);
   var full=parseFloat(psi.cpu_full||0);
-  var act=(S.sf&&S.sf.active)?parseFloat(S.sf.active):0;
+  var _Lv=parseFloat(((S&&S.live)||{}).rr||0);
+  var act=_Lv>0?_Lv:((S.sf&&S.sf.active)?parseFloat(S.sf.active):0);
   var fg=(S.game&&S.game.fg)?appName(S.game.fg):"—";
   var h="";
   h+='<div class="marq'+(nlv?' lv-'+nlv:'')+'" data-act="noticeopen" role="button" aria-label="查看公告全文">'
@@ -1361,40 +2287,84 @@ function renderOverview(){
     +'</div>';
   /* 实时状态放最前：进面板第一眼就能看到当前机器状态 */
   h+=secHead("实时状态","直接读系统，不是配置值");
+  /* 实时游标来自 live.out（每秒一跳）。PSI 的内存/IO avg10 在多数内核常年是
+     0.00，那两个格子永远不会动，已经换掉：内存改占用率、IO 改电池温度，
+     前台应用改整机实时功耗；大核/中核合成一格左右对比，才有可比性。 */
+  var L=(S&&S.live)||{};
+  var mpct=(L.mempct!=null&&L.mempct!=="")?parseFloat(L.mempct):null;
+  var bt=parseFloat(L.btemp||0)/10, pwv=parseFloat(L.pw||0)/1000;
+  var cbig=parseFloat(L.cur_big||0),cmid=parseFloat(L.cur_mid||0),tmpx=parseFloat(L.temp||0);
+  function dualTile(){
+    var m=cmid?ghzTxt(cmid).replace(" GHz",""):"—";
+    var b=cbig?ghzTxt(cbig).replace(" GHz",""):"—";
+    return '<div class="tile wide" data-tile="t_cur_freq"><span class="tl">核心频率（中核 / 大核）</span>'
+      +'<div class="dual">'
+      +'<span><b class="mid" id="t_cf_mid">'+esc(m)+'</b><small>中核 GHz</small></span>'
+      +'<span class="sep">/</span>'
+      +'<span><b class="big" id="t_cf_big">'+esc(b)+'</b><small>大核 GHz</small></span>'
+      +'</div></div>';
+  }
   h+='<section class="tiles">'
-    +tile("CPU 卡顿",cpu.toFixed(1)+"%",psiCls(cpu))
-    +tile("内存卡顿",mem.toFixed(1)+"%",psiCls(mem))
-    +tile("存储卡顿",io.toFixed(1)+"%",psiCls(io))
-    +tile("CPU 满载",full.toFixed(1)+"%",psiCls(full))
-    +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"")
-    +tile("前台应用",fg,"")
+    +dualTile()
+    +tile("CPU 卡顿",cpu.toFixed(1)+"%",psiCls(cpu),"t_psi_cpu")
+    +tile("内存占用",mpct!=null?mpct.toFixed(1)+"%":"—",memCls(mpct),"t_mem")
+    +tile("CPU 满载",full.toFixed(1)+"%",psiCls(full),"t_cpu_full")
+    +tile("芯片温度",tmpx?(tmpx/1000).toFixed(1)+" °C":"—",tempCls(tmpx),"t_temp2")
+    +tile("电池温度",bt>0?bt.toFixed(1)+" °C":"—",batCls(bt),"t_bat")
+    +tile("当前刷新率",act?act+" Hz":"—",act>=119?"ok":"","t_rate")
+    +tile("实时功耗",pwv>0?pwv.toFixed(2)+" W":"—",pwCls(pwv),"t_pw")
     +'</section>';
-  h+=secHead("使用模式","日常档位：只改非游戏场景的上限与刷新率");
-  h+='<section class="card"><div class="heroTop"><div class="t"><b>使用模式 · 日常</b><span>只作用于非游戏场景：日常上限、刷新率、巡检节奏；游戏上限在「性能 → 游戏模式」里单独设</span></div></div>';
+  /* 主操作前置：装完第一件事就是它，不该埋在档位说明后面 */
+  h+='<section class="card" data-card="ov-apply" style="margin-top:12px">'
+    +'<div class="row"><button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 一键应用（10 项常用）</button></div>'
+    +'<div class="note" style="margin-top:6px">一次打开 10 项常用功能，逐项回读：刷新率、系统调帧行为、CPU 升降频、组件精简、服务精简、后台保活、编译限速、日志降噪、游戏保护（满帧＋降温）。合成省电、触摸预启动到对应页单独开。可一键还原。</div>'
+    +'</section>';
+  /* 功能分类：按生效场景分三组，点组内条目直接跳到对应的设置页（有开关的显示圆点） */
+  var cells=(S.features||{});
+  /* nodot=1 的条目不是开关（例如"巡检节奏"是跳转入口），没有开/关态，
+     不能给它画一个永远灰的圆点，否则读者以为这项一直没生效。 */
+  function fchip(name,tab,key,anchor,nodot){
+    var on=(key&&cells[key]==1);
+    return '<button class="fchip'+(on?' on':'')+(nodot?' nodot':'')+'" data-act="jump" data-tab="'+tab+'" data-anchor="'+(anchor||"")+'">'
+      +(nodot?'':'<i class="dot"></i>')+esc(name)+'</button>';
+  }
+  h+=secHead("功能分类","按生效场景归类，点一下跳到对应设置页");
+  h+='<section class="card">'
+    +'<div class="fgroup"><span class="fgt">游戏模式<small>进游戏才生效</small></span>'
+    +'<div class="frow">'+fchip("游戏满帧 + 降温限频","perf","game","perf-lock")+'</div></div>'
+    +'<div class="fgroup"><span class="fgt">日常模式<small>只在非游戏场景生效</small></span>'
+    +'<div class="frow">'+fchip("屏幕刷新率","perf","sf","perf-sf")+fchip("系统调帧行为","perf","smart","perf-smart")+fchip("CPU 升降频反应","perf","walt","perf-walt")+fchip("巡检节奏","perf","","ov-profile",1)+'</div></div>'
+    +'<div class="fgroup"><span class="fgt">系统底层</span>'
+    +'<div class="frow">'+fchip("精简性能组件","perf","debloat","perf-deb")+fchip("精简后台服务","bg","services","bg-svc")+fchip("后台保活","bg","keep","bg-policy")
+    +fchip("后台应用编译限速","bg","dex","bg-dex")+fchip("合成省电","bg","blur","bg-blur")+fchip("触摸预启动","bg","preload","bg-preload")+fchip("日志降噪","debug","logs","dbg-logtags")+'</div></div>'
+    +'<div class="note" style="margin-top:8px">方块点一下进对应页；绿点＝已生效，灰＝未开启。</div>'
+    +'</section>';
   var pAct=(prof==="daily"||prof==="extreme")?"extreme":prof;
-  h+='<div class="profiles">'
-    +'<button data-act="profile" data-p="eco" class="'+(pAct==="eco"?"active":"")+'">'+IC.leaf+'省电<small>续航优先</small></button>'
-    +'<button data-act="profile" data-p="balanced" class="'+(pAct==="balanced"?"active":"")+'">'+IC.wave+'均衡<small>默认</small></button>'
-    +'<button data-act="profile" data-p="perf" class="'+(pAct==="perf"?"active":"")+'">'+IC.bolt+'性能<small>帧率优先</small></button>'
-    +'<button data-act="profile" data-p="extreme" class="'+(pAct==="extreme"?"active":"")+'">'+IC.target+'极致<small>不限制</small></button>'
-    +'</div>';
-  // 主操作独占一行：9 项功能全部打开并下发，不挤在标题右侧
-  h+='<div class="row" style="margin-top:12px"><button class="btn block" data-act="applyall" id="applyAllBtn">'+IC.play+' 一键应用（全部功能）</button></div>';
-  h+='<div class="note" style="margin-top:6px">一键应用 = 把 9 项功能（刷新率、智能降帧、性能组件、后台服务、保活、编译限速、日志降噪、游戏满帧、游戏降温）全部打开并写进系统，逐项回读确认。</div>';
+  var _apN=appliedN(), _apOn=_apN>0;
+  var ppreset=(S&&S.profilepreset!=null)?Number(S.profilepreset):0;
+  h+=secHead("日常使用模式","参数和功能一起切");
+  h+='<section class="card" data-card="ov-profile"><div class="heroTop"><div class="t"><b>档位与预设</b><span>'+( _apOn?('当前：'+profileCn(pAct)+' · 只作用于非游戏场景'):'还没选档 · 选一档会按上面写的一起切，也可以逐项自己开')+'</span></div></div>';
   var M={
-    eco:["省电 · 续航优先","刷新率封顶 60Hz，日常上限 46%／54%（超大核／大核），后台编译限 20%、息屏巡检 30s 一次。游戏上限不受影响。"],
-    balanced:["均衡 · 出厂默认","刷新率封顶 90Hz（面板不支持就退到 60），日常上限 67%／71%。游戏上限不受影响。"],
-    perf:["性能 · 帧率优先","刷新率跟随设备最高档，日常上限 72%／78%，发热略高但重载场景更少掉帧。游戏上限不受影响。"],
-    extreme:["极致 · 不限制","日常上限不设限，跟随系统 hardware 峰值，只在温度自适应触发时才降档。游戏上限不受影响。"],
+    eco:["省电 · 续航优先","刷新率封顶 60Hz；日常上限 大核 46%／中核 54%；后台编译权重 20%；巡检 前台 10 秒／息屏 30 秒一次。",
+         "一起切：合成省电打开、触摸预启动关闭、系统调帧行为一并关掉（画面静止也不降帧）；后台精简与保活保持开启。"],
+    balanced:["均衡 · 平衡","刷新率封顶 90Hz（面板不支持 90 就退到 60）；日常上限 大核 67%／中核 71%；巡检 前台 8 秒／息屏 20 秒。",
+         "一起切：合成省电关闭、触摸预启动打开、系统调帧行为一并关掉（恒刷，静止不降到 30/60）；后台精简与保活保持开启。"],
+    perf:["性能 · 帧率优先","刷新率跟随设备最高档；日常上限 大核 72%／中核 78%；WALT 6000µs；巡检 前台 7 秒／息屏 18 秒。",
+         "一起切：系统调帧行为与均衡一样关掉（恒刷）；合成省电关闭、触摸预启动打开，后台精简与保活保持开启。"],
+    extreme:["极致 · 不限制","日常上限不设限，跟随硬件峰值；刷新率跟随设备最高档；巡检 前台 6 秒／息屏 10 秒。",
+         "一起切：合成省电关闭、触摸预启动打开、系统调帧行为放开（静止画面会自动降回 60/30Hz）；后台精简与保活保持开启。"],
   };
   var ord=["eco","balanced","perf","extreme"];
   h+='<div class="modelist">'+ord.map(function(k){
-    var d=M[k][1];
-    var on=(k==="extreme")?pAct==="extreme":prof===k;
-    return '<div class="moderow'+(on?" active":"")+'"><span class="mname">'+M[k][0]+'</span><span class="mdesc">'+d+'</span></div>';
+    var on=_apOn&&((k==="extreme")?pAct==="extreme":prof===k);
+    var pre=ppreset?('<i style="font-style:normal;display:block;margin-top:5px;color:'+(on?"var(--accent)":"var(--text3)")+'">'+esc(M[k][2])+'</i>'):'';
+    return '<button class="moderow'+(on?" active":"")+'" data-act="profile" data-p="'+k+'">'
+      +'<span class="mname">'+(on?"✓ ":"")+M[k][0]+(on?'<em style="font-style:normal;font-weight:600;color:var(--accent)"> · 当前</em>':'')+'</span>'
+      +'<span class="mdesc">'+esc(M[k][1])+pre+'</span></button>';
   }).join("")+'</div>';
-  h+='<div class="row" style="margin-top:10px"><span class="lab">锁定细项</span>'+sw("PROFILE_LOCK",S.proflock==1)+'<span class="note" style="margin:0">开启后切档仅切换显示名称，不改动手动设置的刷新率、频率与巡检节奏</span></div>';
-  h+='<div class="note">日常切档只写四组：日常上限、刷新率上限、升频节奏、巡检节奏；游戏上限完全不动，要去「性能 → 游戏模式」里的游戏档位单独设。比例都按本机硬件峰值换算，换机型自动对应自己的频率。</div></section>';
+  h+='<div class="row" style="margin-top:10px"><span class="lab">档位联动功能</span>'+sw("PROFILE_PRESET",ppreset==1)+'<span class="note" style="margin:0">开启后切档会按上面写的自动开／关功能；关掉只改参数</span></div>';
+  h+='<div class="row"><span class="lab">锁定细项</span>'+sw("PROFILE_LOCK",S.proflock==1)+'<span class="note" style="margin:0">开启后切档只换名称，参数与功能预设都不动</span></div>';
+  h+='<div class="note">切档会写：日常大／中核上限、刷新率上限、升频节奏、巡检节奏、编译上限，并按上面写的开／关功能。参数失败整轮回滚；游戏上限不动。</div></section>';
   h+='<div class="note">改动前都会先记下原值，随时可一键还原。卡顿百分比 = 最近一段时间里任务因 CPU／内存／存储忙而等待的时间占比，越高越卡。</div>';
   return h;
 }
@@ -1433,7 +2403,7 @@ function renderPerf(){
     return '<select data-act="set" data-key="'+key+'" aria-label="'+(lab||key)+'">'+list.map(function(o){return '<option value="'+o[0]+'"'+(v===String(o[0])?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select>';
   }
   var logs=S.logs||{};
-  var sfGm=(parseInt(sf.game_max)||120), sfRates=((sf.rates&&sf.rates.length)?sf.rates:[120,90,60]), sfRate=(sf.rate||"auto");
+  var sfGm=(parseInt(sf.game_max)||120), sfRates=((sf.rates&&sf.rates.length)?sf.rates:[120,90,60]), sfRate=(sf.rate&&sf.rate!=="null"&&sf.rate!==""?String(sf.rate):"auto");
   var sfExp=(sfRate==="auto")?sfGm:(parseInt(sfRate)||sfGm);
   var inGame=false;(g.pkgs||[]).forEach(function(x){if(x.pkg===g.fg)inGame=true;});
   var h="",G="",D="",K="";
@@ -1441,16 +2411,16 @@ function renderPerf(){
   /* ① 游戏满帧 + 降温限频：卡内顺序 = 状态 → 入口 → 开关组 → 下拉组 → 说明 */
   var lockBody='<div class="stats">'
     +stat("前台应用",g.fg?appName(g.fg):"—",inGame?"good":"")
-    +stat("屏幕刷新",hzTxt(sf.active),parseFloat(sf.active)>=sfGm-1?"good":"bad")
-    +stat("游戏帧率",(g.sf_override===String(sfGm)?(sfGm+" 已设"):((g.sf_override||"—")+" 未到最高")),(g.sf_override===String(sfGm)?"good":"bad"))
+    +stat("屏幕刷新",hzTxt(sf.active),parseFloat(sf.active)>=sfGm-1?"good":"bad","t_game_rate")
+    +stat("游戏帧率",(g.sf_override===String(sfGm)?(sfGm+" 已设"):(g.sf_override?(g.sf_override+" 未到最高"):"未设置")),(g.sf_override===String(sfGm)?"good":"bad"))
     +stat("当前状态",inGame?"游戏中·已生效":"等待游戏启动",inGame?"good":"")
     +'</div>';
   lockBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="game" id="gameCount">管理要加速的游戏（'+(g.pkgs||[]).length+'）</button><span class="note" style="margin:0">打勾即加入，取消即移出</span></div>';
   /* 两个开关放一起、两个上限放一起，不再穿插 */
   lockBody+='<div class="row"><span class="lab">游戏降温</span>'+swb("F_COOL",f.cool)+'</div>';
-  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="tbadge '+(c.auto?"ok":"gray")+'">'+(c.auto?"开":"关")+'</span><span class="note" style="margin:0">'+(c.auto?("温度 ≥"+(parseFloat(c.hot_t||88000)/1000)+"°C 再压一档，≤"+(parseFloat(c.cool_t||82000)/1000)+"°C 自动升回"):"关着时不看温度，只按下面选的上限限频")+'</span></div>';
+  lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="tbadge '+(c.auto?"ok":"gray")+'">'+(c.auto?"开":"关")+'</span><span class="note" style="margin:0">'+(c.auto?("温度 ≥"+(parseFloat(c.hot_t||88000)/1000)+"°C 再降一档，≤"+(parseFloat(c.cool_t||82000)/1000)+"°C 自动回升"):"关闭时不参考温度，只按下方选择的上限限频")+'</span></div>';
   var gp=String(S.gprofile||"balanced"), gpAct=(gp==="daily"||gp==="extreme")?"extreme":gp, gpCustom=(gp==="custom");
-  lockBody+='<div class="gpbar"><div class="gph"><span class="lab">游戏档位</span><span class="tbadge '+(gpCustom?"gray":"ok")+'">'+esc(gpCustom?"自定义":(profileCn(gp)+(gp==="custom"?"":"")))+'</span></div>'
+  lockBody+='<div class="gpbar"><div class="gph"><span class="lab">游戏档位</span><span class="tbadge '+(gpCustom?"gray":"ok")+'">'+esc(gpCustom?"自定义":profileCn(gp))+'</span></div>'
     +'<div class="gpset">'
     +'<button data-act="gprofile" data-p="eco" class="'+(gpCustom?"":(gpAct==="eco"?"active":""))+'">省电</button>'
     +'<button data-act="gprofile" data-p="balanced" class="'+(gpCustom?"":(gpAct==="balanced"?"active":""))+'">均衡</button>'
@@ -1460,56 +2430,75 @@ function renderPerf(){
   lockBody+='<div class="row"><span class="lab">游戏中大核上限</span>'+optHtml(freqOpts(fP6,c.cap,0),c.cap,"COOL_MAX","游戏中大核上限")+'</div>';
   lockBody+='<div class="row"><span class="lab">游戏中中核上限</span>'+optHtml(freqOpts(fP0,c.mid,0),c.mid,"COOL_MID","游戏中核上限")+'</div>';
   lockBody+='<div class="stats">'
-    +stat("大核当前上限",ghzTxt(c.p6_max),c.active?"good":"")
-    +stat("中核当前上限",ghzTxt(c.p0_max))
+    +stat("大核当前上限",ghzTxt(c.p6_max),c.active?"good":"","t_max_big")
+    +stat("中核当前上限",ghzTxt(c.p0_max),"","t_max_mid")
     +stat("面板最高支持",sfGm+" Hz")
-    +stat("限频状态",c.active?"游戏中·已限频":(inGame?"等待生效":"未启用"),c.active?"good":"")
+    +stat("限频状态",c.active?"游戏中·已限频":(inGame?"等待生效":"未启用"),c.active?"good":"","t_limit")
     +'</div>';
-  lockBody+='<div class="note">进游戏后把屏幕峰值刷新率顶到面板最高 '+sfGm+'Hz，并清掉系统温控加的 60Hz 限制；系统若在几秒内又改回 60，会自动改回来。</div>';
-  lockBody+='<div class="note">游戏中的大核／中核上限取自本机实时上限（大核 '+ghzTxt(c.p6_max)+'、中核 '+ghzTxt(c.p0_max)+'）。选「不限制」= 游戏里不额外压频，性能全开；想更凉就各往下选一档，两核分开设，只影响游戏内，不改日常上限。</div>';
+  lockBody+='<div class="note">进游戏后把屏幕峰值刷新率提高到面板最高 '+sfGm+'Hz，并清除系统温控追加的 60Hz 限制；系统若在数秒内再次改回 60Hz，模块会重新写入。</div>';
+  lockBody+='<div class="note">只影响游戏内，不动日常上限。本机现在大核 '+ghzTxt(c.p6_max)+'、中核 '+ghzTxt(c.p0_max)+'；选「不限制」= 游戏内不额外限频。</div>';
   lockBody+='<div class="note">系统温控如果比这里压得更低，模块不会把它抬上去。</div>';
   // 按本机档位表现算「各降一档」的具体值，给一个能直接照抄的游戏档
   function lowerThan(list,cur){var c=parseInt(cur,10)||0,b=0;(list||[]).forEach(function(v){var n=parseInt(v,10);if(n>0&&(!c||n<c)&&n>b)b=n;});return b;}
   var sugBig=lowerThan(fP6,c.p6_max), sugMid=lowerThan(fP0,c.p0_max);
   if(sugBig>0||sugMid>0){
-    lockBody+='<div class="note">照本机档位表算，各降一档 = 大核 '+(sugBig?(sugBig/1000000).toFixed(2)+"GHz":"—")+' / 中核 '+(sugMid?(sugMid/1000000).toFixed(2)+"GHz":"—")+'；再降一档更凉，但重载场景更容易掉帧。</div>';
+    lockBody+='<div class="note">照本机档位表算，各降一档 = 大核 '+(sugBig?(sugBig/1000000).toFixed(2)+"GHz":"—")+' / 中核 '+(sugMid?(sugMid/1000000).toFixed(2)+"GHz":"—")+'；再降一档温度更低，但重载场景更容易掉帧。</div>';
   }
   G+=accF("perf-lock","lock","","游戏满帧 + 降温限频",(inGame?"游戏中 · "+appName(g.fg):"未在游戏")+" · 已添加 "+(g.pkgs||[]).length+" 个游戏","F_GAME",!!f.game,lockBody);
 
   /* ② 游戏帧率防护 */
   var sm=S.smart||{};
   // 四项可单独开关：点开关即写系统并回读（cli smartone），不必整张卡一起动
-  function swAct(dk,on){return '<label class="sw" data-act="smartone" data-k="'+dk+'"><input type="checkbox"'+(on?' checked':'')+'><span></span></label>';}
-  var mMatch=(sf.match!=="0"), mDet=(sm.content_detect!=="false"), mSmt=(sm.is_smart_fps!=="0"), mIdle=(sm.idle_fps!=="true");
+  function swAct(dk,on){return '<label class="sw"><input type="checkbox" data-act="smartone" data-k="'+dk+'" data-key="smart_'+dk+'"'+(on===true?' checked':'')+'><span></span></label>';}
+  /* 四项都按三态画：读到 1/0 才说开或关，读不到就写「未读到」。
+     以前读不到会被当成「开」，于是出现过卡片写 4/4 项开着、实际系统里那个键根本没有值。 */
+  var mMatch=smartTri("match",S), mDet=smartTri("detect",S), mSmt=smartTri("smartfps",S), mIdle=smartTri("idle",S);
   function srow(lab,on,dk,tip){
-    return '<div class="row"><span class="lab">'+lab+'</span>'+swAct(dk,on)
-      +'<span class="tbadge '+(on?"ok":"gray")+'">'+(on?"开":"关")+'</span>'
-      +'<span class="note" style="margin:0">'+tip+'</span></div>';
+    /* 与其它卡片一致：名称在左、徽标紧跟、开关在最右；读不到时徽标写「未读到」、开关停在关位 */
+    var bg=(on===null?'<span class="tbadge unk" style="margin-left:0">未读到</span>'
+          :'<span class="tbadge '+(on?"ok":"gray")+'" style="margin-left:0">'+(on?"开":"关")+'</span>');
+    return '<div class="row"><span class="lab">'+lab+'</span>'+bg
+      +'<span style="flex:1"></span>'+swAct(dk,on)
+      +(tip?'<span class="note" style="margin:0">'+tip+'</span>':'')+'</div>';
   }
-  var smartBody=srow("视频匹配",mMatch,"match","认出视频就压到 60Hz")
-    +srow("按画面调帧",mDet,"detect","按画面内容改刷新率")
-    +srow("智能刷新",mSmt,"smartfps","系统按场景自动调刷新")
-    +srow("静止降帧",mIdle,"idle","画面不动就降到 60Hz");
-  smartBody+='<div class="note">这四项改的都是系统全局开关，一直生效，不分游戏内外。想避免游戏被误判成视频压到 60Hz，把前三项关掉即可；「静止降帧」关掉则画面不动也不降帧，更费电。</div>';
-  /* 帧率防护改的是系统全局开关（长期生效，不分游戏内外），归到「系统底层」 */
-  K+=accF("perf-smart","target","","帧率防护（长期生效）","长期生效 · 视频匹配"+(sf.match==="0"?"已关":"开启")+" · 智能刷新"+(sm.is_smart_fps==="0"?"已关":"开启"),"F_SMART",!!f.smart,smartBody);
+  /* 和其它卡片一致：一行一个开关，白点滑到右边=开（绿），左边=关（灰），旁边跟开/关徽标 */
+  var smartBody=''
+    +srow('视频匹配',mMatch,'match','')
+    +srow('按画面调帧',mDet,'detect','')
+    +srow('智能刷新率',mSmt,'smartfps','')
+    +srow('静止降帧',mIdle,'idle','');
+  smartBody+='<div class="note">这四项是系统自己的调帧行为：全关＝不被系统乱压帧，游戏更稳；全开＝更省电，但可能被压到 60Hz。</div>';
+  /* 帧率防护改的是系统全局开关，归到「系统底层」 */
+  var sNum=(mMatch===true?1:0)+(mDet===true?1:0)+(mSmt===true?1:0)+(mIdle===true?1:0);
+  var sUnk=(mMatch===null?1:0)+(mDet===null?1:0)+(mSmt===null?1:0)+(mIdle===null?1:0);
+  /* 不再设总开关：四项各自独立，点哪个就是哪个 */
+  var sSub="系统真实设置："+sNum+"/4 项开着"+(sUnk?(" · "+sUnk+" 项未读到"):"");
+  K+=acc("perf-smart","target","","系统调帧行为",sSub,"",smartBody);
 
   /* ───── 日常模式 ───── */
   /* ③ 屏幕刷新率（开关） */
   var sfRateLbl=(sfRate==="auto"?"自适应":sfRate+"Hz");
+  /* 开关关着的时候，这里的档位只是「下次打开时用」，不能当成当前生效策略来写：
+     关掉之后还写「锁定 90Hz」，看起来就像根本没交还系统。 */
+  var sfOn=!!f.sf;
   var sfBody='<div class="stats">'
-    +stat("当前刷新率",(sf.active?Math.round(parseFloat(sf.active))+" Hz":"—"),parseFloat(sf.active)>=sfExp-1?"good":"")
+    +stat("当前刷新率",(sf.active?Math.round(parseFloat(sf.active))+" Hz":"—"),(sfOn&&parseFloat(sf.active)>=sfExp-1)?"good":"","t_rate2")
     +stat("面板支持",sfRates.join(" / "))
-    +stat("日常策略",sfRate==="auto"?"自适应":("锁定 "+sfRate+"Hz"),sfRate==="auto"?"":"good")
-    +stat("峰值上限",(sf.peak||"—")+" Hz")
+    +stat("日常策略",sfOn?(sfRate==="auto"?"自适应":("锁定 "+sfRate+"Hz")):"已关闭 · 不干预",(sfOn&&sfRate!=="auto")?"good":"")
+    +stat("峰值上限",sfPeakTxt?sfPeakTxt+" Hz":"—")
     +'</div>';
   var sfOpts=[["auto","自适应（最高 "+sfGm+"Hz）"]].concat(sfRates.map(function(r){return [String(r),r+" Hz"];}));
   sfBody+='<div class="row"><span class="lab">日常刷新率</span><select id="sfRateSel" aria-label="日常刷新率上限">'+sfOpts.map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===String(sfRate)?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
+  if(!sfOn)sfBody+='<div class="note" style="margin-top:2px">开关关着时这个档位不生效，只是下次打开时用；关闭那一刻会按快照把系统档位交还。</div>';
   var sleepV=String(sf.sleep_fps||"0");
   sfBody+='<div class="row"><span class="lab">息屏刷新率</span><select data-act="set" data-key="SLEEP_FPS" aria-label="息屏刷新率上限">'+[["0","不处理（交给系统）"],["60","60Hz"],["90","90Hz"],["120","120Hz"]].map(function(o){return '<option value="'+o[0]+'"'+(sleepV===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("")+'</select></div>';
   sfBody+='<div class="row"><button class="btn small" data-act="sfapply" style="margin-left:auto">应用刷新率设置</button></div>';
   sfBody+='<div class="note">刷新率越高越费电；「自适应」会跟着画面降到 60Hz，选固定档则一直顶在该档不掉，比自适应更费电、但画面更稳。进游戏自动用面板最高 '+sfGm+'Hz。</div>';
-  D+=accF("perf-sf","screen","","屏幕刷新率","当前 "+(sf.active?Math.round(parseFloat(sf.active))+"Hz":"—")+" · "+sfRateLbl+" · 上限 "+(sf.peak||"—")+"Hz","F_SF",!!f.sf,sfBody);
+  /* 副标题只讲策略与上限：实时刷新率由卡内「当前刷新率」每秒跳，两处各说各的才不会一个 60 一个 90 */
+  var sfPeakTxt=(sf.peak&&sf.peak!=="null"&&sf.peak!==""?String(sf.peak):"");
+  var sfParts=sfOn?[sfRateLbl==="自适应"?"自适应":"锁定 "+sfRateLbl,sfPeakTxt?("上限 "+sfPeakTxt+"Hz"):"上限未读到"]
+                 :["已关闭","系统自己管"];
+  D+=accF("perf-sf","screen","","屏幕刷新率",sfParts.join(" · "),"F_SF",sfOn,sfBody);
 
   /* ④ 日常频率上限（纯设置，无开关） */
   function ghz(v){var n=parseInt(v,10);return (isNaN(n)||n<=0)?"不限制":(n/1000000).toFixed(2)+" GHz";}
@@ -1528,11 +2517,11 @@ function renderPerf(){
   if(S.capovr){
     capBody+='<div class="row"><span class="lab">日常大核上限</span><b>'+capEff(fP6,cp.big)+'</b></div>';
     capBody+='<div class="row"><span class="lab">日常中核上限</span><b>'+capEff(fP0,cp.mid)+'</b></div>';
-    capBody+='<div class="note">这两个值当前由 custom_freq.conf 接管（ENABLE=1），面板下拉已停用：/storage/emulated/0/Android/Alone_panel/custom_freq.conf。把文件里 ENABLE 改成 0 即恢复面板控制。</div>';
+    capBody+='<div class="note">当前由 custom_freq.conf 接管（ENABLE=1），下拉已停用。文件里改成 ENABLE=0 就交回面板。</div>';
   }else{
     capBody+='<div class="row"><span class="lab">日常大核上限</span>'+capSel("CAP_MAX",cp.big)+'</div>';
     capBody+='<div class="row"><span class="lab">日常中核上限</span>'+capSel("CAP_MID",cp.mid)+'</div>';
-    capBody+='<div class="note">下拉只列本机真有的档位；比系统当前上限高会被系统回滚，所以不会列出来。</div>';
+    capBody+='<div class="note">下拉只列出本机实际存在的档位；高于系统当前上限的值会被系统回滚，因此不列出。</div>';
   }
   D+=acc("perf-cap","chip","g","日常频率上限","大核 "+capEff(fP6,cp.big)+" · 中核 "+capEff(fP0,cp.mid),"",capBody,'');
 
@@ -1541,8 +2530,8 @@ function renderPerf(){
   var wBody='<div class="row"><span class="lab">升频延迟</span><input type="range" min="0" max="5000" step="100" value="'+w.cfg_up+'" data-act="set" data-key="WALT_UP" data-out="upOut"><span class="val" id="upOut">'+(w.cfg_up/1000)+' ms</span></div>';
   wBody+='<div class="row"><span class="lab">降频延迟</span><input type="range" min="0" max="50000" step="1000" value="'+w.cfg_down+'" data-act="set" data-key="WALT_DOWN" data-out="downOut"><span class="val" id="downOut">'+(w.cfg_down/1000)+' ms</span></div>';
   wBody+='<div class="kv">'+kv("小核 升 / 降频延迟",(w.p0.up/1000)+" / "+(w.p0.down/1000)+" ms")+kv("大核 升 / 降频延迟",(w.p6.up/1000)+" / "+(w.p6.down/1000)+" ms")+kv("调频方式","walt（内核调频器上报负载）")+'</div>';
-  wBody+='<div class="note">升频延迟 = 负载上来后等多久才提频；降频延迟 = 负载降下来后等多久才退频。升频延迟调大更省电更凉，降频延迟调大帧率更稳。填 0 表示不等待，最跟手也最热。</div>';
-  K+=accF("perf-walt","wave","p","CPU 升降频反应速度","升频等 "+(w.cfg_up/1000)+"ms · 降频等 "+(w.cfg_down/1000)+"ms","F_WALT",!!f.walt,wBody);
+  wBody+='<div class="note">升频延迟 = 负载上来后等多久才提频；降频延迟 = 负载降下来后等多久才退频。升频延迟调大更省电、温度更低；降频延迟调大帧率更稳。填 0 表示不等待，响应最快，发热也最高。</div>';
+  K+=accF("perf-walt","wave","p","CPU 升降频反应","升频等 "+(w.cfg_up/1000)+"ms · 降频等 "+(w.cfg_down/1000)+"ms","F_WALT",!!f.walt,wBody);
 
   /* ⑥ 精简性能组件（开关） */
   var deb=S.debloat||[];
@@ -1551,17 +2540,23 @@ function renderPerf(){
   dB+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复；只是停用不是卸载。卸载前请先在「调试 → 卸载前必做」里一键还原。</div>';
   K+=accF("perf-deb","box","o","精简性能组件","已关闭 "+debOn+" 个 · 随时可恢复","F_DEBLOAT",!!f.debloat,dB);
 
-  /* ⑦ 温度与温控（只读展示） */
-  var tempTxt=c.temp?("CPU "+(c.temp/1000).toFixed(1)+"°C"):"温度 —";
-  var tBody='<div class="stats">'+stat("CPU 最高温",c.temp?((c.temp/1000).toFixed(1)+" °C"):"—",(c.temp&&c.temp>=c.hot_t)?"bad":"good")+stat("提醒温度",((S.cpufreq&&S.cpufreq.alertLimit)||80)+" °C")+stat("温度自适应",c.auto?"开启":"关闭")+'</div>';
-  tBody+='<div class="note">游戏时按 CPU 温度自动调降温档位。全部温度传感器、高温提醒、小米温控开关都在「CPU 频率调试」页。</div>';
-  tBody+='<div class="row"><button class="btn small" data-act="cpufreqopen">打开 CPU 频率调试 →</button></div>';
-  K+=acc("perf-temp","temp","o","温度与温控",tempTxt+" · 超过 "+((S.cpufreq&&S.cpufreq.alertLimit)||80)+"°C 提醒","",tBody);
+  /* ⑦ 温度与温控：只留小米温控暂停这一个开关 */
+  var tm=S.thermald||{};
+  var tp=!!tm.paused;
+  var tBody='';
+  if(!tm.supported){
+    tBody+='<div class="note" style="margin:0">本机没有小米温控服务（mi_thermald），这一项不用管。</div>';
+  }else{
+    tBody+='<div class="row"><span class="lab">暂停小米温控</span><label class="sw"><input type="checkbox" data-act="thermald"'+(tp?" checked":"")+'><span></span></label>'
+      +'<span class="tbadge '+(tp?"warn":"ok")+'">'+(tp?"已暂停":(tm.running?"运行中":"未运行"))+'</span></div>';
+    tBody+='<div class="note">暂停后系统不再按温度降频，发热会明显上升；内核高温保护照旧，系统也可能自己把它拉回来。</div>';
+  }
+  K+=acc("perf-temp","temp","o","温度与温控",(tm.supported?(tm.paused?"小米温控已暂停":("小米温控"+(tm.running?"运行中":"未运行"))):"本机不适用"),"",tBody);
 
   /* 按场景分区输出：游戏／日常／系统底层，功能同类归在一起 */
   h=secHead("游戏模式","进游戏才生效：满帧 + 降温限频")+G
    +secHead("日常模式","刷新率与频率上限")+D
-   +secHead("系统底层","设一次长期生效：帧率防护、调频节奏、组件、温控")+K;
+   +secHead("系统底层","系统调帧、调频节奏、组件、温控")+K;
   return h;
 }
 
@@ -1580,13 +2575,13 @@ function renderBg(){
   A+=accF("bg-policy","bell","p","后台保活","允许后台 "+(wl.length)+" 个应用 · 免冻结、正常收消息","F_KEEPALIVE",!!f.keep,pBody);
 
   var gBody='<div class="stats">'+(gtOn&&gt.pkg&&left>0?(stat("当前保护",appName(gt.pkg))+stat("剩余",Math.ceil(left/60)+" 分钟")):stat("当前保护","无",""))+'</div>';
-  gBody+='<div class="note">游戏退到后台后自动获得临时保护，到期自动取消，交回系统管理。只保留最近一个游戏，不加入永久白名单。</div>';
+  gBody+='<div class="note">只在游戏运行时临时保护，退出游戏（含熄屏）立即释放，把后台交回系统。只保留最近一个游戏，不写进永久白名单。</div>';
   var gtBadge=!gtOn?'<span class="tbadge gray">关</span>'
-    :((gt.pkg&&left>0)?'<span class="tbadge ok">开 · 保护中</span>':'<span class="tbadge act">开 · 进入游戏生效</span>');
-  A+=accF("bg-gametemp","clock","o","游戏临时保护",gtOn?("开启 · 退出后保留 "+S.gametemp_min+" 分钟"):"已关闭","GAME_TEMP_ON",gtOn,gBody,gtBadge);
+    :((gt.pkg&&left>0)?'<span class="tbadge ok">开 · 保护中</span>':'<span class="tbadge ok">开 · 进游戏生效</span>');
+  A+=accF("bg-gametemp","clock","o","游戏临时保护",gtOn?"开启 · 仅在游戏运行时保护":"已关闭","GAME_TEMP_ON",gtOn,gBody,gtBadge);
 
 
-  /* ── 减裁：砍掉不必要的系统后台服务 ── */
+  /* ── 服务精简：停用不必要的系统后台服务 ── */
   var svcOn=svc.filter(function(d){return !d.enabled;}).length;
   var sBody='<div class="row"><button class="btn small block" data-act="pickopen" data-mode="svc">管理要关闭的服务（'+svc.length+'）</button></div>';
   sBody+='<div class="note" style="margin-top:6px">打勾即停用，取消即恢复。这里停的是后台常驻服务；调度/性能类组件在「精简性能组件」那张卡里。</div>';
@@ -1594,7 +2589,7 @@ function renderBg(){
   sBody+='<div class="note">小爱、负一屏、快搜等桌面可见功能默认不纳入，可手动添加。</div>';
   B+=accF("bg-svc","shield","g","精简后台服务","已关闭 "+svcOn+" 个 · 共设 "+(svc.length)+" 个候选","F_SERVICES",!!f.services,sBody);
 
-  /* ── 编译与合成：一次设置长期生效 ── */
+  /* ── 编译与合成 ── */
   var dBody='<div class="row"><span class="lab">CPU 权重</span><input type="range" min="64" max="1024" step="64" value="'+dex.cfg_shares+'" data-act="set" data-key="DEX_SHARES" data-out="shOut"><span class="val" id="shOut">'+dex.cfg_shares+'</span></div>';
   dBody+='<div class="row"><span class="lab">性能上限</span><input type="range" min="10" max="100" step="5" value="'+(dex.cfg_uclamp==="max"?100:dex.cfg_uclamp)+'" data-act="set" data-key="DEX_UCLAMP" data-out="ucOut"><span class="val" id="ucOut">'+esc(dex.cfg_uclamp)+'%</span></div>';
   dBody+='<div class="row"><span class="lab">仅空闲时运行</span><label class="sw"><input type="checkbox" data-act="setbool" data-key="DEX_IDLE"'+(dex.cfg_idle==1?" checked":"")+'><span></span></label><span class="note" style="margin:0">仅空闲时运行编译</span></div>';
@@ -1606,8 +2601,9 @@ function renderBg(){
   Dd+=accF("bg-dex","chip","","后台应用编译限速","权重 "+dex.cfg_shares+(dex.cfg_idle==1?" · 仅空闲时":"")+" · 上限 "+dex.cfg_uclamp+"%","F_DEX2OAT",!!f.dex,dBody);
   var blBody='';
   blBody+='<div class="stats">'+stat("窗口模糊","关闭")+stat("动画缩放","0.5")+'<\/div>';
-  blBody+='<div class="note">控制中心、通知栏、多任务的实时毛玻璃每帧都要 GPU 模糊采样。关掉它并把动画时长缩放到 0.5，可直接砍掉这部分显示开销；全部走系统设置写入，随时可还原。<\/div>';
+  blBody+='<div class="note">控制中心、通知栏、多任务的实时毛玻璃每帧都要 GPU 模糊采样。关闭后并把动画时长缩放到 0.5，可减少这部分显示开销；全部走系统设置写入，随时可还原。<\/div>';
   blBody+='<div class="note">代价：控制中心变成半透明纯色，不再是毛玻璃；动画更短更快。关掉开关即恢复原样。<\/div>';
+  blBody+='<div class="note">它的联动默认关闭：只有把「档位联动功能」打开后，切到省电档才会自动打开、切到其它档自动关闭并还原；不打开联动就完全听你自己的开关。</div>';
   Dd+=accF("bg-blur","layers","","合成省电","关模糊 · 动画缩放 0.5 · 少做每帧 GPU 采样","F_BLUR",!!f.blur,blBody);
   var pcBody='';
   var _pls=(S.preload&&S.preload.sys)||"none";
@@ -1617,24 +2613,23 @@ function renderBg(){
   Dd+=accF("bg-preload","target","","触摸预启动","关预启动 · 省一点常驻 CPU","F_PRELOAD",(_pls==="1"),pcBody);
 
   h=secHead("后台保活","哪些应用可以一直在后台、正常收消息")+A
-   +secHead("减裁","砍掉不必要的系统后台服务")+B
-   +secHead("编译与合成","设一次长期生效：后台编译限速、少做 GPU 模糊")+Dd;
+   +secHead("服务精简","停用不必要的系统后台服务")+B
+   +secHead("编译与合成","后台编译限速、少做 GPU 模糊")+Dd;
   return h;
 }
 
 /* ============ 调试 ============ */
-function termCard(){
-  var open=!!openCards["dbg-log"];
-  var op=S.oplog||{};
-  var last=op.last||"暂无操作日志";
-  return '<section class="termbar'+(open?' open':'')+'" data-card="dbg-log">'
-    +'<div class="tbhead" data-act="acc" data-id="dbg-log">'
-    +'<i class="r"></i><i class="y"></i><i class="g"></i>'
-    +'<span class="tbttl">操作记录</span>'
-    +'<span class="tbprev">'+esc(last)+'</span>'
-    +'<span class="chev">'+IC.chev+'</span>'
-    +'</div>'
-    +'<div class="tbbody"><pre id="logPre"><span class="tp">&gt;</span> <span class="tt">点开后读取最近 40 条操作记录…</span></pre></div>'
+/* 记录入口卡：操作记录与公告都改成弹层，放在调试页最顶部一个入口，不再占一整列 */
+function dbgRecordCard(){
+  var op=S.oplog||{}, last=String(op.last||"暂无操作记录");
+  if(last.length>46)last=last.slice(0,46)+"…";
+  return '<section class="card" data-card="dbg-rec">'
+    +'<div class="row" style="margin:0 0 8px"><b style="font-size:15px">操作记录</b>'
+    +'<span class="badge gray" style="margin-left:auto">'+esc(modVer())+'</span></div>'
+    +'<div class="kv">'+kv("最近一条",last)+'</div>'
+    +'<div class="row" style="margin-top:10px"><button class="btn small" data-act="oplogopen">打开操作记录</button>'
+    +'<button class="btn small ghost" data-act="noticeopen">查看公告</button></div>'
+    +'<div class="note" style="margin-top:8px">记录每一步做了什么、成功没有。弹层打开，随时能关。</div>'
     +'</section>';
 }
 function renderDebug(){
@@ -1645,12 +2640,13 @@ function renderDebug(){
   // 每一行都标注来源：/proc 事实、module_status 记录、配置值；未知就写未知
   var rjS=String(rj.summary||"").split("；")[0].replace(/已回读确认/g,"确认").replace(/未确认/g,"待确认");
   var rjDone=(rj.state==="done"||rj.state==="failed"||rj.state==="lost");
+  var rjRun=(rj.state==="accepted"||rj.state==="running");
   var st='<div class="kv">'
     +kv("当前状态",su.txt,kc)
     +kv("后台服务进程",d.running?("正在运行 · 进程号 "+(d.pid||"—")):"没有运行",d.running?"good":"bad")
     +kv("自动重启守护",d.watchdog?("正在运行 · 进程号 "+(d.watchdogPid||"—")):(d.watchdogState==="stale"?"已停止":"没有运行"),d.watchdog?"good":"bad")
     +kv("状态更新时间",ms.present?(ms.updated||"—"):"暂无",ms.present?"":"")
-    +kv("最近一次响应",d.heartbeatAge!=null?(d.heartbeatAge<0?"还没有记录":d.heartbeatAge+" 秒前"):"—")
+    +kv("最近一次响应",d.heartbeatAge!=null?(d.heartbeatAge<0?"还没有记录":d.heartbeatAge+" 秒前"):"—","","t_hb")
     +kv("上次进入游戏",(S.game&&S.game.last)?(ageCn(S.game.lastAge)+" · "+appName(S.game.last)):"还没有记录",(S.game&&S.game.last)?"good":"")
     +'<div class="kvrow tap" data-act="jumprestore"><span>最近一次还原</span><b class="'+(rj.state==="failed"||rj.state==="lost"?"bad":(rj.state==="done"?"good":""))+'">'+esc(rjDone?rjStateCn(rj.state):"—")+'</b></div>'
     +(rjDone?'<div class="kvrow tap" data-act="jumprestore"><span>还原明细</span><b style="font-size:12.5px">'+esc(String(rjS||"—").replace(/\s*（[^）]*_[^）]*）/g,""))+'</b></div>':"")
@@ -1658,18 +2654,27 @@ function renderDebug(){
     +'</div>';
   st+='<div class="note">后台服务：一直在后台跑的辅助程序，负责进游戏自动锁帧、温度高了自动降温限频。自动重启守护：每 30 秒看一次后台服务，如果它意外退出了会自动重新拉起。</div>';
   st+='<div class="row"><button class="btn small ghost" data-act="daemonrestart">重启后台服务</button><button class="btn small ghost" data-act="watchdogrestart">重启自动守护</button></div>';
-  D1+=acc("dbg-status","gear","g","运行情况","后台服务"+(d.heartbeatAge!=null?(" · "+(d.heartbeatAge)+" 秒前有响应"):""),"",st);
+  D1+=acc("dbg-status","gear","g","运行情况","后台服务"+(d.heartbeatAge!=null?(_hba(d.heartbeatAge)):""),"",st);
   // 策略实测：全部功能逐行列出；关着的写「未开启」，本机不适用写「无需修改」，不再只给一个数字
   var fl=S.flive||{}, fset=S.features||{}, avj=(S.apply&&S.apply.features)||{}, flRows="", flN=0;
   // 行名与卡片标题一致；features 的后端键是短名（sf/smart/...），不是 F_xxx
-  var FLIST=[["sf","屏幕刷新率"],["smart","帧率防护"],["debloat","精简性能组件"],
-             ["walt","CPU 升降频延迟"],["services","精简后台服务"],["keep","后台保活"],
+  var FLIST=[["sf","屏幕刷新率"],["smart","系统调帧行为"],["debloat","精简性能组件"],
+             ["walt","CPU 升降频反应"],["services","精简后台服务"],["keep","后台保活"],
              ["dex","后台编译限速"],["logs","日志降噪"],["game","游戏满帧"],
-             ["cool","游戏降温"],["cpufreq","CPU 频率"],["blur","合成省电"],["preload","触摸预启动"]];
+             ["cool","游戏降温"],["blur","合成省电"],["preload","触摸预启动"]];
   var avCn={0:"已生效",1:"未生效",2:"已符合",3:"待确认"};
   FLIST.forEach(function(x){
     var f=x[0], on=!!fset[f], lv=(f in fl)?fl[f]:undefined, av=avj[f];
     var txt="", cls="";
+    /* 系统调帧行为是四个独立系统设置，没有单一"生没生效"：直接报几项开着，与性能页口径一致 */
+    if(f==="smart"){
+      var _c=0, _u=0;
+      ["match","detect","smartfps","idle"].forEach(function(kk){
+        var v=smartTri(kk,S); if(v===true)_c++; else if(v===null)_u++;
+      });
+      flRows+=kv(x[1],_c+"/4 项开着"+(_u?(" · "+_u+" 项未读到"):""),""); flN++;
+      return;
+    }
     if(!on){txt="未开启";cls="";}
     else if(lv===1){txt="已生效";cls="good";}
     else if(lv===0){txt="没生效";cls="bad";}
@@ -1687,15 +2692,14 @@ function renderDebug(){
   var apRows='<div class="kvrow"><span>最近一次操作</span><b>'+(apj.at?esc(apj.at):"—")+' · '+(apj.op?esc(opName(apj.op)):"—")+' · 结果：'+apCn+'</b></div>'+
     '<div class="kvrow"><span>已生效 / 已符合 / 待确认 / 失败</span><b>'+(apj.ok||0)+' / '+(apj.skip||0)+' / '+(apj.unsure||0)+' / '+(apj.fail||0)+'</b></div>'+
     (skipNames.length?'<div class="kvrow"><span>本就符合的是</span><b>'+esc(skipNames.join("、"))+'（本来就是这个状态，不算失败）</b></div>':'');
-  if(flN||apj.at)D1+=acc("dbg-flive","check","g","实际效果检查","检查于 "+String(S.measured_at||"—").replace(/^\d{4}-\d{2}-\d{2} /,"")+" · 直接读系统状态","",'<div class="kv">'+apRows+flRows+'</div><div class="note">这里看的是系统真实状态，不是配置值。明细记录在 /data/adb/Alone_panel/apply.result.log。</div>');
-  D1+=termCard();
+  if(flN||apj.at)D1+=acc("dbg-flive","check","g","实际效果检查","检查于 "+String(S.measured_at||"—").replace(/^\d{4}-\d{2}-\d{2} /,"")+" · 直接读系统状态","",'<div class="kv">'+apRows+flRows+'</div><div class="note">绿/红字的「已生效／没生效」是系统回读结果；灰字「已开启」表示只有配置、本机没有可回读的状态。明细在 apply.result.log。</div>');
   var f=S.features||{}, lg=S.logs||{tags:[]};
   var lgLive=(lg.live!=null?Number(lg.live):null);
   var lgOn=(lg.tags||[]).filter(function(t){return t.level==="S";}).length;
   var lgAll=(lg.tags||[]).length;
   var lgSil=(lgOn-(lgLive||0));
   var lgBody='<textarea id="tagsTa" spellcheck="false" placeholder="每行或用空格分开，填要屏蔽的日志来源名称">'+esc((lg.tags||[]).map(function(t){return t.tag;}).join(" "))+'</textarea>';
-  lgBody+='<div class="row"><button class="btn small ghost" data-act="logscan">扫描现在刷屏最狠的日志</button><span class="note" style="margin:0">从系统日志里统计输出最多的来源并填进上面，抓到几个就屏蔽几个</span></div>';
+  lgBody+='<div class="row"><button class="btn small ghost" data-act="logscan">扫描当前输出量最大的日志来源</button><span class="note" style="margin:0">统计系统日志里输出最多的来源并填入上方输入框，确认后点「应用日志策略」生效</span></div>';
   lgBody+='<div class="row"><span class="lab">日志总容量</span><select id="logdSel" aria-label="日志总容量">'+["256K","512K","1M","2M","4M"].map(function(x){return '<option'+(lg.cfg_size===x?" selected":"")+'>'+x+'</option>';}).join("")+'</select></div>'; lgBody+='<div class="row"><button class="btn small" data-act="logsapply" style="margin-left:auto">应用日志策略</button></div>';
   lgBody+='<div class="stats">'+stat("已设置屏蔽",lgOn+" / "+lgAll)+stat("仍在输出",(lgLive==null?"—":lgLive+" 个"))+stat("当前容量",lg.cur_size)+'</div>';
   if(lgLive>0){
@@ -1707,10 +2711,10 @@ function renderDebug(){
     lgBody+='<div class="note">观察期间没有再看到这些来源的新日志。屏蔽仅对调用系统常规日志接口的程序有效；系统底层直接写入的日志（如 SDM）无法拦截，发现后计入「仍在输出」。<\/div>';
   }
   lgBody+='<div class="note">这里只是屏蔽刷屏的调试日志，不影响任何功能；还原后会恢复原来的日志级别。<\/div>';
-  D2+=accF("dbg-logtags","layers","p","日志降噪（屏蔽刷屏日志）","已屏蔽 "+lgOn+"/"+lgAll+" · 仍输出 "+(lgLive==null?"—":lgLive)+" · "+(lg.cfg_size||"—"),"F_LOGS",!!f.logs,lgBody);
+  D2+=accF("dbg-logtags","layers","p","日志降噪（屏蔽高频调试日志）","已屏蔽 "+lgOn+"/"+lgAll+" · 仍输出 "+(lgLive==null?"—":lgLive)+" · "+(lg.cfg_size||"—"),"F_LOGS",!!f.logs,lgBody);
   var up=UPD||{};
   var dHasNew=!!(validUpdateVersion(up.latest)&&verGt(up.latest,verCore()));
-  var lb='<div class="note" style="margin-top:0">把四个名单（游戏／消息白名单／要关闭的组件／要关闭的服务）导出成一个文件，存到 手机存储/Download/Alone_panel/lists.json。换机或重装后导回来即可，已卸载的包会自动忽略。</div>';
+  var lb='<div class="note" style="margin-top:0">四个名单导出成 /内部存储/Download/Alone_panel/lists.json，换机重装后导回来即可。</div>';
   lb+='<div class="row"><button class="btn small" data-act="listexport">导出名单</button><button class="btn small ghost" data-act="listimport">从文件导入</button></div>';
   lb+='<div class="note">导入会按文件内容直接写进系统（停用组件／服务、加入游戏监听），请确认文件来源可信；导入失败时原名单保持不变。</div>';
   var cps=S.caps||{}, cpsN=Number(cps.n||0), cpsS=String(cps.src||"none");
@@ -1724,7 +2728,7 @@ function renderDebug(){
   D2+=acc("dbg-lists","box","g","名单备份与恢复","四个名单导出／导入 · Download/Alone_panel/lists.json","",lb);
   D2+=acc("dbg-update","cloud","","版本更新","当前 "+modVer()+" · "+(up.latest?(dHasNew?("最新 "+verLabel(up.latest)):"已是最新"):"尚未检查"),"",'<div id="updateBox">'+updateBodyHtml()+'</div>');
   var ab='<div class="kv">'+kv("模块","系统调度面板 · "+modVer())+kv("作者","陈神")+kv("模块目录","/data/adb/modules/Alone_panel")+kv("数据目录","/data/adb/Alone_panel")+'</div>';
-  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。卸模块请走面板「调试 → 卸载模块」（会先还原再卸载）；若在 KernelSU 里直接卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。</div>';
+  ab+='<div class="redbox" style="margin-top:8px">本模块会修改刷新率、CPU 频率、停用部分系统组件等，刷入即视为已知晓并自愿承担全部风险；不同机型／系统版本兼容性不同，可能出现耗电增加、卡顿、功能异常甚至无法开机，请先备份。作者不对因使用本模块造成的任何数据丢失、设备损坏或其他损失承担责任。禁止二次售卖与冒名分发。小米温控服务始终优先。卸模块请走面板「调试 → 卸载模块」（会先还原再卸载）；若在 KernelSU 中直接卸载，请先到「调试 → 卸载前必做」执行「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。</div>';
   D3+=acc("dbg-about","info","p","关于与免责声明","作者：陈神 · 仅供学习交流","",ab);
   var dn='<div class="note" style="margin-top:0">如果本模块对你有帮助，可以通过下方收款码自愿赞赏支持；仅静态展示原始收款码，不自动扫码、不自动付款，金额与操作完全由你本人在微信 / 支付宝中确认。</div>';
   dn+='<div class="qrgrid">'
@@ -1733,15 +2737,6 @@ function renderDebug(){
     +'</div>';
   D3+=acc("dbg-donate","heart","o","赞赏支持","自愿赞赏 · 不影响任何功能","",dn);
 
-  var no2=noticeData(),ntxt2=no2.txt,ntItems=no2.items,ntVer=no2.ver,ntLead=no2.lead;
-  var ntc='<section class="card ntc"><div class="row" style="margin:0 0 6px"><b style="font-size:14px">公告</b></div>'
-    +(ntVer?'<div style="font-size:12px;color:var(--text3);margin:0 0 8px">'+esc(ntVer)+'</div>':'')
-    +(ntLead?'<div style="font-size:13px;line-height:1.75;color:var(--text);background:rgba(239,68,68,.08);border-left:3px solid #ef4444;border-radius:10px;padding:9px 10px;margin:0 0 10px">'+esc(ntLead)+'</div>':'')
-    +(ntItems?('<div style="font-size:13px;line-height:1.85;color:var(--text2)">'
-        +ntItems.map(function(x,i){return (i?"<br>":"")+"· "+esc(x);}).join("")+'</div>')
-      :'<div style="font-size:13px;line-height:1.75;color:var(--text2)">'+esc(ntxt2)+'</div>')
-    +(no2.id?'<div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="noticeoff" data-nid="'+esc(no2.id)+'">不再提示这条</button></div>':'')
-    +'</section>';
   var rjc=S.restorejob||{};
   var rSum=String(rjc.summary||"");
   function _rn(w){var m=rSum.match(new RegExp(w+"\\s*(\\d+)"));return m?m[1]:"—";}
@@ -1754,8 +2749,10 @@ function renderDebug(){
     +kv("上次还原时间",rWhen||"还没有执行过")
     +(rSum?kv("还原结果","确认 "+_rn("已回读确认")+" · 未改动 "+_rn("未改动")+" · 待确认 "+_rn("未确认")+" · 失败 "+_rn("失败")):"")
     +'</div>'
-    +'<div class="note" style="margin-top:8px">只恢复本模块改过、且有原值记录的项目。还原结束会同时停掉后台服务与看门狗。</div>'
+    +'<div class="note" style="margin-top:8px">只恢复本模块改过、且有原值记录的项目。还原结束会同时停掉后台服务与看门狗；要恢复巡检，点上面的「重启后台服务」。</div>'
+    +(rjRun?('<div class="note" style="margin-top:8px;color:var(--orange)">还原'+((rj.age>0)?("已运行 "+rj.age+" 秒"):"已受理")+'，仍在执行。若长时间不结束，可点下面的「停止还原」结束它。</div>'):'')
     +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="restoreall" id="restoreBtn">一键还原全部改动</button></div>'
+    +(rjRun?'<div class="row" style="margin-top:8px"><button class="btn small danger-ghost" data-act="restorestop">停止还原（结束正在跑的还原任务）</button></div>':'')
     +'<div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="opunlock">任务一直卡在「执行中」时，释放操作锁</button></div>'
     +'</section>';
   var rmOn=!!S.rmflag;
@@ -1764,18 +2761,25 @@ function renderDebug(){
     +(rmOn?'<span class="badge good" style="margin-left:auto">已标记 · 等待重启</span>':'')+'</div>'
     +'<div class="note" style="margin-top:6px">'+(rmOn
       ? '系统改动已还原，卸载标记已写入。重启后模块目录由系统删除；重启前面板仍能打开，属正常。'
-      : '点按钮会先自动还原，再卸载，不用手动先还原。过程中弹层会标出：正在还原 → 正在卸载 → 卸载完成（可重启）。')+'</div>'
+      : '点按钮会先逐项还原、再清残留，最后才写卸载标记，不用手动先还原。弹层按顺序标：正在还原 → 兜底清偿 → 正在卸载 → 完成。')+'</div>'
     +'<div class="row" style="margin-top:10px"><button class="btn danger block" data-act="unopen"'
-    +(rmOn?' disabled':'')+'>'+(rmOn?'已标记卸载 · 重启生效':'卸载模块（先还原再卸载）')+'</button></div>'
+    +(rmOn?' disabled':'')+'>'+(rmOn?'已标记卸载 · 重启生效':'卸载模块（先还原 · 再清残留）')+'</button></div>'
     +'</section>';
-  h=secHead("卸载前必做","")+rTop+unTop
-   +secHead("公告","")+ntc
-   +secHead("诊断","运行状态与生效情况")+D1
-   +secHead("维护","日志、版本、还原")+D2
+  h=secHead("记录","每一步都留痕，点开随时查")+dbgRecordCard()
+   +secHead("还原与卸载","安全操作：先逐项还原，再卸载")+rTop+unTop
+   +secHead("诊断","运行情况、实际效果与自检")+D1+__compatCard()
+   +secHead("维护","日志、名单、版本")+D2
    +secHead("关于","模块信息与赞赏")+D3;
   return h;
 }
 
+/* 本机自检卡：只读采集，换机型第一件事就跑它 */
+function __compatCard(){
+  var cpBody='<div class="row"><button class="btn small" data-act="compatrun">开始自检（只读）</button><button class="btn small ghost" data-act="compatshow">看上次报告</button></div>';
+  cpBody+='<div class="note" style="margin-top:6px">检查簇映射、前台识别、刷新率读取、温控与电池节点、依赖工具。只读不改系统，报告存 /sdcard/alone_compat.txt。</div>';
+  cpBody+='<pre id="compatPre" style="display:none;margin:8px 0 0;padding:10px 12px;border-radius:14px;background:var(--gray-soft);font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto"></pre>';
+  return acc("dbg-compat","shield","p","本机自检","换机型请先运行此项：簇映射、前台识别、刷新率、温控与电池节点","",cpBody);
+}
 /* ============ 统一应用选择 ============ */
 function pickList(){
   if(!S)return [];
@@ -2021,7 +3025,7 @@ function renderCpuView(){
   var aggrOn=(lock&&lock.aggr)?1:0;
   var ivNow=(lock&&lock.interval)?lock.interval:300;
   h+='<div class="row"><span class="lab">更频繁重试</span><label class="sw"><input type="checkbox" data-act="aggtoggle"'+(aggrOn?" checked":"")+'><span></span></label><span class="note" style="margin:0">当前每 '+esc(ivNow)+' 毫秒检查一次（开启后 150 毫秒，且每次都连写 3 遍）</span></div>';
-  h+='<div class="note">开启后会更耗电、更占 CPU，只是提高抢先写进去的机会，并不保证一定锁得住；默认关闭，保持 300 毫秒。</div>';
+  h+='<div class="note">开启后会更耗电、更占 CPU，只能提高抢先写入的机会，并不保证一定锁得住；默认关闭，保持 300 毫秒。</div>';
   h+='<div class="note">小米原版系统的性能锁优先级比直接改频率高，所以这里只能短暂写进去，很难长期锁住；想长期锁定需要换解除性能锁的内核。</div>';
   h+='<div class="note">这个功能只是临时绕过系统性能锁，耗电会增加，温度过高时依然可能失效。</div></section>';
   h+=secHead("温度与温控","看全部传感器、设高温提醒、暂停小米温控");
@@ -2281,22 +3285,33 @@ function cpuPageInit(){
   for(var i=0;i<seq.length;i++)cpTimers.push(setTimeout(seq[i][1],seq[i][0]));
   cpTimers.push(setTimeout(function(){startCpuPoll();},650));
 }
+var LASTLOG="",_logAt=0,_logTimer=0;
+function loadLogSoon(){   /* 节流 2.5 秒：重绘很频繁，日志没必要每次都 exec 一遍 */
+  if(!LOGOPEN)return;    /* 操作记录已改成弹层，没打开就不读 */
+  var now=Date.now();
+  if(now-_logAt<2500){return;}
+  clearTimeout(_logTimer);
+  _logTimer=setTimeout(function(){_logAt=Date.now();loadLog();},120);
+}
 function loadLog(){
   var p=document.getElementById("logPre");if(!p)return;
-  p.innerHTML='<span class="tp">&gt;</span> <span class="tt">读取日志中…</span>';
+  if(LASTLOG)p.innerHTML=termHtml(LASTLOG);
+  else p.innerHTML='<span class="tp">&gt;</span> <span class="tt">读取日志中…</span>';
   exec(CLI+"oplogtail").then(function(o){
+    LASTLOG=o||"";
     var p2=document.getElementById("logPre");if(p2)p2.innerHTML=termHtml(o||"");
   }).catch(function(){
     var p3=document.getElementById("logPre");if(p3)p3.innerHTML='<span class="tp">&gt;</span> <span class="tt">日志读取失败</span>';
   });
 }
 /* 点击门禁（捕获阶段）：只剩纯界面动作直通，其余在有任务运行时一律拦下并说明原因 */
-var PASS_ACTS={tab:1,acc:1,goback:1,noop:1,pickopen:1,pickclose:1,retrystatus:1,sheetclose:1,fold:1,pickmore:1,noticeoff:1,noticeopen:1,ntclose:1,ntgo:1,unopen:1,unclose:1,unlogclose:1};
+var PASS_ACTS={tab:1,acc:1,goback:1,noop:1,goprofile:1,gostate:1,pickopen:1,pickclose:1,retrystatus:1,sheetclose:1,fold:1,pickmore:1,noticeoff:1,noticeopen:1,oplogopen:1,oplogclose:1,ntclose:1,ntgo:1,unopen:1,unclose:1,unlogclose:1,opunlock:1,restorestop:1};
 document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var act=el.getAttribute("data-act")||"";
   _lastClickEl=el;
   if(PASS_ACTS[act])return;
+  if(_running&&Date.now()-_running.since>TASK_TTL){ _running=null;runBar(false);busyOff(); }
   if(_running){
     e.stopPropagation();e.preventDefault();
     busyTip((el===_running.el)||(taskName(el)===_running.name),_running.name);
@@ -2306,6 +3321,8 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");if(!el)return;
   var act=el.getAttribute("data-act"),pkg=el.getAttribute("data-pkg"),f=el.getAttribute("data-f");
   if(act==="noop")return;
+  /* 开关/下拉这类表单控件只由 change 事件处理；click 再处理一次就会同一动作跑两遍 */
+  if(el.tagName==="INPUT"||el.tagName==="SELECT"||el.tagName==="TEXTAREA")return;
   if(act!=="tab"&&act!=="goback"&&act!=="acc"&&act!=="upversion")vb(10);
   if(act==="noticeopen"){
     var _n=(S&&S.notice)||{};
@@ -2338,6 +3355,8 @@ document.addEventListener("click",function(e){
     });
     return;
   }
+  if(act==="oplogopen"){openLogSheet();return;}
+  if(act==="oplogclose"){closeLogSheet();return;}
   if(act==="ntclose"){closeNoticeSheet();return;}
   if(act==="ntgo"){closeNoticeSheet();view="debug";render();scrollTop();return;}
   if(act==="noticeoff"){
@@ -2359,15 +3378,43 @@ document.addEventListener("click",function(e){
     openCards[id]=!openCards[id];
     var card=el.closest("[data-card]")||el.closest(".card");
     if(card)card.classList.toggle("open",!!openCards[id]);
-    if(id==="dbg-log"&&openCards[id])loadLog();
+    if(openCards[id]){
+      mountAcc(id);
+      /* termbar（操作记录）不是折叠卡结构，没有 accbody：必须显式去读内容。
+         以前这条调用被惰性挂载改写时漏掉，点开就永远停在"点开后读取…"。 */
+      if(id==="dbg-log")loadLog();
+    }
+    return;
+  }
+  if(act==="jump"){
+    /* 功能分类里的条目：切到目标页并精准滚到那张功能卡，不是只把页面切过去 */
+    var jt=el.getAttribute("data-tab")||"overview";
+    var ja=el.getAttribute("data-anchor")||"";
+    gotoView(jt);
+    _pendAnchor=ja; _pendTries=0;
+    setTimeout(function(){jumpToCard(ja);},30);
+    if(!S)refresh();
     return;
   }
   if(act==="tab"){
     var tb=el.getAttribute("data-tab")||"overview";
-    if(view==="cpu"){stopCpuPoll();cpClearTimers();CP=null;}
-    view=tb;render();scrollTop();
+    /* 点自己所在的 tab：只回顶部，不刷新（双击刷新已取消，避免误触） */
+    if(tb===view){
+      SCROLLP[tb]={y:0,b:null};
+      _topHold=Date.now()+500;
+      scrollTop();
+      var _t2=document.getElementById("topTitle");
+      if(_t2){ _t2.classList.remove("swapin"); void _t2.offsetWidth; _t2.classList.add("swapin");
+        setTimeout(function(){_t2.classList.remove("swapin");},260); }
+      return;
+    }
+    gotoView(tb);
     if(!S)refresh();
-    if(tb==="debug"&&!UPD){Promise.all([readUpdateInfo(),readUpdateControls()]).then(function(){if(view==="debug")render();});}
+    /* 切页瞬间不跑任何桥接命令：先让调试页画出来，700ms 后再补更新信息 */
+    if(tb==="debug"&&!UPD){setTimeout(function(){
+      if(view!=="debug")return;
+      Promise.all([readUpdateInfo(),readUpdateControls()]).then(function(){if(view==="debug")render();});
+    },700);}
     return;
   }
   if(act==="goback"){
@@ -2376,27 +3423,35 @@ document.addEventListener("click",function(e){
     else{view="overview";}
     render();scrollTop();return;
   }
-  if(act==="retrystatus"){SERR="";refresh(true);toast("正在重新读取…");return;}
+  if(act==="retrystatus"){SERR="";refresh();toast("正在重新读取…");return;}
+  if(act==="compatrun"||act==="compatshow"){
+    var cpPre=document.getElementById("compatPre");
+    if(cpPre){cpPre.style.display="block";cpPre.textContent=act==="compatrun"?"正在自检，大约 20 秒…\n（只读采集，不改任何系统设置）":"读取上次报告…";}
+    busyOn(act==="compatrun"?"自检中…":"读取报告…");
+    execTask(CLI+"compat "+(act==="compatrun"?"run":"show"),{timeout:180000}).then(function(o){
+      if(cpPre){cpPre.textContent=String(o||"").replace(/\s+$/,"")||"（没有输出）";}
+      toast(act==="compatrun"?"自检完成，报告已存 /sdcard/alone_compat.txt":"已读取上次报告");
+    }).catch(function(er){
+      if(cpPre){cpPre.textContent="失败："+(er&&er.message?er.message:"未知错误");}
+      toast("自检失败，详见上方输出");
+    }).then(function(){busyOff();});
+    return;
+  }
   if(act==="jumprestore"){
     var rc=document.getElementById("restoreCard");
     if(rc){rc.scrollIntoView({behavior:"smooth",block:"center"});rc.classList.add("flash");setTimeout(function(){rc.classList.remove("flash");},900);}
     return;
   }
   if(act==="refresh"){
-    /* status fresh 是重活（pm 清单 + logcat + 频率），同步桥接会卡住页面。
-       丢进后台任务跑，跑完再读缓存；期间页面照常可点。 */
+    /* 刷新 = 催后台重采 + 稍后读结果文件。绝不在请求里同步跑全量采集：
+       那会占住 ksu.exec 桥十几秒，后面所有读取一起超时（整页「读取失败」的来源）。 */
     if(_refreshing){toast("正在刷新，稍等");return;}
-    busyOn("正在重算…");
-    execBg(CLI+"status fresh",{timeout:90000,poll:700}).then(function(){
-      return refresh(false);
-    }).catch(function(){
+    busyOn("正在重新采集…");
+    exec(CLI+"status kick",6000).catch(function(){}).then(function(){
+      return new Promise(function(r){setTimeout(r,1200);});
+    }).then(function(){
       return refresh(false);
     }).then(function(){busyOff();toast("已刷新");});
-  }
-  else if(act==="smartone"){
-    var sk=el.getAttribute("data-k");
-    if(!sk)return;
-    run(CLI+"smartone "+sk,null,{label:"切换中…",verdict:true});
   }
   else if(act==="profile"){
     if(S&&(S.profile||"balanced")===el.getAttribute("data-p"))toast("按该模式重新下发…");
@@ -2411,46 +3466,83 @@ document.addEventListener("click",function(e){
     if(!f){toast("未知应用项");return;}
     run(CLI+"apply "+f,null,{label:"应用中…",verdict:true});
   }
+  else if(act==="gostate"){
+    /* 状态胶囊：后台没起来 / 已还原 / 运行中，都指向"运行情况"那张卡，
+       那里能直接重启后台服务与自动重启守护 */
+    if(view!=="debug"){gotoView("debug");}
+    _wantCard="dbg-status";
+    _pendAnchor="dbg-status"; _pendTries=0;
+    render();
+    setTimeout(function(){jumpToCard("dbg-status");},60);
+  }
+  else if(act==="goprofile"){
+    if(view!=="overview"){gotoView("overview");}
+    _wantCard="ov-profile";
+    render();
+  }
   else if(act==="applyall"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     // 整套策略：按钮置灰直到结束；结束后强制 fresh 拉 status，开关与徽标一律按真实结果刷新
     var ab=document.getElementById("applyAllBtn");
     if(!taskBegin(ab||el,"一键应用"))return;
-    if(ab){ ab.disabled=true; ab.textContent="正在应用全部功能…"; }
+    if(ab){ ab.disabled=true; ab.textContent="正在应用 10 项常用…"; }
     busyOn("正在应用…");
-    execBg(CLI+"applyall",{timeout:240000,poll:900}).then(function(){
-      return refresh(true).then(function(){ toast(verdictText()); });
+    var _amDone=false,_amWd=null;
+    function _amFin(){
+      if(_amDone)return; _amDone=true;
+      if(_amWd)clearTimeout(_amWd);
+      busyOff(); taskEnd();
+      var b2=document.getElementById("applyAllBtn");
+      if(b2){b2.disabled=false;b2.innerHTML=IC.play+" 一键应用（10 项常用）";}
+    }
+    _amWd=setTimeout(function(){
+      if(_amDone)return;
+      toast("一键应用没有在 3 分钟内结束，已结束本次操作；可刷新后看日志");
+      _amFin(); try{refresh(true);}catch(e){}
+    },185000);
+    execBg(CLI+"applyall",{timeout:180000,poll:900}).then(function(){
+      /* 强制重绘：签名清空 + 允许重绘，否则"内容没变"的判断会把这次结果跳过去 */
+      _lastSig=""; _suppressRender=false;
+      return refresh(true).then(function(){ _lastSig=""; paintCards(); toast(verdictText()); });
     }).catch(function(e){
       var m=String((e&&(e.text||e.message))||"").trim().split("\n").pop()||"";
       if(m.indexOf("busy:claim")===0){toast("受理锁被占用，本次未执行（可稍后重试）");return refresh(true);}
       if(m.indexOf("busy")===0){toast("已有操作在进行（"+m.replace(/^busy:?/,"")+"），本次未执行");return refresh(true);}
       // 退出码 3 = 有未确认项（不是失败）：按四态计数如实报，不显示内部标记 unsure:N
       if(m.indexOf("unsure:")===0){return refresh(true).then(function(){ toast(verdictText()); });}
-      var names={sf:"屏幕刷新率",smart:"智能刷新率",game:"游戏满帧",cool:"游戏降温",walt:"CPU 升降频",services:"后台服务",debloat:"性能组件",dex:"后台编译限速",logs:"日志降噪",keep:"消息白名单"};
+      var names={sf:"屏幕刷新率",smart:"系统调帧行为",game:"游戏满帧",cool:"游戏降温",walt:"CPU 升降频反应",services:"精简后台服务",debloat:"精简性能组件",dex:"后台编译限速",logs:"日志降噪",keep:"消息白名单"};
       var f=m.replace(/^failed:/,"").trim().split(/\s+/).filter(Boolean).map(function(k){return names[k]||k;}).join("、");
       // 失败也要把五项计数说清楚，并按服务端真实结果刷新
       return refresh(true).then(function(){
         toast((f?("应用失败："+f+"；"):"应用失败；")+verdictText());
       });
-    }).then(function(){ busyOff(); taskEnd(); var b2=document.getElementById("applyAllBtn"); if(b2){b2.disabled=false;b2.innerHTML=IC.play+" 一键应用（全部功能）";} });
+    }).then(_amFin,_amFin);
   }
   else if(act==="restoreall"){
     if(restoreBusy){toast("一键还原正在进行，请稍候");return;}
     if(el._armed){el._armed=false;el.textContent="一键还原全部改动";restoreStart();}
     else{el._armed=true;el.textContent="再次点击确认还原";setTimeout(function(){el._armed=false;el.textContent="一键还原全部改动";},3000);}
   }
-  else if(act==="opunlock"){
+  else if(act==="opunlock"||act==="restorestop"){
+    var _base=(act==="restorestop")?"停止还原（结束正在跑的还原任务）":"任务一直卡在「执行中」时，释放操作锁";
     if(el._armed){
-      el._armed=false;el.textContent="任务一直卡在「执行中」时，释放操作锁";
-      busyOn("正在释放…");
-      exec(CLI+"oplock clear",10000).then(function(o){
-        busyOff();
-        toast(/killed/.test(o)?"已结束卡住的进程并释放锁":"已清掉残留锁记录");
+      el._armed=false;el.textContent=_base;
+      /* 这条路径必须能解开卡住的还原：先停本地轮询与任务标记，
+         再让后端结束执行体、清任务记录、放锁；不受任何"正在运行"判定拦截。 */
+      clearTimeout(_restorePollTimer);
+      restoreBusy=0;restoreBtn(false);
+      busyOn(act==="restorestop"?"正在结束还原任务…":"正在释放…");
+      exec(CLI+"oplock clear",20000).then(function(o){
+        busyOff();taskEnd();
+        var t=String(o||"").trim();
+        if(t.indexOf("locked")===0)toast("锁仍被占用，请重启一次管理器后再试");
+        else if(/^purged:/.test(t)&&t.replace(/^purged:/,"")!=="none"&&t.replace(/^purged:/,"")!=="0")toast(act==="restorestop"?"已结束还原任务并释放锁":"已结束卡住的进程并释放锁");
+        else toast("已释放操作锁");
         refresh(1);
-      }).catch(function(){busyOff();toast("释放失败，可重启一次");});
+      }).catch(function(){busyOff();taskEnd();toast("释放失败，可重启一次管理器再试");});
     }else{
-      el._armed=true;el.textContent="再次点击确认（会结束正在跑的任务）";
-      setTimeout(function(){el._armed=false;el.textContent="任务一直卡在「执行中」时，释放操作锁";},3000);
+      el._armed=true;el.textContent=(act==="restorestop")?"再次点击确认（会立即结束还原）":"再次点击确认（会结束正在跑的任务）";
+      setTimeout(function(){el._armed=false;el.textContent=_base;},3000);
     }
   }
   else if(act==="upcheck"){
@@ -2504,7 +3596,7 @@ document.addEventListener("click",function(e){
     renderPickList();
   }
   else if(act==="pickall"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     var _sel=pickList();
     var _rows=pickListApps().filter(function(r){return _sel.indexOf(r.pkg)<0;});
     if(!_rows.length){toast("没有可加入的候选");return;}
@@ -2533,7 +3625,7 @@ document.addEventListener("click",function(e){
   }
   else if(act==="capspkg"){
     // 成功时 caps_pkg 的 stdout 就是生成文件的完整路径，直接回显
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     busyOn("导出中…");
     execTask(CLI+"capspkg",{}).then(function(o){
       var _p=String(o||"").trim().split("\n").pop();
@@ -2542,7 +3634,7 @@ document.addEventListener("click",function(e){
       .then(function(){busyOff();});
   }
   else if(act==="capsrescan"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     busyOn("重新探测…");
     execTask(CLI+"capsrescan",{}).then(function(o){
       var _s=String(o||"").trim().split("\n").pop();
@@ -2570,7 +3662,7 @@ document.addEventListener("click",function(e){
     run(CLI+'set LOG_TAGS "'+tags+'" && '+CLI+"set LOGD_SIZE "+size,"日志策略已应用");
   }
   else if(act==="logscan"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     busyOn("正在扫描刷屏的日志…");
     exec(CLI+"logtags",15000).then(function(o){
       var arr=String(o||"").trim().split("\n").map(function(l){return (l.split(/\s+/)[0]||"").trim();}).filter(Boolean);
@@ -2580,7 +3672,7 @@ document.addEventListener("click",function(e){
     }).catch(function(e){toast("扫描失败："+(e&&e.message?e.message:"未知错误"));}).then(function(){busyOff();});
   }
   else if(act==="sfapply"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     var ssel=document.getElementById("sfRateSel");
     var srate=ssel?ssel.value:"auto";
     run(CLI+'set SF_RATE '+srate+' && '+CLI+"apply sf","刷新率策略已应用");
@@ -2603,12 +3695,12 @@ document.addEventListener("click",function(e){
     busyOn("保存阈值…");
     execTask(CLI+"set TEMP_ALERT "+av,{timeout:60000}).then(function(){
       if(CP){CP.limit=+av;cpComputeAlert();cpUpdateAlertDom();cpUpdateVisibleTemps(false);}
-      toast("温度提醒温度已设为 "+av+"°C");
+      toast("高温提醒已设为 "+av+" °C");
     }).catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
       .then(function(){busyOff();});
   }
   else if(act==="cfapply"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     var nowC=Date.now();
     if(nowC-cpLastApply<700){toast("操作过快，请稍候");return;}
     var cp=String(el.getAttribute("data-p")||"");
@@ -2623,7 +3715,7 @@ document.addEventListener("click",function(e){
       .then(function(){busyOff();cpRefreshNow();});
   }
   else if(act==="cfverify"){
-    if(busy){toast("上一个操作还在执行，请稍候");return;}
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
     var nowV=Date.now();
     if(nowV-cpLastApply<700){toast("操作过快，请稍候");return;}
     cpLastApply=nowV;cpPause(700);
@@ -2642,8 +3734,22 @@ document.addEventListener("click",function(e){
       .catch(function(e){toast("失败："+(e&&e.message?e.message:"未知错误"));})
       .then(function(){busyOff();cpRefreshNow();});
   }
-  else if(act==="daemonrestart"){run(CLI+"daemon restart","后台服务已重启");}
-  else if(act==="watchdogrestart"){run(CLI+"watchdog restart","自动守护已重启");}
+  else if(act==="daemonrestart"||act==="watchdogrestart"){
+    var _lab=(act==="daemonrestart")?"后台服务":"自动守护";
+    busyOn("正在重启"+_lab+"…");
+    exec(CLI+(act==="daemonrestart"?"daemon restart":"watchdog restart"),25000).then(function(o){
+      busyOff();
+      var t=String(o||"").trim();
+      if(/failed|失败/.test(t))toast(_lab+"没能起来："+t.replace(/^failed:?/,""));
+      else if(/started|running/.test(t))toast(_lab+"已启动");
+      else toast(_lab+"已发出启动请求，下方进程状态以刷新结果为准");
+      refresh(1);
+    }).catch(function(e){
+      busyOff();
+      toast(_lab+"重启失败："+(errText(e)||"未知错误"));
+      refresh(1);
+    });
+  }
 });
 document.addEventListener("change",function(e){
   var el=e.target;
@@ -2689,14 +3795,54 @@ document.addEventListener("change",function(e){
     }).then(function(){tmBusy=0;busyOff();cpRefreshNow();});
   }
   else if(el.type==="checkbox"&&el.getAttribute("data-act")==="toggle"){
-    run(CLI+"set "+el.getAttribute("data-key")+" "+(el.checked?1:0),null,{verdict:true});
+    var _tk=el.getAttribute("data-key"), _tv=el.checked?1:0;
+    /* 开关先如实反映用户的操作：点下去就停在目标位置，写失败再用 onFail 拨回来 */
+    if(busy||_running){el.checked=!_tv;toast("上一步还在确认结果，稍等一下再点");return;}
+    swLoading(_tk,true);
+    run(CLI+"set "+_tk+" "+_tv,null,{label:"功能开关",silent:true,el:el,poll:220,noRefresh:true,
+      after:function(){
+        /* 配置已经写进去了：开关就是配置，先把开关落地、立刻重画，不让用户等状态采集 */
+        optimisticToggle(_tk,!!_tv);
+        /* 效果（徽标）由后台核对，不等它：核对完不一致再整轮重采纠正 */
+        verifySoon(_tk,!!_tv);
+        return null;
+      },
+      okMsg:function(){ return (tgtName(_tk)+(_tv?"已打开":"已关闭")); },
+      onFail:function(){el.checked=!_tv;},
+      spin:function(){swLoading(_tk,false);}});
+  }else if(el.type==="checkbox"&&el.getAttribute("data-act")==="smartone"){
+    var _sk=el.getAttribute("data-k")||"";
+    if(!_sk)return;
+    var _st=el.checked?1:0;
+    if(busy||_running){el.checked=!_st;toast("上一步还在确认结果，稍等一下再点");return;}
+    swLoading("smart_"+_sk,true);
+    run(CLI+"smartone "+_sk,null,{label:"帧率防护",silent:true,el:el,poll:220,noRefresh:true,
+      after:function(){
+        smartSet(_sk,!!_st);
+        smartVerifySoon(_sk,!!_st);
+        return null;
+      },
+      okMsg:function(){ return smartFb(_sk,!!_st); },
+      onFail:function(){el.checked=!_st;},
+      spin:function(){swLoading("smart_"+_sk,false);}});
   }else if(el.type==="checkbox"&&el.getAttribute("data-act")==="setbool"){
     var sbk=el.getAttribute("data-key")||"";
     if(!el.checked&&(sbk==="F_DEBLOAT"||sbk==="F_SERVICES")){
       /* 关闭精简 = 撤销：结果只信后端 restore:<code> 标记，不用本地配置冒充已恢复 */
       runRestore(CLI+"set "+sbk+" 0",sbk==="F_DEBLOAT"?"精简性能组件":"精简后台服务","close");
     }else{
-      run(CLI+"set "+sbk+" "+(el.checked?1:0),null,{verdict:true});
+      var _sv=el.checked?1:0;
+      if(busy||_running){el.checked=!_sv;toast("上一步还在确认结果，稍等一下再点");return;}
+      swLoading(sbk,true);
+      run(CLI+"set "+sbk+" "+_sv,null,{label:"功能开关",silent:true,el:el,poll:220,noRefresh:true,
+        after:function(){
+          optimisticToggle(sbk,!!_sv);
+          verifySoon(sbk,!!_sv);
+          return null;
+        },
+        okMsg:function(){ return (tgtName(sbk)+(_sv?"已打开":"已关闭")); },
+        onFail:function(){el.checked=!_sv;},
+        spin:function(){swLoading(sbk,false);}});
     }
   }else if(el.type==="range"){
     run(CLI+"set "+el.getAttribute("data-key")+" "+el.value,null,{verdict:true});
@@ -2720,7 +3866,9 @@ document.addEventListener("input",function(e){
   if(el.id==="pkSearch"){PICKER.query=el.value;PICK_LIMIT=80;renderPickList();return;}
   if(el.type==="range"){
     var out=document.getElementById(el.getAttribute("data-out"));
-    if(out){var k=el.getAttribute("data-key");out.textContent=el.value+(k==="WALT_UP"||k==="WALT_DOWN"?" µs":(k==="DEX_UCLAMP"?"%":""));}
+    if(out){var k=el.getAttribute("data-key");
+      if(k==="WALT_UP"||k==="WALT_DOWN")out.textContent=(parseInt(el.value,10)/1000)+" ms";
+      else out.textContent=el.value+(k==="DEX_UCLAMP"?"%":"");}
   }
 });
 try{ if(window.ksu&&ksu.fullScreen)ksu.fullScreen(true); }catch(e){}
@@ -2800,10 +3948,38 @@ function openUnSheet(){
     document.body.appendChild(m);
   }
   m.innerHTML='<div class="sheet nt"><div class="nth" style="border-left:4px solid #ef4444;padding-left:12px;margin-left:18px">卸载模块</div>'
-   +'<div class="ntb">会按这个顺序执行：\n1. 先把本模块改过的系统设置、停用的组件全部还原，并逐项回读核对；\n2. 只有「失败 0、待确认 0」才继续，否则中止，模块保持安装；\n3. 通过后停掉后台进程，写入卸载标记。\n\n弹层里会实时标出当前在哪一步：正在还原 → 正在卸载 → 卸载完成（可重启）；中止或失败也会直接写明。\n\n写入标记后需要重启，模块目录才会被系统真正删除；重启请你自己操作。</div>'
+   +'<div class="ntb">会按这个顺序执行：\n1. 统计快照，逐项把本模块改过的系统设置、停用的组件写回原值，每一项都回读核对；\n2. 只有「失败 0、待确认 0」才继续，否则中止，模块保持安装；\n3. 兜底清偿：不依赖快照再查一遍，被禁用的组件按清单启用、日志静默 tag 清掉、探针键删掉；\n4. 通过后停掉全部后台进程，写入卸载标记。\n\n弹层里会实时标出当前在哪一步：正在还原 → 兜底清偿 → 正在卸载 → 卸载完成（可重启）；中止或失败也会直接写明。\n\n刷新率不额外硬清：有快照按快照还，没快照还原阶段已交还系统默认。写入标记后需要重启，模块目录才会被系统真正删除；重启请你自己操作。</div>'
    +'<div class="row" style="padding:0 18px 10px"><button class="btn small ghost" data-act="unclose">取消</button>'
    +'<button class="btn small danger" data-act="undo" style="margin-left:auto">先还原再卸载</button></div></div>';
   m.classList.add('on');
+}
+/* 操作记录弹层：打开期间每 2.5 秒自动重读，新记录不用收起再展开 */
+var LOGOPEN=0,LOG_TIMER=0;
+function openLogSheet(){
+  var m=document.getElementById('lgMask');
+  if(!m){
+    m=document.createElement('div');m.id='lgMask';m.className='selmask';
+    m.addEventListener('click',function(e){if(e.target===m)closeLogSheet();});
+    document.body.appendChild(m);
+  }
+  m.innerHTML='<div class="sheet nt"><div class="nth" style="border-left:4px solid var(--accent);padding-left:12px;margin-left:18px">操作记录</div>'
+    +'<div class="ntb" style="padding-bottom:8px">'
+    +'<pre id="logPre" style="margin:0;padding:10px 12px;border-radius:14px;background:var(--gray-soft);font:11.5px/1.7 ui-monospace,Menlo,Consolas,monospace;color:var(--text2);white-space:pre-wrap;word-break:break-all;max-height:52vh;overflow:auto">'
+    +(LASTLOG?termHtml(LASTLOG):'<span class="tp">&gt;</span> <span class="tt">读取中…</span>')+'</pre>'
+    +'<div class="note" style="margin-top:8px">打开期间每 2.5 秒自动刷新，最多保留 80 条。</div>'
+    +'</div>'
+    +'<div class="row" style="padding:0 18px 10px"><button class="btn small ghost" data-act="oplogclose" style="margin-left:auto">关闭</button></div></div>';
+  m.classList.add('on');
+  LOGOPEN=1; loadLog();
+  if(LOG_TIMER)clearInterval(LOG_TIMER);
+  LOG_TIMER=setInterval(function(){
+    if(!LOGOPEN){clearInterval(LOG_TIMER);LOG_TIMER=0;return;}
+    loadLog();
+  },2500);
+}
+function closeLogSheet(){
+  var m=document.getElementById('lgMask');if(m)m.classList.remove('on');
+  LOGOPEN=0;if(LOG_TIMER){clearInterval(LOG_TIMER);LOG_TIMER=0;}
 }
 function openNoticeSheet(){
   var no=noticeData(),txt=no.txt,lv=no.lv,items=no.items,ver=no.ver,lead=no.lead;
@@ -2829,7 +4005,24 @@ function pullNotice(){
   var n=(S&&S.notice)||{};
   if(n&&n.text&&view==="overview")render();
 }
+/* 退出面板再进来时，先用上次成功的状态把整页画出来，再去后台对齐真实值：
+   否则进模块要先对着空白等一次桥接，用户感受就是"点进去卡住"。 */
+try{
+  if(!S){
+    var _sc=localStorage.getItem("apS");
+    if(_sc){
+      var _o=JSON.parse(_sc);
+      /* 只认「同版本 + 非占位」的缓存：跨版本复用会把旧版本号、旧开关状态搬到新页面上，
+         用户看到的就是「模块已是 V2.0.34-x，标题还写着 V2.0.0」。 */
+      var _wv=document.getElementById("wVer");
+      var _cur=_wv?String(_wv.textContent||"").trim():"";
+      var _cv="V"+String((_o&&_o.ver)||"").replace(/^v/i,"");
+      if(_o&&!_o.build&&(!_cur||_cv===_cur))S=_o;
+    }
+  }
+}catch(eSC){S=S||null;}
 function bootFirstPaint(){
+  if(S){try{render();}catch(eBR){}}
   requestAnimationFrame(function(){
     requestAnimationFrame(function(){
       setTimeout(function(){
@@ -2845,15 +4038,93 @@ else window.addEventListener("load",bootFirstPaint,{once:true});
 ["touchstart","pointerdown","scroll"].forEach(function(ev){
   document.addEventListener(ev,function(){_lastAct=Date.now();},{passive:true});
 });
+/* 功能状态自动对齐：面板在前台时每 5 秒取一次状态。
+   status.sh 现在只 cat 现成结果文件（几十毫秒），守护进程在面板活跃期间每 3 秒刷新它，
+   所以这里不需要点刷新也能拿到接近实时的功能状态。 */
+/* 实时状态读秒：守护进程每秒写 /data/adb/Alone_panel/live.out，
+   面板每秒 cat 一次（不启动 cli/status、不重建 DOM），所以数字每秒跳一次而页面不卡。 */
+var LIVE_OUT="/data/adb/Alone_panel/live.out";
+function sfGmNum(){
+  try{
+    var g=parseInt((S.sf&&S.sf.game_max)||0,10);
+    if(g>0)return g;
+    var m=String((S.sf&&S.sf.max)||"").match(/[0-9]+/g);
+    if(m&&m.length)return parseInt(m[m.length-1],10);
+    var r=((S.sf&&S.sf.rates)||[]).map(Number).filter(function(x){return x>0;});
+    return r.length?Math.max.apply(null,r):120;
+  }catch(e){return 120;}
+}
+/* 统一更新一个数值格：tile（容器配色）、stat（值是 .value）、kv 行（值是 b）三种结构都认 */
+function setTile(id,txt,cls){
+  var el=document.querySelector('[data-tile="'+id+'"]');
+  if(!el)return;
+  var v=el.querySelector(".tv")||el.querySelector(".value")||el.querySelector("b");
+  if(v&&v.textContent!==txt)v.textContent=txt;
+  if(cls!==undefined&&cls!==null){
+    if(el.classList.contains("tile")){var w="tile "+cls;if(el.className!==w)el.className=w;}
+    else if(v&&v.classList.contains("value")){var w2="value "+cls;if(v.className!==w2)v.className=w2;}
+  }
+  el.setAttribute("title",txt);
+}
+function liveTick(){
+  if(document.visibilityState!=="visible"||!S)return;
+  if(view!=="overview"&&view!=="perf"&&view!=="debug")return;
+  if(Date.now()-_lastAct<400)return;      // 正在操作时让路，不抢桥接
+  readText(LIVE_OUT,1500).then(function(o){
+    var j;try{j=JSON.parse(o);}catch(e){return;}
+    if(!j||!j.ts)return;
+    var pc=parseFloat(j.psi_cpu||0),pm=parseFloat(j.psi_mem||0),pi=parseFloat(j.psi_io||0);
+    var cf=parseFloat(j.cpu||0),r=parseFloat(j.rate||0);
+    if(view==="overview"){
+      setTile("t_psi_cpu",pc.toFixed(1)+"%",psiCls(pc));
+      setTile("t_cpu_full",cf.toFixed(1)+"%",psiCls(cf));
+      var mp=parseFloat(j.mempct||0);
+      if(j.mempct!=null&&j.mempct!=="")setTile("t_mem",mp.toFixed(1)+"%",memCls(mp));
+      var cb2=parseFloat(j.cur_big||0),cm2=parseFloat(j.cur_mid||0);
+      var eMid=document.getElementById("t_cf_mid"),eBig=document.getElementById("t_cf_big");
+      if(eMid&&cm2>0){var tm=ghzTxt(cm2).replace(" GHz","");if(eMid.textContent!==tm)eMid.textContent=tm;}
+      if(eBig&&cb2>0){var tb=ghzTxt(cb2).replace(" GHz","");if(eBig.textContent!==tb)eBig.textContent=tb;}
+      if(parseFloat(j.temp||0)>0)setTile("t_temp2",(parseFloat(j.temp)/1000).toFixed(1)+" °C",tempCls(j.temp));
+      var btc=parseFloat(j.btemp||0)/10;
+      if(btc>0)setTile("t_bat",btc.toFixed(1)+" °C",batCls(btc));
+      var pwt=parseFloat(j.pw||0)/1000;
+      if(pwt>0)setTile("t_pw",pwt.toFixed(2)+" W",pwCls(pwt));
+      var rr=parseFloat(j.rr||0), useR=rr>0?rr:r;
+      setTile("t_rate",useR?Math.round(useR)+" Hz":"—",useR>=119?"ok":"");
+      /* 同步进内存状态：否则下一次整页重绘会把格子打回旧值（每秒跳一下又跳回去） */
+      S.psi=Object.assign({},S.psi||{},{cpu_some:pc,mem_some:pm,io_some:pi,cpu_full:cf});
+      S.live=j;
+      if(j.fg)S.game=Object.assign({},S.game||{},{fg:j.fg});
+    }else if(view==="perf"){
+      /* 性能页：温度、双簇上限、当前刷新率也按秒跳 */
+      var tp=parseFloat(j.temp||0);
+      if(tp>0)setTile("t_temp",(tp/1000).toFixed(1)+" °C","");
+      if(j.max_big)setTile("t_max_big",ghzTxt(j.max_big),"");
+      if(j.max_mid)setTile("t_max_mid",ghzTxt(j.max_mid),"");
+      var rr2=parseFloat(j.rr||0), useR2=rr2>0?rr2:r;
+      if(useR2)setTile("t_rate2",Math.round(useR2)+" Hz",useR2>=119?"good":"");
+      if(useR2)setTile("t_game_rate",Math.round(useR2)+" Hz",useR2>=sfGmNum()-1?"good":"bad");
+    }else if(view==="debug"){
+      /* 调试页「最近一次响应」：本地用心跳时间戳算，所以每秒都在跳 */
+      var hb=parseInt(j.hb,10);
+      if(hb>0){
+        var dts=Math.max(0,Math.round((j.ts||0)-hb));
+        setTile("t_hb",dts+" 秒前","");
+      }
+    }
+  }).catch(function(){});
+}
+setInterval(liveTick,1000);
 setInterval(function(){
-  // 面板处于前台时才刷新，默认 120 秒；后台/息屏不生成状态
   if(document.visibilityState!=="visible")return;
   if(view==="cpu"||view==="picker")return;
-  if(Date.now()-_lastAct<8000)return;   // 刚操作过：这一轮跳过，等下一轮
+  if(busy)return;
+  if(_running)return;                      // 有任务在跑：它的结果会让任务自己刷新
+  if(Date.now()-_lastAct<1200)return;      // 用户正在操作：这一轮让路
   var a=document.activeElement;
   if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return;
-  if(!busy)refresh();
-},120000);
+  refresh(false,true);
+},5000);
 // 每 10 分钟后台检查一次更新（不阻塞界面）
 setInterval(function(){
   if(document.visibilityState!=="visible"||busy)return;

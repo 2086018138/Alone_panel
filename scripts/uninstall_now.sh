@@ -33,10 +33,10 @@ live(){ printf '%s\n' "$*" >> "$LIVE" 2>/dev/null; }
 PHASE=$BASE/uninstall.phase
 phase(){ printf '__PHASE__ %s %s\n' "$1" "$2" > "$PHASE.tmp" 2>/dev/null && mv -f "$PHASE.tmp" "$PHASE" 2>/dev/null; }
 cn(){ case "$1" in
-  sf) echo "屏幕刷新率";; smart) echo "智能刷新率";; game) echo "游戏满帧";;
-  cool) echo "游戏温控";; walt) echo "CPU 升降频";; services) echo "后台服务";;
-  debloat) echo "性能组件";; dex) echo "后台编译限速";; logs) echo "日志降噪";;
-  keep) echo "消息白名单";; cpufreq) echo "CPU 频率";; blur) echo "合成省电";; preload) echo "触摸预启动";;
+  sf) echo "屏幕刷新率";; smart) echo "帧率防护";; game) echo "游戏满帧";;
+  cool) echo "游戏降温";; walt) echo "CPU 升降频反应";; services) echo "精简后台服务";;
+  debloat) echo "精简性能组件";; dex) echo "后台编译限速";; logs) echo "日志降噪";;
+  keep) echo "后台保活";; cpufreq) echo "CPU 频率";; blur) echo "合成省电";; preload) echo "触摸预启动";;
   *) echo "$1";; esac; }
 sym(){ case "$1" in ok) echo "✔";; skip) echo "–";; unverified) echo "?";; fail) echo "✖";; *) echo "·";; esac; }
 emit(){ # 把 restore.result.log 的新行翻译成人话
@@ -56,7 +56,7 @@ if [ -f "$MODDIR/remove" ]; then
   exit 0
 fi
 phase restore "正在还原：统计快照并逐项回读核对"
-live "» 第 1/3 步 · 统计快照"
+live "» 第 1/4 步 · 统计快照"
 _n=0
 for _f in "$BASE"/snap/*.kv; do
   [ -f "$_f" ] || continue
@@ -64,9 +64,9 @@ for _f in "$BASE"/snap/*.kv; do
 done
 live "» 快照共 ${_n} 条记录（为空说明本来没改过东西，属正常）"
 
-live "» 第 2/3 步 · 逐项还原并回读核对（settings/pm/appops 此刻可写）"
+live "» 第 2/4 步 · 逐项还原并回读核对（settings/pm/appops 此刻可写）"
 live "» 实际执行：sh scripts/cli.sh restore all --sync --no-daemon"
-phase restore "正在还原：第 2/3 步，逐项写入并回读核对"
+phase restore "正在还原：第 2/4 步，逐项写入并回读核对"
 sh "$MODDIR/scripts/cli.sh" restore all --sync --no-daemon >/dev/null 2>&1 &
 _rpid=$!
 _off=0
@@ -119,7 +119,71 @@ if [ "$_rc" != 0 ] || [ "$_fail" -gt 0 ] || [ "$_uns" -gt 0 ]; then
 fi
 
 live "✔ 还原全部通过：确认 ${_ok} 项，跳过 ${_skip} 项，待确认 0，失败 0"
-live "» 第 3/3 步 · 停止后台进程并写入卸载标记"
+live "» 跳过的项里若有 ro. / vendor. 属性：模块改的是运行时值，重启后由系统按分区配置自动恢复原值，不需要额外处理"
+
+# ---- 第 3 步：兜底清偿 ----------------------------------------------
+# 还原是「按快照逐项写回」。快照缺失（早期版本没记、被剪空）或行被跳过时，
+# 系统里仍会留着模块留下的痕迹：被禁用的组件、被静默的日志 tag、探测用的键。
+# 这些不依赖快照也能按配置清单和系统真值清掉，所以单独一步做，做过才算卸载完。
+# 刷新率不在这里再动：有快照按快照还原，无快照 restore 已调 rst_sf_release 交还系统默认，
+# 两步都覆盖了；这里再无条件 delete 只会把用户自己的档位也抹掉。
+# 清单在 config.conf 里：这里必须先把配置读进当前进程，否则 DEBLOAT_PKGS /
+# SERVICES_PKGS / LOG_TAGS 只是 util.sh 里那份默认文本，会把用户自己加过的组件漏掉。
+load_conf >/dev/null 2>&1
+live "» 第 3/4 步 · 兜底清偿（按清单与系统真值，不依赖快照）"
+phase cleanup "正在兜底清偿：组件、日志 tag、探针"
+_warn=0
+_dl=$(pm list packages -d 2>/dev/null)
+_en=0
+for _p in $DEBLOAT_PKGS $SERVICES_PKGS; do
+  case "$_dl" in
+    *"package:$_p"*)
+      pm enable "$_p" >/dev/null 2>&1
+      case "$(pm list packages -e 2>/dev/null)" in
+        *"package:$_p"*) live "✔ 组件已启用 · $_p"; _en=$((_en + 1)) ;;
+        *) live "✖ 组件仍被禁用 · $_p"; _warn=$((_warn + 1)) ;;
+      esac ;;
+  esac
+done
+[ "$_en" -gt 0 ] || live "– 没有被禁用的组件残留"
+_tg=0
+for _t in $LOG_TAGS; do
+  _k="persist.log.tag.$_t"
+  # 内存态与持久化存储都要看：只清内存的话，值会随下一次开机复活
+  if [ -n "$(getprop "$_k" 2>/dev/null)" ] || [ -n "$(persist_read "$_k" 2>/dev/null)" ]; then
+    prop_delete "$_k"
+    if prop_deleted "$_k"; then
+      _tg=$((_tg + 1))
+    else
+      live "✖ 日志静默 tag 未清干净 · $_t"; _warn=$((_warn + 1))
+    fi
+  fi
+done
+[ "$_tg" -gt 0 ] && live "✔ 已清除 ${_tg} 个日志静默 tag（属性与持久化存储）"
+_pr2=0
+for _ns in system secure global; do
+  for _k in alone_undo_probe alone_boot_probe; do
+    _v=$(settings get "$_ns" "$_k" 2>/dev/null)
+    case "$_v" in
+      ''|null) ;;
+      *)
+        settings delete "$_ns" "$_k" >/dev/null 2>&1
+        _v2=$(settings get "$_ns" "$_k" 2>/dev/null)
+        case "$_v2" in
+          ''|null) _pr2=$((_pr2 + 1)) ;;
+          *) live "✖ 探针键未清掉 · ${_ns}:${_k}"; _warn=$((_warn + 1)) ;;
+        esac ;;
+    esac
+  done
+done
+[ "$_pr2" -gt 0 ] && live "✔ 已清除 ${_pr2} 个探针键（system/secure/global）"
+if [ "$_warn" -gt 0 ]; then
+  live "! 兜底清偿有 ${_warn} 项没清干净：卸载继续，重启后请按结尾给出的命令再清一遍"
+else
+  live "✔ 兜底清偿完成：没有残留"
+fi
+
+live "» 第 4/4 步 · 停止后台进程并写入卸载标记"
 phase uninstall "正在卸载：停止后台进程并写入卸载标记"
 for s in daemon.sh watchdog.sh cpulock.sh; do
   if "$BB" pkill -9 -f "modules/Alone_panel.*$s" 2>/dev/null; then
@@ -135,7 +199,10 @@ live "– 已清理 update / disable 标记"
 if : > "$MODDIR/remove" 2>/dev/null; then
   live "✔ 已写入卸载标记 /data/adb/modules/Alone_panel/remove"
   live "» 重启后模块目录由系统删除；重启由你自己操作，面板不会代劳"
-  live "» 数据目录 /data/adb/Alone_panel 保留，要彻底清理可手动 rm -rf"
+  # 数据目录这里不删：面板的实时日志就写在 $BASE/uninstall.live 里，删了弹层就空白。
+  # 重启后模块目录已被系统删掉，再执行这一条就把剩下的痕迹全部清空（等同清理包的做法）。
+  live "» 数据目录 /data/adb/Alone_panel 保留，只为让你看完这份日志"
+  live "» 重启之后想一点不留，执行：rm -rf /data/adb/Alone_panel /data/adb/alone_undo /data/adb/Alone_panel_uninstall.log"
   phase done "卸载完成：重启后模块目录被系统删除（系统改动已还原）"
   log_trim "$LIVE" 2>/dev/null
   live "__END__ 完成"

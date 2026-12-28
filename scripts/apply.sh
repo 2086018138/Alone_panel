@@ -281,20 +281,8 @@ ap_item(){ # feature kind key expected write_rc [detail]
 
 # 把系统"自动把帧率降下来"的几道闸关掉：静止降帧、触摸 idle 自动模式、最高帧自动切换、HAL 自刷新。
 # 只锁档（或进游戏）时才调用；auto 日常保持系统自适应，避免不动屏幕也顶高刷。
-# 降帧闸统一开关：锁档/进游戏 → 全部关掉（不动画面也不许降帧）；自适应 → 按快照还原。
-# 只读属性（ro.*）只能靠 resetprop 强改：这台机没有 resetprop 时按「无适用项」跳过，
-# 不当失败——否则整次应用会被判 fail 并把刷新率档位回滚，等于锁档白设。
-# 格式 key:value，persist.* 用 setprop，其余走 resetprop。
-SF_GATE_OFF='persist.vendor.disable_idle_fps:true
-ro.vendor.mi_sf.enable_tp_idle_automode:false
-ro.vendor.mi_sf.enable_automode_for_maxfps_setting:false
-ro.vendor.mi_sf.support_automode_for_normalfps:false
-vendor.display.enable_hal_self_refresh:0
-vendor.display.enable_idle_content_fps_hint:0
-ro.surface_flinger.use_content_detection_for_refresh_rate:false
-vendor.display.enable_optimal_refresh_rate:0
-vendor.display.enable_dpps_dynamic_fps:0
-ro.vendor.fps.switch.default:false'
+# 降帧闸的两张表（SF_GATE_OFF / SF_GATE_ON）已移到 util.sh 共享：
+# 单项关闭与卸载兜底也要用它们，写在 apply.sh 里只有应用路径能用。
 
 sf_prop_write(){ # key value
   case "$1" in
@@ -334,6 +322,33 @@ sf_idle_gate(){ # 1=关掉降帧闸(锁档/游戏) 0=按快照还原(自适应)
   done
   log "apply sf: idle gate $([ "$1" = 1 ] && echo off/pinned || echo restored)"
 }
+# 日常刷新率没开（F_SF=0）但游戏锁帧开过：退出游戏时把 peak 按快照还原，
+# 不写日常档位值，避免"没开的功能反而改了系统设置"
+sf_peak_restore(){
+  local v k
+  v=$(grep -F "$(printf 'sf\tsetting_sys\tpeak_refresh_rate\t')" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
+  if [ -n "$v" ]; then
+    if [ "$v" = null ]; then
+      settings delete system peak_refresh_rate >/dev/null 2>&1
+    else
+      settings put system peak_refresh_rate "$v" >/dev/null 2>&1
+    fi
+    log "apply sf: restored peak_refresh_rate -> ${v} (daily sf off)"
+  fi
+  # 游戏内改写过的 secure 两项也要还原，否则会一直停在游戏刷新率
+  for k in user_refresh_rate miui_refresh_rate; do
+    v=$(grep -F "$(printf 'sf\tsetting_sec\t%s\t' "$k")" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
+    [ -n "$v" ] || continue
+    if [ "$v" = null ]; then
+      settings delete secure "$k" >/dev/null 2>&1
+    else
+      settings put secure "$k" "$v" >/dev/null 2>&1
+    fi
+    log "apply sf: restored $k -> ${v} (daily sf off)"
+  done
+  return 0
+}
+
 apply_sf(){
   local res w h pr mn pl ur mr tl pref snapv cur gm rate peak
   AP_ACC=2
@@ -365,13 +380,34 @@ apply_sf(){
   snap_add sf displaymode pref "$pref"
   snap_add sf setting_sys thermal_limit_refresh_rate "$tl"
   if [ "$(in_game)" = 1 ]; then
-    # 游戏内只写 MIUI 的「场景 fps 通道」plugin_refresh_rate=<设备最高刷新率>，
-    # 实测 sgamece 不闪退、不 relaunch。绝不写 min_refresh_rate，也不调
-    # set-user-preferred-display-mode：那会触发显示模式/密度切换 → Activity
-    # relaunch → Unity 的 onDestroy killProcess 闪退。
-    settings put system plugin_refresh_rate "$gm" >/dev/null 2>&1
-    ap_item sf setting_sys plugin_refresh_rate "$gm" $?
-    ap_acc $?
+    # 真机实测（小米15 Ultra / HyperOS 4）：游戏内写 plugin_refresh_rate=最高档 会让
+    # MIUI 游戏场景把显示层钉在 90（前台一直 90、退后台才闪一下 120）。用户手动只写
+    # peak + secure 两项时游戏内可以直接到 120，所以游戏分支现在完全不碰 plugin：
+    # 保持系统原值（通常 -1），只抬上限和落点。也不写 min_refresh_rate、不调
+    # set-user-preferred-display-mode（会触发显示模式/密度切换 → Activity relaunch
+    # → Unity 的 onDestroy killProcess 闪退）。
+    # 关键：日常档位锁的 peak_refresh_rate 是全局上限（均衡=90），游戏优先必须把上限
+    # 抬到设备最高档，退游戏再由日常分支写回档位值。只写 peak + secure 两项，
+    # 不动 min/显示模式/plugin，不触发 relaunch。
+    pk=$(sget system peak_refresh_rate)
+    if [ "$pk" != "$gm" ]; then
+      settings put system peak_refresh_rate "$gm" >/dev/null 2>&1
+      ap_item sf setting_sys peak_refresh_rate "$gm" $?
+      ap_acc $?
+      log "apply sf: GAME raised peak_refresh_rate $pk -> $gm (game overrides daily cap)"
+    fi
+    # 真机实测（小米15 Ultra / HyperOS）：只改 peak 屏幕仍停在 90，真正决定实际刷新率的
+    # 是 secure 的 user_refresh_rate 与 miui_refresh_rate（系统「刷新率」设置的落点）。
+    # 这两项不写，游戏里永远是日常档的刷新率；退出游戏时日常分支会写回档位值。
+    for k in user_refresh_rate miui_refresh_rate; do
+      cv=$(sget secure "$k")
+      if [ "$cv" != "$gm" ]; then
+        settings put secure "$k" "$gm" >/dev/null 2>&1
+        ap_item sf setting_sec "$k" "$gm" $?
+        ap_acc $?
+        log "apply sf: GAME $k $cv -> $gm"
+      fi
+    done
     # MIUI 温控会写 thermal_limit_refresh_rate=60（约 8 分钟后），把刷新率死死压到 60，
     # plugin_refresh_rate 压不过它 → 游戏内清掉，退出后还原（见下）
     tl=$(sget system thermal_limit_refresh_rate)
@@ -382,7 +418,7 @@ apply_sf(){
       log "apply sf: GAME cleared thermal_limit_refresh_rate (was $tl)"
     fi
     sf_idle_gate 1
-    log "apply sf: GAME scene-fps $gm (plugin_refresh_rate=$gm)"
+    log "apply sf: GAME scene-fps $gm (peak+secure written, plugin untouched)"
     return "$AP_ACC"
   fi
   settings put system peak_refresh_rate "$peak" >/dev/null 2>&1
@@ -434,63 +470,145 @@ apply_sf(){
   return "$AP_ACC"
 }
 
-SMART_PROPS='ro.surface_flinger.use_content_detection_for_refresh_rate vendor.display.enable_idle_content_fps_hint vendor.display.enable_optimal_refresh_rate vendor.display.enable_dpps_dynamic_fps ro.vendor.fps.switch.default persist.sys.smartpower.displaycamerafpsenable ro.vendor.display.video_or_camera_fps.support'
+# 降帧闸分两摊：
+#   SMART_SHARED_PROPS —— 与 sf（锁档）共用的 5 个闸。它们的原值统一由 sf 域存进 sf.kv，
+#                        smart 只负责关掉/按 sf.kv 归还，绝不另存一份（各存一份会互相污染：
+#                        先开 sf 再开 smart 时，smart 记下的「原值」已经是 sf 改过的 0）。
+#   SMART_OWN_PROPS    —— smart 自己独占的 2 个 prop，快照写进 smart.kv。
+SMART_SHARED_PROPS='ro.surface_flinger.use_content_detection_for_refresh_rate vendor.display.enable_idle_content_fps_hint vendor.display.enable_optimal_refresh_rate vendor.display.enable_dpps_dynamic_fps ro.vendor.fps.switch.default'
+SMART_OWN_PROPS='persist.sys.smartpower.displaycamerafpsenable ro.vendor.display.video_or_camera_fps.support'
+SMART_PROPS="$SMART_SHARED_PROPS $SMART_OWN_PROPS"
+
+smart_prop_write(){ # key value（只读属性走 resetprop，其余 setprop；计数记在 smart 名下）
+  local rc
+  case "$1" in
+    persist.*) setprop "$1" "$2" >/dev/null 2>&1; rc=$?;;
+    *) if [ -x "$RP" ]; then
+         "$RP" "$1" "$2" >/dev/null 2>&1; rc=$?
+       else
+         [ "${SMART_QUIET:-0}" = 1 ] || ap_item smart prop "$1" "$2" 2 "这台机没有 resetprop，只读属性无法强改"
+         return 2
+       fi;;
+  esac
+  # SMART_QUIET=1 用于「还原」路径：只写值，不往本次应用的账上记数
+  [ "${SMART_QUIET:-0}" = 1 ] || ap_item smart prop "$1" "$2" "$rc"
+  return "$rc"
+}
+# 共用闸：1=按 sf 的关闸值写死；0=按 sf.kv 原值归还（只处理与 sf 重叠的那 5 个）
+smart_gate_shared(){ # 1=关掉全部降帧闸 0=归还（默认只还共用 5 个；第二参传 all 还全部 10 个）
+  local line k cur mode="${1:-0}" all=0
+  # 关就关彻底：与 sf 锁档用的是同一批 10 个闸，避免「两个入口做同一件事、结果不一样」。
+  [ "$mode" = 1 ] && all=1
+  # 放开降帧同样要全放开：单项里的 idle 写的是 persist.vendor.disable_idle_fps，
+  # 也在这一批里，只还 5 个会留下一个永久闸没回来。
+  [ "$mode" = 0 ] && [ "${2:-0}" = all ] && all=1
+  [ "$mode" = 1 ] && sf_snap_gate >/dev/null 2>&1
+  for line in $SF_GATE_OFF; do
+    k=${line%%:*}
+    if [ "$all" = 0 ]; then
+      case " $SMART_SHARED_PROPS " in *" $k "*) ;; *) continue;; esac
+    fi
+    if [ "$mode" = 1 ]; then
+      smart_prop_write "$k" "${line#*:}"
+    else
+      cur=$(grep -F "$(printf 'sf\tprop\t%s\t' "$k")" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
+      if [ -z "$cur" ]; then
+        # 没有快照：按「放开」值恢复，别让这一项永远残留关着
+        cur=$(printf '%s\n' "$SF_GATE_ON" | grep -F "$k:" | head -1)
+        cur=${cur#*:}
+        [ -n "$cur" ] || continue
+        smart_prop_write "$k" "$cur"
+        log "apply smart: no snapshot for $k, set to on-value $cur"
+        continue
+      fi
+      smart_prop_write "$k" "$cur"
+    fi
+  done
+  log "apply smart: idle gates $([ "$mode" = 1 ] && echo off || echo returned) (all=$all)"
+}
+# 按 smart.kv 归还 smart 自己关掉的键（不动共用闸，那一摊归 smart_gate_shared）
+smart_restore_own(){
+  local ff k key v
+  [ -s "$SNAP/smart.kv" ] || return 0
+  while IFS="$TAB" read -r ff k key v; do
+    [ -n "$k" ] || continue
+    case "$k" in
+      setting_sys)
+        if [ -z "$v" ] || [ "$v" = null ]; then
+          settings delete system "$key" >/dev/null 2>&1
+          ap_item smart setting_sys "$key" null $?
+        else
+          settings put system "$key" "$v" >/dev/null 2>&1
+          ap_item smart setting_sys "$key" "$v" $?
+        fi;;
+      pref)
+        # 快照为空说明当时没读到（不是原值 0），不拿空串去写系统
+        [ -n "$v" ] || continue
+        cmd display set-match-content-frame-rate-pref "$v" >/dev/null 2>&1
+        ap_item smart matchpref pref "$v" $?;;
+      prop)
+        if [ -z "$v" ]; then
+          prop_delete "$key" >/dev/null 2>&1
+          [ "${SMART_QUIET:-0}" = 1 ] || ap_item smart prop "$key" null $?
+        else
+          smart_prop_write "$key" "$v"
+        fi;;
+    esac
+  done < "$SNAP/smart.kv"
+  log "apply smart: own keys returned from smart.kv"
+}
 
 apply_smart_on(){
-  # 打开小米的智能帧率：静止画面自动降到 60/30Hz，滑动再升回最高。
-  # 只动 is_smart_fps 这一项（其余内容检测相关项交给系统默认），改动面最小、可回滚。
+  # 放开系统调帧（日用 / 极致档）：不是只把 is_smart_fps 打开就算数。
+  # 之前关掉的内容匹配、游戏场景闸、静止降帧闸都在快照里，这里按快照一并归还，
+  # 否则面板写「放开降帧」，系统里其实还是恒刷。
   AP_ACC=2
+  smart_restore_own
+  # 视频匹配（matchpref）没有快照时也要放开：不写就永远停在关，面板会报 3/4
+  if ! grep -qF "$(printf 'smart\tmatchpref\t')" "$SNAP/smart.kv" 2>/dev/null; then
+    cmd display set-match-content-frame-rate-pref 1 >/dev/null 2>&1
+    ap_item smart matchpref pref 1 $?
+    log "apply smart_on: no matchpref snapshot, set to 1 (allow video fps matching)"
+  fi
+  if [ "${F_SF:-0}" = 1 ]; then
+    # 锁档开着时那批闸必须保持关闭，归 sf 自己管，这里不抢
+    log "apply smart_on: skip shared gates (sf pinned)"
+  else
+    smart_gate_shared 0 all
+  fi
   snap_add smart setting_sys is_smart_fps "$(sget system is_smart_fps)"
   settings put system is_smart_fps 1 >/dev/null 2>&1
   ap_item smart setting_sys is_smart_fps 1 $?
-  ap_acc $?
-  log "apply smart_on: is_smart_fps=1 (content-based refresh allowed)"
+  log "apply smart_on: is_smart_fps=1, own keys returned (content-based refresh allowed)"
   return "$AP_ACC"
 }
 
 apply_smart(){
   local p v
   AP_ACC=2
-  # 12 个 prop 一次 dump 取原值（替代 12 次单键 getprop）
-  ap_props_load $SMART_PROPS
+  # 只给 smart 独占的 2 个 prop 存快照；5 个共用闸的原值统一存在 sf.kv（smart_gate_shared 负责）
+  ap_props_load $SMART_OWN_PROPS
   snap_add smart setting_sys is_smart_fps "$(sget system is_smart_fps)"
-  snap_add smart matchpref pref "$(match_pref)"
-  for p in $SMART_PROPS; do
+  # 读不到原值（空）就不写这条快照：空串不是「原值是空」，还原时也没东西可写
+  _mp=$(match_pref)
+  [ -n "$_mp" ] && snap_add smart matchpref pref "$_mp"
+  for p in $SMART_OWN_PROPS; do
     v=$(ap_prop_state "$p")
-    snap_add smart prop "$p" "${v#v:}"
+    # 批量 dump 不可用（没有 busybox / getprop 不支持批量）时退回单键读，
+    # 否则拿不到原值就不写快照，后面「关掉调帧」就成了没有还原依据的永久改动
+    case "$v" in e:*) v=$(getprop "$p" 2>/dev/null);; *) v=${v#v:};; esac
+    snap_add smart prop "$p" "$v"
   done
   settings put system is_smart_fps 0 >/dev/null 2>&1
   ap_item smart setting_sys is_smart_fps 0 $?
-  ap_acc $?
   cmd display set-match-content-frame-rate-pref 0 >/dev/null 2>&1
   ap_item smart matchpref pref 0 $?
-  ap_acc $?
-  $RP ro.surface_flinger.use_content_detection_for_refresh_rate false >/dev/null 2>&1
-  ap_item smart prop ro.surface_flinger.use_content_detection_for_refresh_rate false $?
-  ap_acc $?
-  $RP vendor.display.enable_idle_content_fps_hint 0 >/dev/null 2>&1
-  ap_item smart prop vendor.display.enable_idle_content_fps_hint 0 $?
-  ap_acc $?
-  $RP vendor.display.enable_optimal_refresh_rate 0 >/dev/null 2>&1
-  ap_item smart prop vendor.display.enable_optimal_refresh_rate 0 $?
-  ap_acc $?
-  $RP vendor.display.enable_dpps_dynamic_fps 0 >/dev/null 2>&1
-  ap_item smart prop vendor.display.enable_dpps_dynamic_fps 0 $?
-  ap_acc $?
-  $RP ro.vendor.fps.switch.default false >/dev/null 2>&1
-  ap_item smart prop ro.vendor.fps.switch.default false $?
-  ap_acc $?
-  setprop persist.sys.smartpower.displaycamerafpsenable false >/dev/null 2>&1
-  ap_item smart prop persist.sys.smartpower.displaycamerafpsenable false $?
-  ap_acc $?
-  # 游戏场景误判总闸（视频/相机场景降帧会把游戏压到60Hz）
-  $RP ro.vendor.display.video_or_camera_fps.support false >/dev/null 2>&1
-  ap_item smart prop ro.vendor.display.video_or_camera_fps.support false $?
-  ap_acc $?
-  # 降帧闸（tp_idle / maxfps_automode / support_automode / hal_self_refresh / disable_idle_fps）
-  # 不在这里恢复出厂值：它们归 sf 域管，由 sf_idle_gate 按「锁档=关、自适应=还原」统一决定。
-  # 此前这里写回 true/1，会把刚 pin 住的闸立刻撤掉 —— 锁 120 也照样掉 60 的根因就是它。
-  log "apply smart: content-match off, game-scene gate off; idle gates owned by sf"
+  for p in $SMART_OWN_PROPS; do
+    smart_prop_write "$p" false
+  done
+  # 共用降帧闸一次性关掉：快照仍然只有 sf.kv 一份，不再往 smart.kv 里抄一遍
+  smart_gate_shared 1
+  log "apply smart: content-match off, game-scene gate off; shared gates off (snapshot owned by sf)"
   return "$AP_ACC"
 }
 
@@ -505,6 +623,10 @@ apply_disable_list(){ # feature pkg...
   AP_ACC=2
   for p in "$@"; do
     [ -n "$p" ] || continue
+    # 用户把它加进了消息白名单：禁用与保活冲突，保活优先，跳过禁用
+    case " ${MSG_WHITELIST:-} " in
+      *" $p "*) ap_item "$f" pm "$p" 0 2 "已加入消息白名单，未禁用（保活优先）"; ap_acc $?; log "$f: skip $p (in msg whitelist)"; continue;;
+    esac
     st=$(pm_read_state "$p")
     case "$st" in
       v:absent)
@@ -541,25 +663,24 @@ apply_debloat(){ apply_disable_list debloat $DEBLOAT_PKGS; }
 apply_services(){ apply_disable_list services $SERVICES_PKGS; }
 
 apply_walt(){
-  local c d
+  local d n=0
   AP_ACC=2
-  for c in 0 6; do
-    d=/sys/devices/system/cpu/cpufreq/policy$c/walt
-    if [ ! -d "$d" ]; then
-      ap_item walt sysfs "$d/up_rate_limit_us" "$WALT_UP" 2 "本机无 walt 节点，未修改系统"
-      ap_acc $?
-      continue
-    fi
+  # 不再写死 policy0/policy6：按本机实际带 walt 节点的簇遍历，6 核/三簇/单簇机型都能用；
+  # 一个节点都没有时如实报「无适用项」，不再只对 policy0/policy6 两个路径报错。
+  for d in /sys/devices/system/cpu/cpufreq/policy*/walt; do
+    [ -d "$d" ] || continue
+    n=$((n + 1))
     snap_add walt sysfs "$d/up_rate_limit_us" "$(cat "$d/up_rate_limit_us" 2>/dev/null)"
     snap_add walt sysfs "$d/down_rate_limit_us" "$(cat "$d/down_rate_limit_us" 2>/dev/null)"
     echo "$WALT_UP" > "$d/up_rate_limit_us" 2>/dev/null
     ap_item walt sysfs "$d/up_rate_limit_us" "$WALT_UP" $?
-    ap_acc $?
     echo "$WALT_DOWN" > "$d/down_rate_limit_us" 2>/dev/null
     ap_item walt sysfs "$d/down_rate_limit_us" "$WALT_DOWN" $?
-    ap_acc $?
   done
-  log "apply walt: up=${WALT_UP}us down=${WALT_DOWN}us (policy0+policy6)"
+  if [ "$n" = 0 ]; then
+    ap_item walt sysfs /sys/devices/system/cpu/cpufreq/policy0/walt "$WALT_UP" 2 "本机没有 walt 节点（内核没开 WALT），未修改系统"
+  fi
+  log "apply walt: up=${WALT_UP}us down=${WALT_DOWN}us (clusters=$n)"
   return "$AP_ACC"
 }
 
@@ -568,6 +689,12 @@ wl_grant_one(){
   local p="$1" b
   [ -n "$p" ] || return 0
   pkg_installed "$p" || return 0
+  # 已在「要关闭的组件/服务」名单里且被禁用：保活与禁用互相抵消，
+  # 这里不保活，避免每轮重复下发两个相反动作
+  if [ "$(pkg_enabled "$p")" = 0 ]; then
+    log "keep: skip disabled pkg $p (debloat/services 生效中)"
+    return 0
+  fi
   snap_add keep wl "$p" "$(wl_has "$p")"
   snap_add keep bucket "$p" "$(bucket_of "$p")"
   snap_add keep appops "$p/RUN_IN_BACKGROUND" "$(appops_mode "$p" RUN_IN_BACKGROUND)"
@@ -643,7 +770,7 @@ game_temp_release(){
 # 不拿列表里第一个包顶替（那会去保护一个没在玩的游戏）
 game_temp_fg_game(){
   local fgp
-  fgp=$(dumpsys -t 2 window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')
+  fgp=$(dmpg window 'mCurrentFocus=' | fg_token_pkg)
   [ -n "$fgp" ] || return 0
   game_known "$fgp" && printf '%s\n' "$fgp"
   return 0
@@ -797,7 +924,7 @@ apply_blur(){
 }
 
 cool_cap_one(){ # policy dir, cap值, 名称, applied文件
-  local d="$1" cap="$2" name="$3" af="${4:-}" cur cm last
+  local d="$1" cap="$2" name="$3" af="${4:-}" cur cm last now
   if [ ! -d "$d" ]; then
     ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "本机无该节点，未修改系统"
     ap_acc $?
@@ -814,6 +941,34 @@ cool_cap_one(){ # policy dir, cap值, 名称, applied文件
   esac
   last=''
   [ -n "$af" ] && last=$(cat "$af" 2>/dev/null)
+  # 厂商调度（perfd/mi_thermald 之外的那一类）每轮把上限顶回硬件最大时，
+  # 这里每轮写、那边每轮顶，日志只会不断刷 "retried ok"，系统状态却没被守住。
+  # 连续被顶 3 轮就把这一簇切成「只读告警」，暂停写入 10 分钟，之后自动重试。
+  if [ -n "$af" ]; then
+    _bk="$af.backoff"
+    _bu=$(cat "$_bk" 2>/dev/null)
+    case "$_bu" in ''|*[!0-9]*) _bu=0;; esac
+    if [ "$_bu" -gt "$(date +%s)" ]; then
+      ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "厂商调度持续改写该簇上限，本模块暂停写入（10 分钟后自动重试），当前 ${cur}kHz"
+      ap_acc $?
+      return 0
+    fi
+    if [ -n "$last" ] && [ "$cur" != "$last" ] && [ "$cur" != "$cap" ]; then
+      _df="$af.defeat"; _dn=$(cat "$_df" 2>/dev/null)
+      case "$_dn" in ''|*[!0-9]*) _dn=0;; esac
+      _dn=$((_dn + 1))
+      printf '%s\n' "$_dn" > "$_df" 2>/dev/null
+      if [ "$_dn" -ge 3 ]; then
+        printf '%s\n' "$(( $(date +%s) + 600 ))" > "$_bk" 2>/dev/null
+        rm -f "$_df" 2>/dev/null
+        ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "连续 3 轮被厂商调度改写，已转为只读告警：当前 ${cur}kHz，10 分钟后自动重试"
+        ap_acc $?
+        log "apply cool: ${name} overridden 3x by vendor scheduler -> read-only 10min (cur=$cur want=$cap)"
+        return 0
+      fi
+    fi
+    if [ -n "$last" ] && [ "$cur" = "$last" ]; then rm -f "$af.defeat" 2>/dev/null; fi
+  fi
   if [ "$cur" = "$cap" ]; then
     [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
     ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "已是目标值，未修改系统"
@@ -839,8 +994,20 @@ cool_cap_one(){ # policy dir, cap值, 名称, applied文件
     [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
     log "apply cool: ${name} cap raised to ${cap}kHz (was $cur)"
   else
-    ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "当前上限 ${cur} 不归本模块管理（温控压制），未修改"
-    ap_acc $?
+    # 被温控/perfd 压得更低：先按目标写一次并回读。写不进去就如实报「温控压制」，
+    # 写进去了说明这一轮温控没锁死，按成功计（不再静默跳过，避免用户以为模块没反应）
+    echo "$cap" > "$d/scaling_max_freq" 2>/dev/null
+    now=$(cat "$d/scaling_max_freq" 2>/dev/null)
+    if [ "$now" = "$cap" ]; then
+      [ -n "$af" ] && printf '%s\n' "$cap" > "$af" 2>/dev/null
+      ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 0 "重新写入后回读一致"
+      ap_acc $?
+      log "apply cool: ${name} cap ${cap}kHz retried ok (was $cur)"
+    else
+      ap_item cool sysfscap "$d/scaling_max_freq" "$cap" 2 "当前上限 ${now:-$cur} 由温控压制，未能改到目标"
+      ap_acc $?
+      log "apply cool: ${name} blocked by thermal, now ${now:-$cur} want $cap"
+    fi
   fi
   return 0
 }
@@ -896,6 +1063,14 @@ cool_force_one(){
 }
 apply_cool(){
   AP_ACC=2
+  # 温度护档与游戏降温都写 scaling_max_freq；CPU 频率锁定每 300ms 会把同一节点顶回锁值。
+  # 两者不能同时生效：锁定时这里不写，并如实报"被频率锁定接管"，避免"看着降了其实没降"。
+  if [ "${F_CPULOCK:-0}" = 1 ]; then
+    ap_item cool sysfscap "" "" 2 "CPU 频率锁定接管中，温度护档未写入（要降温请先关频率锁定）"
+    AP_ACC=2
+    log "apply cool: skipped, cpulock owns scaling_max_freq"
+    return 2
+  fi
   local _bg _mg _hw6 _hw0 _cur6 _cur0 _lb _lm
   if [ "$(in_game)" = 1 ]; then
     # 游戏内：用游戏上限（COOL_*，含温度自适应护档）；0 表示不额外限制。
@@ -908,7 +1083,7 @@ apply_cool(){
   # 两簇都不设限：把上一场景我们自己压过的上限交还系统即可
   if [ "${_bg:-0}" = 0 ] && [ "${_mg:-0}" = 0 ]; then
     cool_uncap
-    [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "上限未启用（0=不限），未修改系统"
+    [ "$AP_ACC" = 2 ] && ap_item cool sysfscap "" "" 2 "当前档位不设频率上限（不限=最高频），无需限频"
     return "$AP_ACC"
   fi
   # 逐簇判断：只有「这一簇要不限制」或「目标高于当前上限」时才先交还系统。
@@ -977,7 +1152,8 @@ cool_adapt(){
   elif [ "$step" = guard ] && [ "$tm" -le "$COOL_COOL_TEMP" ]; then
     last=$(cat "$BASE/cool.last_down" 2>/dev/null || echo 0)
     case "$last" in ''|*[!0-9]*) last=0;; esac
-    if [ $((now - last)) -ge 60 ]; then
+    # 回落等待从 60s 缩到 30s：降档后温度回落却要干等一分钟，用户会以为卡在护档
+    if [ $((now - last)) -ge 30 ]; then
       cool_set_step wide
       cool_force_one "$CPUD_BIG" "$COOL_MAX"
       cool_force_one "$CPUD_MID" "$COOL_MID"

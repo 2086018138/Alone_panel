@@ -343,6 +343,14 @@ rst_poll_eq(){ # kind key expected -> 0|1|2
 }
 
 # ---- 写一项 + 回读判定（单项路径主入口）----
+# 属性类：除 persist.* 之外，模块改的都是运行时内存值（restart 即由系统按 build.prop / vendor.prop
+# 恢复原值）。这类项写回不生效只能算"重启后恢复"，不能算还原失败，更不能拿来挡住卸载。
+rst_prop_reboot_only(){ # kind key -> 0=属于"重启即恢复"的属性项
+  [ "$1" = prop ] || return 1
+  case "$2" in persist.*) return 1;; esac
+  return 0
+}
+
 # rst_verify 的三态在这里落到四态出口（0 ok / 1 fail / 2 skip / 3 unverified）：
 # 3 里仍保留 [reason=…]，枚举只有 probe_err / parse_fail / no_reader 三种（都指「探针问不出来」）。
 rst_line_verify(){ # feature kind key value -> 0/1/2/3，并累计计数
@@ -374,7 +382,12 @@ rst_line_verify(){ # feature kind key value -> 0/1/2/3，并累计计数
   case "$rc" in
     2) rs_line skip "$f" "$key" "${RST_DETAIL:-无快照值/本机不支持，未修改系统}"
        RST_SKIP=$((RST_SKIP + 1)); return 2;;
-    1) rs_line fail "$f" "$key" "${RST_DETAIL:-写入失败}"
+    1) if rst_prop_reboot_only "$k" "$key"; then
+         rs_line skip "$f" "$key" "属性为运行时值，写回未生效；重启后自动恢复原值"
+         printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.drops" 2>/dev/null
+         RST_SKIP=$((RST_SKIP + 1)); return 2
+       fi
+       rs_line fail "$f" "$key" "${RST_DETAIL:-写入失败}"
        RST_FAIL=$((RST_FAIL + 1)); return 1;;
   esac
   # pm 行在 rst_pm_check 里已完成「写入 + 回读判定」（判据不同：仍被禁用 = 1），
@@ -425,16 +438,25 @@ restore_feature(){ # feature -> 0 全部确认 / 1 有失败 / 2 无快照或全
   RST_NOOP=0
   if [ ! -f "$file" ]; then
     log "restore $f: no snapshot"
-    rs_line skip "$f" "-" "无快照，未修改系统"
-    RST_SKIP=$((RST_SKIP + 1))
-    return 2
+    # 没有快照不等于「系统没被改过」：开关关掉时配置已经置 0，这里必须按功能语义交还，
+    # 否则面板显示已关、系统还停在模块写过的状态（刷新率锁档、组件禁用、日志 tag 静默）。
+    feat_release_semantic "$f"; rc=$?
+    case "$rc" in
+      0) rs_line ok "$f" "-" "无快照，已按功能语义交还系统"; RST_OK=$((RST_OK + 1)); return 0;;
+      1) rs_line fail "$f" "-" "无快照，交还系统后回读仍未确认"; RST_FAIL=$((RST_FAIL + 1)); return 1;;
+      *) rs_line skip "$f" "-" "无快照，本机没有需要交还的残留"; RST_SKIP=$((RST_SKIP + 1)); return 2;;
+    esac
   fi
   if ! rst_rev "$file" > "$rev" || [ ! -s "$rev" ]; then
     log "restore $f: snapshot unreadable"
-    rs_line skip "$f" "-" "快照读取失败，未修改系统"
-    RST_SKIP=$((RST_SKIP + 1))
+    feat_release_semantic "$f"; rc=$?
+    case "$rc" in
+      0) rs_line ok "$f" "-" "快照读不出来，已按功能语义交还系统"; RST_OK=$((RST_OK + 1));;
+      1) rs_line fail "$f" "-" "快照读不出来，交还系统后回读仍未确认"; RST_FAIL=$((RST_FAIL + 1));;
+      *) rs_line skip "$f" "-" "快照读取失败，本机没有需要交还的残留"; RST_SKIP=$((RST_SKIP + 1));;
+    esac
     rm -f "$rev"
-    return 2
+    return "$rc"
   fi
   if [ "$f" = dex ]; then
     # 旧快照是 shares 在前；idle 没先交还 0 时 shares 写入必 EINVAL，这里统一改成 idle 优先
@@ -462,14 +484,32 @@ restore_feature(){ # feature -> 0 全部确认 / 1 有失败 / 2 无快照或全
   [ -s "$file" ] || rm -f "$file"
   if [ "$any" -eq 0 ]; then
     log "restore $f: empty snapshot"
-    rs_line skip "$f" "-" "快照为空，未修改系统"
-    RST_SKIP=$((RST_SKIP + 1))
-    return 2
+    feat_release_semantic "$f"; rc=$?
+    case "$rc" in
+      0) rs_line ok "$f" "-" "快照为空，已按功能语义交还系统"; RST_OK=$((RST_OK + 1)); return 0;;
+      1) rs_line fail "$f" "-" "快照为空，交还系统后回读仍未确认"; RST_FAIL=$((RST_FAIL + 1)); return 1;;
+      *) rs_line skip "$f" "-" "快照为空，本机没有需要交还的残留"; RST_SKIP=$((RST_SKIP + 1)); return 2;;
+    esac
+  fi
+  # smart 与 sf 共用那 5 个降帧闸，原值只存在 sf.kv 里：单独关 smart 且 sf 没开时，
+  # 必须把这批闸按 sf.kv 归还，否则「smart 已关闭」但系统实际还是恒刷。
+  # 一键还原时 sf 会随后自己归还，这里用 F_SF 判一次避免重复写同一批值。
+  if [ "$f" = smart ] && [ "${F_SF:-0}" != 1 ]; then
+    SMART_QUIET=1 smart_gate_shared 0 all
+    log "restore smart: shared idle gates returned by sf.kv (sf off)"
   fi
   log "restore $f: ok=$RST_OK skip=$RST_SKIP fail=$RST_FAIL unverified=$RST_UNSURE verify_retry_saved=$RST_RETRY poll_fail=$RST_POLLFAIL (this feature: any=$any)"
   [ "$nfail" -gt 0 ] && return 1
   [ "$nuns" -gt 0 ] && return 3
-  [ "$any" -gt 0 ] && [ "$nskip" -ge "$any" ] && return 2
+  if [ "$any" -gt 0 ] && [ "$nskip" -ge "$any" ]; then
+    # 每一行都因为「本机无该节点」被跳过：系统可能仍停在旧状态，同样按语义交还一次
+    feat_release_semantic "$f"; rc=$?
+    case "$rc" in
+      0) rs_line ok "$f" "-" "快照项全部跳过，已按功能语义交还系统"; RST_OK=$((RST_OK + 1)); return 0;;
+      1) rs_line fail "$f" "-" "快照项全部跳过，交还系统后回读仍未确认"; RST_FAIL=$((RST_FAIL + 1)); return 1;;
+      *) return 2;;
+    esac
+  fi
   return 0
 }
 
@@ -514,6 +554,93 @@ restore_pkg(){ # feature pkg -> 同上返回码
   return 0
 }
 
+# 刷新率交还系统：删掉模块可能写过的所有刷新率键，让系统回到自适应默认档
+rst_sf_release(){
+  local _rc=0
+  # 六键 + display 用户指定模式 + 内容帧率匹配 + 10 条降帧闸，一次交还；
+  # 判据也统一放在 feat_release_semantic 里（峰值还挂着具体值就判没交还）。
+  feat_release_semantic sf; _rc=$?
+  conf_set SF_RATE auto
+  load_conf
+  return $_rc
+}
+
+# ---- 不依赖快照的语义交还（单项开关关掉时用这里）-----------------------
+# 为什么必须有：单项还原只按快照逐行写回，快照缺失/被剪空时原来直接 return 2
+# （"未修改系统"），而调用方已经把这个开关的配置置成 0 —— 结果就是面板显示已关、
+# 系统还停在模块写过的状态（用户看到的就是「刷新率关了还锁 90」「游戏关了还锁上限」）。
+# 这里按功能语义直接复位，判据一律取回读真值；只在「确实有残留」时才动系统。
+#   返回 0 = 已交还（回读确认）  1 = 交还失败/未确认  2 = 本机没有可交还的残留
+feat_release_semantic(){
+  local f="$1" _d _ap _cur _hw _v _n _p _k _t _lst _dl _line _onv _offv _curv
+  case "$f" in
+    sf)
+      # ① 钉在系统 settings 里的档位：六键 + display 用户模式 + 内容帧率匹配
+      refresh_release_all >/dev/null 2>&1
+      # ② 降帧闸（10 条 prop）：当前值还是「关闸值」的，按「放开值」写回去。
+      #    没有快照时这是唯一能恢复的办法；否则「刷新率已关」但自适应降帧还是被关着。
+      for _line in $SF_GATE_ON; do
+        _k=${_line%%:*}; _onv=${_line#*:}
+        _offv=$(printf '%s\n' "$SF_GATE_OFF" | grep -F "${_k}:" | head -1); _offv=${_offv#*:}
+        [ -n "$_offv" ] || continue
+        _curv=$(getprop "$_k" 2>/dev/null)
+        [ -n "$_curv" ] || continue
+        [ "$_curv" = "$_offv" ] || continue
+        case "$_k" in
+          # persist.*：真的落盘，必须 setprop；vendor.display.*：setprop 可写、重启回默认；
+          # ro.* / debug.*：只能靠 resetprop 盖住，没有 resetprop 就跳过（重启自回落）
+          persist.*|vendor.display.*) setprop "$_k" "$_onv" 2>/dev/null ;;
+          *) [ -x "$RP" ] && "$RP" "$_k" "$_onv" >/dev/null 2>&1 ;;
+        esac
+      done
+      _v=$(settings get system peak_refresh_rate 2>/dev/null)
+      case "$_v" in ''|null) return 0;; *) return 1;; esac ;;
+    game|cool)
+      # 上限只解除「记录里是我们自己写的那个值」：温控压得更低时不往上抬，交还 mi_thermald
+      _n=0
+      for _d in "$CPUD_BIG" "$CPUD_MID"; do
+        case "$_d" in "$CPUD_BIG") _ap="$BASE/cap6.applied";; *) _ap="$BASE/cap0.applied";; esac
+        _cur=$(cat "$_d/scaling_max_freq" 2>/dev/null)
+        _hw=$(cat "$_d/cpuinfo_max_freq" 2>/dev/null)
+        _v=$(cat "$_ap" 2>/dev/null)
+        if [ -n "$_v" ] && [ "$_cur" = "$_v" ] && [ -n "$_hw" ] && [ "$_hw" -gt "$_cur" ] 2>/dev/null; then
+          echo "$_hw" > "$_d/scaling_max_freq" 2>/dev/null
+          _n=$((_n + 1))
+        fi
+        rm -f "$_ap" 2>/dev/null
+      done
+      [ "$_n" -gt 0 ] && return 0
+      return 2 ;;
+    logs)
+      # 日志静默写在 persist.* 属性上，持久化存储里的值会随下次开机复活，必须两边一起清
+      _n=0
+      for _t in $LOG_TAGS; do
+        _k="persist.log.tag.$_t"
+        if [ -n "$(getprop "$_k" 2>/dev/null)" ] || [ -n "$(persist_read "$_k" 2>/dev/null)" ]; then
+          prop_delete "$_k"; _n=$((_n + 1))
+        fi
+      done
+      [ "$_n" -gt 0 ] && return 0
+      return 2 ;;
+    debloat|services)
+      case "$f" in debloat) _lst="$DEBLOAT_PKGS";; *) _lst="$SERVICES_PKGS";; esac
+      _dl=$(pm list packages -d 2>/dev/null)
+      _n=0
+      for _p in $_lst; do
+        case "$_dl" in
+          *"package:$_p"*)
+            pm enable "$_p" >/dev/null 2>&1
+            case "$(pm list packages -e 2>/dev/null)" in
+              *"package:$_p"*) _n=$((_n + 1));;
+            esac ;;
+        esac
+      done
+      [ "$_n" -gt 0 ] && return 0
+      return 2 ;;
+    *) return 2 ;;
+  esac
+}
+
 # ---- 全量还原（写回）----
 # 只负责写：每一项都登记到 $PEND 等复核（不再有“按类型直接记成功”的分支）。
 restore_all_write(){
@@ -523,6 +650,13 @@ restore_all_write(){
     file="$SNAP/$f.kv"
     if [ ! -f "$file" ]; then
       log "restore $f: no snapshot"
+      # 刷新率是"钉在系统里"的设置：没有快照也不能放过，否则峰值/下限会停在
+      # 模块写过的 90Hz 上，面板上看着还原了、屏幕还是 90。这里直接交还系统默认。
+      if [ "$f" = sf ]; then
+        rst_sf_release && { rs_line ok "$f" "-" "无快照，已交还系统默认"; RST_OK=$((RST_OK + 1)); } \
+          || { rs_line skip "$f" "-" "无快照，交还系统失败"; RST_SKIP=$((RST_SKIP + 1)); }
+        continue
+      fi
       rs_line skip "$f" "-" "无快照，未还原"
       continue
     fi
@@ -604,7 +738,12 @@ rst_verify_pass(){
       0) rs_line ok "$f" "$key" "$RST_DETAIL"
          printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.oks" 2>/dev/null
          ok=$((ok + 1));;
-      1) rs_line fail "$f" "$key" "$RST_DETAIL";;
+      1) if rst_prop_reboot_only "$k" "$key"; then
+           rs_line skip "$f" "$key" "属性为运行时值，写回未生效；重启后自动恢复原值"
+           printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.drops" 2>/dev/null
+         else
+           rs_line fail "$f" "$key" "$RST_DETAIL"
+         fi;;
       *) printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$PEND.next" 2>/dev/null;;
     esac
   done < "$PEND"
@@ -678,7 +817,12 @@ restore_all_verified(){
       case "$_fx" in
         0) rs_line ok "$f" "$key" "$RST_DETAIL"
            printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.oks" 2>/dev/null ;;
-        1) rs_line fail "$f" "$key" "$RST_DETAIL" ;;
+        1) if rst_prop_reboot_only "$k" "$key"; then
+             rs_line skip "$f" "$key" "属性为运行时值，写回未生效；重启后自动恢复原值"
+             printf '%s\t%s\n' "$k" "$key" >> "$SNAP/.$f.drops" 2>/dev/null
+           else
+             rs_line fail "$f" "$key" "$RST_DETAIL"
+           fi ;;
         *) rs_line unverified "$f" "$key" "$RST_DETAIL [reason=${RST_REASON:-unknown}]" ;;
       esac
     done < "$PEND"
@@ -694,9 +838,19 @@ restore_all_verified(){
   # 原写法 grep -c '\tok\t' 会静默得到 0 —— 一键还原永远报「0 项」也拿不到失败码。
   # 改为按 TAB 分列、用 awk 数第二列状态。
   rst_count_log
+  # 逐功能把结果写进操作记录：用户要看得到"哪些功能动了几项、结果如何"，
+  # 不能只留一条总数（总数对不上具体改动，事后无法追溯）。
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
+    _fo=$(awk -F"$TAB" -v F="$f" '$1==F&&$2=="ok"{n++}END{print n+0}' "$RS_LOG" 2>/dev/null)
+    _fs=$(awk -F"$TAB" -v F="$f" '$1==F&&$2=="skip"{n++}END{print n+0}' "$RS_LOG" 2>/dev/null)
+    _ff=$(awk -F"$TAB" -v F="$f" '$1==F&&$2=="fail"{n++}END{print n+0}' "$RS_LOG" 2>/dev/null)
+    _fu=$(awk -F"$TAB" -v F="$f" '$1==F&&$2=="unverified"{n++}END{print n+0}' "$RS_LOG" 2>/dev/null)
+    _ft=$(( ${_fo:-0} + ${_fs:-0} + ${_ff:-0} + ${_fu:-0} ))
+    [ "$_ft" -gt 0 ] && oplog "一键还原：$(feat_cn "$f") 确认 ${_fo:-0} / 跳过 ${_fs:-0} / 失败 ${_ff:-0} / 待确认 ${_fu:-0}"
+  done
   log "restore all: ok=$RST_OK skip=$RST_SKIP fail=$RST_FAIL unverified=$RST_UNSURE verify_retry_saved=$RST_RETRY poll_fail=$RST_POLLFAIL rounds=$i"
   rm -f "$PEND" "$PEND.next"
-  printf '还原校验：已回读确认 %s 项，未改动 %s 项，未确认 %s 项，失败 %s 项（verify_retry_saved=%s poll_fail=%s）\n' "$RST_OK" "$RST_SKIP" "$RST_UNSURE" "$RST_FAIL" "$RST_RETRY" "$RST_POLLFAIL"
+  printf '还原校验：已回读确认 %s 项，未改动 %s 项，未确认 %s 项，失败 %s 项\n' "$RST_OK" "$RST_SKIP" "$RST_UNSURE" "$RST_FAIL"
   [ "$RST_FAIL" -gt 0 ] && return 1
   return 0
 }
@@ -722,12 +876,37 @@ rst_job_write(){ # state pid code summary nod started
       printf 'finished=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     fi
     printf 'updated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf 'ts=%s\n' "$(date +%s)"
   } > "$RJOB.tmp" 2>/dev/null && mv "$RJOB.tmp" "$RJOB" 2>/dev/null
 }
 rst_job_get(){ sed -n "s/^$1=//p" "$RJOB" 2>/dev/null | head -1; }
 rst_job_own(){ # 当前任务记录是否属于本进程本次运行
   [ -n "${OP_RUNID:-}" ] || return 1
   [ "$(rst_job_get runid)" = "$OP_RUNID" ]
+}
+rst_job_abort(){ # 手动中止：结束本模块的还原执行体并把任务记录收尾；输出被结束的 pid（无则空）
+  local _p _cm _st _k=''
+  _st=$(rst_job_get state)
+  _p=$(rst_job_get pid)
+  case "$_p" in ''|*[!0-9]*) _p='' ;; esac
+  if [ -n "$_p" ] && [ "$_p" != "$$" ] && op_pid_alive "$_p"; then
+    _cm=$(tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null)
+    case "$_cm" in
+      *Alone_panel*)
+        kill -TERM "$_p" 2>/dev/null && _k=$_p
+        sleep 1
+        if op_pid_alive "$_p"; then
+          _cm=$(tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null)
+          case "$_cm" in *Alone_panel*) kill -9 "$_p" 2>/dev/null;; esac
+        fi;;
+    esac
+  fi
+  case "$_st" in
+    accepted|running)
+      rst_job_write failed '' '9' "已手动中止（原状态 ${_st}）" 0 ''
+      oplog "一键还原：已手动中止（pid=${_p:-none}）";;
+  esac
+  printf '%s' "$_k"
 }
 rst_job_active(){ # 0=有还原任务正在进行或刚受理（用于并发受理判定）
   local _st _pid _up _now _mt _age
@@ -741,7 +920,7 @@ rst_job_active(){ # 0=有还原任务正在进行或刚受理（用于并发受�
   return 1
 }
 rst_job_json(){
-  local _st _pid _code _sum _start _fin
+  local _st _pid _code _sum _start _fin _now _ts _age
   _st=$(rst_job_get state); [ -n "$_st" ] || _st=idle
   _pid=$(rst_job_get pid); _code=$(rst_job_get code)
   _sum=$(rst_job_get summary); _start=$(rst_job_get started); _fin=$(rst_job_get finished)
@@ -750,9 +929,22 @@ rst_job_json(){
     _st=lost
     [ -n "$_sum" ] || _sum="执行体已退出但未写入结果"
   fi
-  printf '{"runid":"%s","state":"%s","action":"restore-all","pid":"%s","code":"%s","summary":"%s","started":"%s","finished":"%s"}' \
+  # 受理后执行体一直没出现（被系统杀掉/启动失败）：超过 20 秒判中断，
+  # 否则面板会永远停在「正在还原…」，连按钮都点不动。
+  if [ "$_st" = accepted ]; then
+    _now=$(date +%s); _ts=$(rst_job_get ts)
+    case "$_ts" in ''|*[!0-9]*) _ts=$_now ;; esac
+    if [ $((_now - _ts)) -ge 20 ]; then
+      _st=lost
+      _sum="受理后执行体未启动，已判定中断；可重试或点「释放操作锁」"
+    fi
+  fi
+  _now=$(date +%s); _ts=$(rst_job_get ts); _age=0
+  case "$_ts" in ''|*[!0-9]*) _ts=$_now ;; esac
+  case "$_st" in accepted|running) _age=$((_now - _ts)) ;; esac
+  printf '{"runid":"%s","state":"%s","action":"restore-all","pid":"%s","code":"%s","summary":"%s","started":"%s","finished":"%s","age":%s}' \
     "$(json_escape "$(rst_job_get runid)")" "$_st" "$(json_escape "$_pid")" "$(json_escape "$_code")" \
-    "$(json_escape "$_sum")" "$(json_escape "$_start")" "$(json_escape "$_fin")"
+    "$(json_escape "$_sum")" "$(json_escape "$_start")" "$(json_escape "$_fin")" "$_age"
 }
 
 # ---- 一键还原完整流程（异步执行体与同步调用共用）----
@@ -774,6 +966,7 @@ restore_all_full(){
   for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_BLUR F_PRELOAD F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
     conf_set "$k" 0
   done
+  conf_set SF_RATE auto
   # 清理运行期临时文件（游戏临时保护 / 温控护档记录）
   rm -f "$BASE/game_temp.pkg" "$BASE/game_temp.until" "$BASE/cool.step" "$BASE/cool.last_down" "$BASE/msgwl.migrate.need"
   load_conf
@@ -784,7 +977,7 @@ restore_all_full(){
   watchdog_halt >/dev/null 2>&1
   log "restore all: 守护与看门狗已停止（开关全 0，不会再下发任何策略）"
   module_status_write restore >/dev/null 2>&1
-  _sum="已回读确认 ${RST_OK:-0} 项，未改动 ${RST_SKIP:-0} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL:-0} 项（verify_retry_saved=${RST_RETRY:-0} poll_fail=${RST_POLLFAIL:-0}）"
+  _sum="已回读确认 ${RST_OK:-0} 项，未改动 ${RST_SKIP:-0} 项，未确认 ${RST_UNSURE:-0} 项，失败 ${RST_FAIL:-0} 项"
   if [ "${RST_FAIL:-0}" -gt 0 ]; then
     oplog "一键还原：${_sum}（失败项已保留快照）"
     rst_job_write failed "$$" "${_rc:-1}" "$_sum" "$_nod" "$_start"

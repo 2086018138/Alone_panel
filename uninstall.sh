@@ -27,9 +27,29 @@ ulog(){ printf '[%s] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOGD" 2>/dev/nu
 ulog "uninstall: start (module=$MODDIR)"
 
 # ---------- 1) 停掉所有会重写策略的进程（纯 kill，毫秒级） ----------
-for s in daemon.sh watchdog.sh cpulock.sh; do
+# 顺序要紧：必须先看门狗、再守护。反过来的话，两次 pkill 之间看门狗会把刚刚杀掉的
+# daemon 重新拉起来（watchdog.sh 的职责就是「守护没了就拉起」），结果是卸载后它继续
+# 活着写 op.log，用户看到的现象就是「模块显示已删除，但它还在跑」。
+for s in watchdog.sh daemon.sh cpulock.sh; do
   "$BB" pkill -9 -f "modules/Alone_panel.*$s" 2>/dev/null
 done
+# 复核一遍：pkill -f 在部分 busybox 上匹配不全，残留就按 /proc/*/cmdline 兜底再杀
+_pi=0
+while [ "$_pi" -lt 3 ]; do
+  _left=''
+  for d in /proc/[0-9]*; do
+    _p=${d#/proc/}
+    case "$_p" in ''|*[!0-9]*|$$) continue;; esac
+    _cm=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
+    case "$_cm" in *Alone_panel/scripts/*) _left="$_left $_p";; esac
+  done
+  [ -z "$_left" ] && break
+  for _p in $_left; do kill -9 "$_p" 2>/dev/null; done
+  ulog "uninstall: 残留进程已强杀:$_left"
+  _pi=$((_pi + 1))
+  sleep 1
+done
+[ -n "$_left" ] && ulog "uninstall: WARN 仍有进程存活:$_left"
 # 被 SIGSTOP 冻结的厂商温控必须立刻交还，否则温控会在整个开机周期内一直失效
 for p in $("$BB" pidof mi_thermald 2>/dev/null); do kill -CONT "$p" 2>/dev/null; done
 ulog "uninstall: processes signalled"

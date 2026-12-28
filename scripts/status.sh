@@ -5,7 +5,7 @@ MODDIR=$(cd "${0%/*}/.." 2>/dev/null && pwd); MODDIR=${MODDIR:-/data/adb/modules
 load_conf
 # 版本号只认 module.prop：缓存重建判定与面板显示共用同一个值，避免三处字面量漂移
 MODV=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1)
-[ -n "$MODV" ] || MODV="V2.0.30"
+[ -n "$MODV" ] || MODV="V2.0.42"
 . "$MODDIR/scripts/cpufreq.sh"
 
 jstr(){ printf '"%s"' "$1"; }
@@ -117,6 +117,57 @@ cache_valid(){
   age=$((now - mt))
   [ "$age" -ge 0 ] && [ "$age" -lt "$CACHE_TTL" ]
 }
+# 只要文件还是带实时块标记的 JSON，就直接拿来秒回（不看版本、不看年龄）：
+# 版本/年龄只决定"要不要后台重建"，不能决定"要不要让面板干等"。
+cache_usable(){
+  [ -s "$CACHE" ] || return 1
+  grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null || return 1
+  head -c 1 "$CACHE" 2>/dev/null | grep -q '{'
+}
+# 首次没有缓存时立刻回一个结构完整的占位 JSON（各字段与真实结构同类型，
+# 面板按 `||{}` / `||[]` 兜底，不会崩），真正采集丢到后台进程去做。
+# 旧写法在这里同步跑全量采集（pm list ×2 + getprop 全量 + settings list + CPU 节点），
+# 一旦超过面板 8s 预算就 timeout；重试又从头再采 → 面板永远读不到状态。
+_emit_building_raw(){
+  # 占位也要带真实配置：面板首屏据此把开关位置、档位名先画对，实测值等后台采完再填。
+  # 这些值只来自 config.conf，毫秒级，不碰系统。
+  printf '{"ver":"%s","state":"building","build":1,"device":"","measured_at":"","profile":"%s","gprofile":"%s","proflock":%s,' \
+    "$MODV" "${PROFILE:-balanced}" "${GPROFILE:-balanced}" "${PROFILE_LOCK:-0}"
+  printf '"daemon":{},"cpulive":{},"restorejob":{"state":"idle","code":"","summary":"","started":"","finished":""},"oplock":{},'
+  printf '"modstat":{"present":0,"updated":"","last":"","features_on":null,"job_state":"","op_lock":"","daemon_state":""},'
+  printf '"rmflag":0,"capovr":0,"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \
+    "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")" "$(jbit "${F_PRELOAD:-0}")"
+  printf '"sf":{"rate":"%s","sleep_fps":"%s","force":"%s","rates":[]},"cool":{},"game":{"pkgs":[],"fg":""},"smart":{},"walt":{},"dex":{},' \
+    "${SF_RATE:-auto}" "${SLEEP_FPS:-0}" "${SF_FORCE:-0}"
+  printf '"caps":{},"cap":{},"cpufreq":{},"slice":{},"psi":{},"truth":{},"freqs":{},"orphan":[],"debloat":[],"services":[],'
+  printf '"msgwl":[],"snapn":0,"snappm":{},"oplog":{},"logs":{"tags":[]},"snap":0,"preload":0,"apply":{},'
+  printf '"suggest_svc":[],"gametemp_min":0,"gametemp_on":null,"notice":"","build":1}\n'
+}
+# 占位同时落一份到 status.out：面板是直接 io 读这个文件的，
+# 只往 stdout 打，文件不存在时面板永远只能拿到空 → 整页停在「正在读取模块状态」。
+# 只在文件不存在/为空时写，绝不覆盖后台采回来的完整结果。
+emit_building(){
+  _eb=$(_emit_building_raw)
+  printf '%s\n' "$_eb"
+  if [ ! -s "$OUTC" ]; then
+    printf '%s\n' "$_eb" > "$OUTC.tmp.$$" 2>/dev/null && mv -f "$OUTC.tmp.$$" "$OUTC" 2>/dev/null
+  fi
+}
+# 后台重建：脱离 WebUI exec 的生命周期（setsid + 关闭继承的锁 fd）。
+# 两步：① --emit 生成静态缓存；② STATUS_NO_FAST 模式拼实时块写 status.out。
+# 面板下一次请求只会 cat status.out，不碰这里任何慢活。
+build_bg_nolock(){
+  [ "${STATUS_NO_FAST:-0}" = 1 ] && return 0
+  ( exec 9>&- 8>&- 7>&-; MODDIR="$MODDIR" CACHE="$CACHE" setsid sh -c \
+      'T="$CACHE.tmp.$$"; sh "$MODDIR/scripts/status.sh" --emit > "$T" 2>/dev/null && mv -f "$T" "$CACHE" && STATUS_NO_FAST=1 sh "$MODDIR/scripts/status.sh" >/dev/null 2>&1' ) >/dev/null 2>&1 &
+}
+build_bg(){
+  [ "${STATUS_NO_FAST:-0}" = 1 ] && return 0
+  _bl=$(( $(date +%s) - $(stat -c %Y "$BASE/status.build" 2>/dev/null || echo 0) ))
+  [ "$_bl" -lt 5 ] && return 0
+  date +%s > "$BASE/status.build" 2>/dev/null
+  build_bg_nolock
+}
 # 实时块：每次请求都现算，绝不复用缓存里的旧值
 # 缓存末尾固定为 ,"__live__":0} ，服务时整段替换成本函数结果
 LOCAL_RJOB=$BASE/restore.job
@@ -164,29 +215,92 @@ live_state_json(){
     "$(jbit "$_present")" "$(json_escape "$_mupd")" "$(json_escape "$_mlast")" "$(jnum "$_mfeat")" \
     "$(json_escape "${_mjob:-}")" "$(json_escape "${_mop:-}")" "$(json_escape "${_mds:-}")"
 }
+# 输出短缓存：整份 JSON 落盘，2 秒内的重复请求直接 cat（1 次 fork）。
+# 面板切页/回前台/连点刷新都会重复取一次 status，每次都实算 live 块（几十个 fork）
+# 就是「刷新要等好几秒、点下去先卡一下」的直接原因。
+OUTC=$BASE/status.out
+HIT=$BASE/status.hit
+OUT_TTL=${STATUS_OUT_TTL:-2}    # 2 秒内的结果直接复用，不重建
+OUT_MAX=${STATUS_OUT_MAX:-30}   # 超过 30 秒的旧结果不再给面板，宁可回"读取中"
+case "$OUT_TTL" in ''|*[!0-9]*) OUT_TTL=2;; esac
+case "$OUT_MAX" in ''|*[!0-9]*) OUT_MAX=30;; esac
+out_age(){
+  [ -f "$OUTC" ] || { echo 99999; return 0; }
+  echo $(( $(date +%s) - $(stat -c %Y "$OUTC" 2>/dev/null || echo 0) ))
+}
+# kick：只催一次后台重建、立刻返回。面板点完功能调它，1 秒后就能读到新结果。
+if [ "${1:-}" = "kick" ]; then
+  date +%s > "$WANT" 2>/dev/null
+  _bl=$(stat -c %Y "$BASE/status.build" 2>/dev/null || echo 0)
+  [ $(( $(date +%s) - _bl )) -ge 2 ] && { date +%s > "$BASE/status.build" 2>/dev/null; build_bg_nolock; }
+  # 顺便把手上最好的一份吐给面板：面板这条请求的返回值能直接当首屏数据用，
+  # 即使 status.out 还没生成，界面也不会空着等。
+  if [ -s "$OUTC" ] && head -c 200 "$OUTC" 2>/dev/null | grep -q "\"ver\":\"$MODV\""; then
+    cat "$OUTC"
+  else
+    emit_building
+  fi
+  date +%s > "$HIT" 2>/dev/null
+  exit 0
+fi
+# fresh 的语义是"尽快给我最新"，不是"在请求里跑全量采集"：
+# 全量采集（pm list ×2 + getprop 全量 + settings list + CPU/thermal 扫描 + logcat -d）
+# 在这台机上要十几秒到几十秒，而 ksu.exec 是同步桥——一条长命令会把后面所有 exec
+# 一起堵死（实测表现：整页「状态读取失败: timeout」，连 cat 一个文件都排不上队）。
+# 所以 fresh 只催一次后台重建（绕过 5 秒节流），立刻把手上最好的一份交出去，
+# 新结果由面板 2.5 秒后的下一次轮询取走。
+if [ "${FORCE_FRESH:-0}" = 1 ] && [ "${1:-}" != "--emit" ]; then
+  date +%s > "$WANT" 2>/dev/null
+  build_bg_nolock
+  if [ -s "$OUTC" ] && head -c 200 "$OUTC" 2>/dev/null | grep -q "\"ver\":\"$MODV\""; then
+    cat "$OUTC"
+  else
+    emit_building
+  fi
+  date +%s > "$HIT" 2>/dev/null
+  exit 0
+fi
+# 面板侧 ksu.exec 是同步桥接，请求路径上做任何慢采集都会把界面冻住。
+# 所以这里只 cat 现成结果（耗时 = 起解释器 + cat）；生成全部丢给后台进程。
+if [ "${1:-}" != "--emit" ] && [ "${FORCE_FRESH:-0}" != 1 ] && [ "${STATUS_NO_FAST:-0}" != 1 ]; then
+  _oa=$(out_age)
+  if [ -s "$OUTC" ] && [ "$_oa" -lt "$OUT_MAX" ] && head -c 200 "$OUTC" 2>/dev/null | grep -q "\"ver\":\"$MODV\""; then
+    cat "$OUTC"
+    date +%s > "$HIT" 2>/dev/null
+    [ "$_oa" -ge "$OUT_TTL" ] && build_bg
+    exit 0
+  fi
+  emit_building
+  date +%s > "$HIT" 2>/dev/null
+  date +%s > "$WANT" 2>/dev/null
+  build_bg
+  exit 0
+fi
 if [ "${1:-}" = "--emit" ]; then
   : # 直接生成，不走缓存
 elif [ "${FORCE_FRESH:-0}" = 1 ]; then
   sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
 elif ! cache_valid; then
-  # 缓存过期：面板要秒开，所以先把上一份直接回给 WebUI，重建交给守护进程
-  # （留 status.want 标记，由常驻的 daemon 消费；子进程不受 WebUI exec 生命周期影响）。
-  # 只有缓存缺失或过期太久才在这里同步重算，避免面板一直看几十分钟前的数据。
-  _age=0
-  if [ -s "$CACHE" ]; then
-    _age=$(( $(date +%s) - $(stat -c %Y "$CACHE" 2>/dev/null || echo 0) ))
-  fi
-  if [ -s "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null && [ "$_age" -lt "$CACHE_STALE_MAX" ] && cache_ver_ok; then
+  # 缓存过期/版本变了：有可用旧缓存就先秒回旧的，重建丢后台，面板绝不干等。
+  if cache_usable; then
     date +%s > "$WANT" 2>/dev/null
+    build_bg
   else
-    sh "$0" --emit > "$CACHE.tmp.$$" 2>/dev/null && mv "$CACHE.tmp.$$" "$CACHE"
+    # 从来没有缓存（刚装完模块最常见）：立刻回占位 JSON + 后台采集。
+    emit_building
+    [ -f "$WANT" ] || date +%s > "$WANT" 2>/dev/null
+    build_bg
+    exit 0
   fi
 fi
 if [ "${1:-}" != "--emit" ] && [ -f "$CACHE" ] && grep -qF "$HLIVE_MARK" "$CACHE" 2>/dev/null; then
   # 去掉缓存尾部的占位块，接上本次实算的实时块
   _body=$(sed "s/,\"__live__\":0}$//" "$CACHE" 2>/dev/null | tr -d '\n')
   case "$_body" in
-    '{'*) printf '%s,%s}\n' "$_body" "$(live_state_json)"; exit 0;;
+    '{'*) _full=$(printf '%s,%s}' "$_body" "$(live_state_json)")
+         printf '%s\n' "$_full" > "$OUTC.tmp.$$" 2>/dev/null && mv -f "$OUTC.tmp.$$" "$OUTC" 2>/dev/null
+         date +%s > "$HIT" 2>/dev/null
+         printf '%s\n' "$_full"; exit 0;;
   esac
 fi
 
@@ -469,6 +583,15 @@ printf '"ver":"%s",' "$MODV"
 printf '"profile":"%s",' "$PROFILE"
 printf '"gprofile":"%s",' "${GPROFILE:-balanced}"
 printf '"proflock":%s,' "${PROFILE_LOCK:-0}"
+printf '"profilepreset":%s,' "${PROFILE_PRESET:-1}"
+# 小米 mi_thermald 状态（温控卡直接用，避免面板再拉一次二级页）
+_tthp=0; [ -f "$BASE/thermald.paused" ] && _tthp=1
+_ttp=$(pidof mi_thermald 2>/dev/null | tr ' ' '\n' | grep -cE '^[0-9]+$')
+_tthsup=0
+[ "$_ttp" -gt 0 ] && _tthsup=1
+case "$(getprop init.svc.mi_thermald 2>/dev/null)" in running|stopped|restarting) _tthsup=1;; esac
+for _b in /system/vendor/bin/mi_thermald /vendor/bin/mi_thermald /system/bin/mi_thermald; do [ -e "$_b" ] && _tthsup=1 && break; done
+printf '"thermald":{"supported":%s,"paused":%s,"running":%s,"pid":"%s"},' "$_tthsup" "$_tthp" "$([ "$_ttp" -gt 0 ] && echo 1 || echo 0)" "$(pidof mi_thermald 2>/dev/null | awk '{print $1}')"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"
 printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \

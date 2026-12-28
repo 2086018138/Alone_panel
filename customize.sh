@@ -1,11 +1,12 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.30）"
+ui_print " 系统调度面板（Alone_panel V2.0.42 · 正式版）"
 ui_print " 作者：陈神"
 ui_print "********************************"
 ui_print "- 刷新率：日常可选档位 · 息屏自动降帧 · 游戏自动提升至面板最高刷新率并防止被压低至 60Hz"
-ui_print "- 性能：省电/均衡/性能/极致四档预设 · 日常与游戏两套上限联动 · 游戏中降温限频 · 温度自适应"
+ui_print "- 性能：日常与游戏中上限各自手选 · 游戏中降温限频 · 温度自适应（档位可一键切，也可以逐项自己开）"
+ui_print "- 所有开关默认关闭，进面板按需自己开；不想逐项调可一键应用或选一档，改动都带原值快照"
 ui_print "- 后台：消息白名单保活 · 精简后台服务与预装组件 · 触摸预启动开关（可随时恢复）"
 ui_print "- 适配：自动探测核心表；探测不到时按 adapt/ 里的机型节点表兜底"
 ui_print "- 全部改动先快照原值，支持一键还原；卸载前请先在面板里一键还原"
@@ -35,6 +36,19 @@ if [ -x "$_rpb" ] && [ -n "$(getprop persist.logd.size 2>/dev/null)$("$_rpb" -P 
   "$_rpb" -p -d persist.logd.size >/dev/null 2>&1 || true
 fi
 sh "$MODPATH/scripts/cli.sh" init >/dev/null 2>&1
+# 出厂不预设：老版本 config.conf 里这些默认是 1（装完就 10 项全开 + 档位联动），
+# 与「装完什么都不开、让用户自己开」相反。这里只归零一次，之后用户自己开的就尊重。
+_ONCE=/data/adb/Alone_panel/.default-off
+if [ ! -f "$_ONCE" ]; then
+  _CF=/data/adb/Alone_panel/config.conf
+  if [ -f "$_CF" ]; then
+    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_BLUR F_PRELOAD PROFILE_PRESET; do
+      sed -i "s/^${_k}=1\$/${_k}=0/" "$_CF" 2>/dev/null || true
+    done
+  fi
+  : > "$_ONCE" 2>/dev/null
+  ui_print "- 功能开关已恢复默认关闭"
+fi
 # seed the local trust whitelist with this package's SHA-256 (KernelSU exports ZIPFILE)
 if [ -n "${ZIPFILE:-}" ] && [ -r "$ZIPFILE" ]; then
   H=$(sha256sum "$ZIPFILE" 2>/dev/null | awk '{print $1}')

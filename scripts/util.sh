@@ -126,7 +126,9 @@ module_status_write(){ # [label]
   dstart=$(cat "$BASE/daemon.start" 2>/dev/null)
   jst=$(sed -n 's/^state=//p' "$RJOBF" 2>/dev/null | head -1)
   oa=$(op_lock_action 2>/dev/null)
-  for f in ${F_SF:-0} ${F_SMART:-0} ${F_DEBLOAT:-0} ${F_WALT:-0} ${F_SERVICES:-0} ${F_KEEPALIVE:-0} ${F_DEX2OAT:-0} ${F_LOGS:-0} ${F_GAME:-0} ${F_COOL:-0} ${F_CPUFREQ:-0}; do
+  # 口径与 status 的 features（13 项）统一：漏掉 blur/preload 会让 module_status 报的
+  # 「开着几项」和面板档位卡/已应用判定对不上
+  for f in ${F_SF:-0} ${F_SMART:-0} ${F_DEBLOAT:-0} ${F_WALT:-0} ${F_SERVICES:-0} ${F_KEEPALIVE:-0} ${F_DEX2OAT:-0} ${F_LOGS:-0} ${F_GAME:-0} ${F_COOL:-0} ${F_CPUFREQ:-0} ${F_BLUR:-0} ${F_PRELOAD:-0}; do
     [ "$f" = 1 ] && on=$((on + 1))
   done
   ver=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -1)
@@ -272,8 +274,61 @@ op_lock_reclaim(){ # 回收陈旧锁；$1=原因
   rm -f "$OP_INFO" 2>/dev/null
   return 0
 }
-op_lock_busy(){ # 0=有操作正在进行
+# 锁 fd 是 8：执行体派生出去的子进程会继承这个 fd，能活多久锁就被攥多久。
+# 面板重启、执行体被系统杀掉后经常出现「记录里的 pid 早就没了，锁还被某个后代攥着」，
+# 于是面板一直显示"有任务在跑"，连「释放操作锁」都点不动。下面两个函数负责真正把锁解开。
+op_lock_holders(){ # 列出把 op.lock 打开在 fd 8 上的进程（不含自己与 init）
+  # 判断只看 fd 指向：op.lock 是本模块私有文件，能打开它的进程只可能是本模块派生的，
+  # 所以不再用 cmdline 关键词过滤（后代常是 busybox/sleep 之类，套关键词反而清不掉）。
+  local _p _t
+  for _p in /proc/[0-9]*; do
+    _p=${_p#/proc/}
+    [ "$_p" = "$$" ] && continue
+    [ "$_p" = "1" ] && continue
+    _t=$(readlink "/proc/$_p/fd/8" 2>/dev/null) || continue
+    # 文件被删过时内核给的目标带 " (deleted)" 后缀，也要认：否则明明有进程攥着锁，
+    # 扫描却一个人都找不到，锁就永远解不开。
+    case "$_t" in "$OP_LOCK_F"|"$OP_LOCK_F (deleted)") ;; *) continue;; esac
+    printf '%s\n' "$_p"
+  done
+}
+op_lock_purge(){ # 强制回收：结束仍持有锁 fd 的本模块进程 -> 0=已清空 1=仍被占用
+  local _p _n=0 _free=1
+  for _p in $(op_lock_holders); do
+    kill -TERM "$_p" 2>/dev/null && _n=$((_n + 1))
+  done
+  [ "$_n" -gt 0 ] && sleep 1
+  for _p in $(op_lock_holders); do
+    kill -9 "$_p" 2>/dev/null
+  done
+  op_lock_force_clear >/dev/null 2>&1
+  # 结束进程到内核真正放锁有几十到几百毫秒的间隔：轮询确认，不能抢跑就判"还占着"。
+  # 轮询期间再对仍持锁的进程补一次强杀。
+  local _i=0
+  while [ "$_i" -lt 10 ]; do
+    if [ -x "$OP_BB" ]; then
+      "$OP_BB" flock -n "$OP_LOCK_F" true >/dev/null 2>&1 && { _free=0; break; }
+    else
+      [ -d "$OP_LOCK_D" ] || { _free=0; break; }
+    fi
+    for _p in $(op_lock_holders); do kill -9 "$_p" 2>/dev/null; done
+    sleep 0.4
+    _i=$((_i + 1))
+  done
+  log "op lock: purge holders=${_n} free=${_free} wait=${_i}"
+  [ "$_free" = 0 ] && return 0
+  return 1
+}
+op_lock_busy(){ # 0=有操作在进行
+  local _p
   if [ -x "$OP_BB" ]; then
+    "$OP_BB" flock -n "$OP_LOCK_F" true >/dev/null 2>&1 && return 1
+    # 锁还被占着：先看记录里的持有者是否还活着。持有者没了锁还在，
+    # 说明是继承了锁 fd 的后代没退，按残留清理，不能让面板永远显示"有任务在跑"。
+    _p=$(op_lock_pid)
+    op_pid_alive "$_p" && return 0
+    log "op lock: held but owner gone (pid=${_p:-none}) -> purge"
+    op_lock_purge >/dev/null 2>&1
     "$OP_BB" flock -n "$OP_LOCK_F" true >/dev/null 2>&1 && return 1
     return 0
   fi
@@ -334,8 +389,11 @@ op_lock_acquire_wait(){ # action [timeout_s] -> 0 拿到；1 超时（0.5s 步�
   [ "$_max" -ge 1 ] || _max=1
   while :; do
     op_lock_acquire "$_a" && return 0
-    # 持有者进程已消失时立刻回收，不必等满超时
-    op_lock_stale && op_lock_reclaim wait-reclaim
+    # 持有者进程已消失时立刻回收，不必等满超时；锁 fd 被后代继承时靠 purge 真正解开
+    if op_lock_stale; then
+      op_lock_reclaim wait-reclaim
+      [ -x "$OP_BB" ] && op_lock_purge >/dev/null 2>&1
+    fi
     [ "$_i" -ge "$_max" ] && return 1
     sleep 0.5
     _i=$((_i + 1))
@@ -443,20 +501,39 @@ profile_cn(){ case "$1" in daily|extreme) echo 极致;; perf) echo 性能;; bala
 pcts_daily(){ case "$1" in eco) echo "46 54";; perf) echo "72 78";; daily|extreme) echo "0 0";; *) echo "67 71";; esac; }
 pcts_game(){ case "$1" in eco) echo "62 60";; perf) echo "84 86";; daily|extreme) echo "0 0";; *) echo "82 78";; esac; }
 
+# 档位联动功能预设：每个档位除了参数（刷新率/上限/WALT/巡检/编译权重），还带一组功能开关。
+# 只决定与参数无关的独立功能；刷新率、帧率防护、WALT、编译降权、合成省电由参数路径自己下发，
+# 这里不重复写，避免一次切档对同一对象下发两次相反动作。
+preset_want(){ # level feature -> 1|0（只管与档位参数无关的独立功能）
+  case "$2" in
+    services|debloat|logs|keep) echo 1;;
+    preload) if [ "$1" = eco ]; then echo 0; else echo 1; fi;;
+    *) echo 0;;
+  esac
+}
+preset_cn(){ # level -> 面板/日志用的一句话
+  case "$1" in
+    eco) echo "合成省电 开 · 触摸预启动 关";;
+    balanced|perf|extreme) echo "合成省电 关 · 触摸预启动 开";;
+    *) echo "";;
+  esac
+}
+
 default_config(){
   mkdir -p "$BASE" "$SNAP"
   cat > "$CONF" <<'EOF'
-F_SF=1
-F_SMART=1
-F_DEBLOAT=1
-F_WALT=1
-F_SERVICES=1
-F_KEEPALIVE=1
-F_DEX2OAT=1
-F_LOGS=1
-F_GAME=1
-F_COOL=1
+F_SF=0
+F_SMART=0
+F_DEBLOAT=0
+F_WALT=0
+F_SERVICES=0
+F_KEEPALIVE=0
+F_DEX2OAT=0
+F_LOGS=0
+F_GAME=0
+F_COOL=0
 F_CPUFREQ=0
+PROFILE_PRESET=0
 F_BLUR=0
 F_PRELOAD=0
 ANIM_SCALE=0.5
@@ -486,6 +563,8 @@ DEX_UCLAMP=50
 DAEMON_FG_NAP=6
 DAEMON_IDLE_NAP=10
 LOGD_SIZE=256K
+
+
 DEBLOAT_PKGS="com.xiaomi.joyose"
 SERVICES_PKGS="com.miui.bugreport com.xiaomi.simactivate.service"
 MSG_WHITELIST="com.tencent.mm"
@@ -495,6 +574,33 @@ LOG_TAGS="SDM MiSensorServiceImpl MessageMonitor hyper_launcher_app TelephonySen
 GAME_PKGS="com.tencent.tmgp.sgame com.tencent.tmgp.sgamece com.tencent.tmgp.pubgmhd com.tencent.tmgp.osgame com.tencent.lolm com.tencent.tmgp.cod com.miHoYo.Yuanshen com.miHoYo.hkrpg"
 EOF
 }
+# 降帧闸统一开关：锁档/进游戏 → 全部关掉（不动画面也不许降帧）；自适应 → 按快照还原。
+# 只读属性（ro.*）只能靠 resetprop 强改：这台机没有 resetprop 时按「无适用项」跳过，
+# 不当失败——否则整次应用会被判 fail 并把刷新率档位回滚，等于锁档白设。
+# 格式 key:value，persist.* 用 setprop，其余走 resetprop。
+SF_GATE_OFF='persist.vendor.disable_idle_fps:true
+ro.vendor.mi_sf.enable_tp_idle_automode:false
+ro.vendor.mi_sf.enable_automode_for_maxfps_setting:false
+ro.vendor.mi_sf.support_automode_for_normalfps:false
+vendor.display.enable_hal_self_refresh:0
+vendor.display.enable_idle_content_fps_hint:0
+ro.surface_flinger.use_content_detection_for_refresh_rate:false
+vendor.display.enable_optimal_refresh_rate:0
+vendor.display.enable_dpps_dynamic_fps:0
+ro.vendor.fps.switch.default:false'
+# 同一批闸的「放开」值：单项关闭/卸载兜底在没有快照时靠它把闸重新打开，
+# 而不是什么都不做——否则面板写「放开降帧」，系统里那几项还是关着。
+SF_GATE_ON='persist.vendor.disable_idle_fps:false
+ro.vendor.mi_sf.enable_tp_idle_automode:true
+ro.vendor.mi_sf.enable_automode_for_maxfps_setting:true
+ro.vendor.mi_sf.support_automode_for_normalfps:true
+vendor.display.enable_hal_self_refresh:1
+vendor.display.enable_idle_content_fps_hint:1
+ro.surface_flinger.use_content_detection_for_refresh_rate:true
+vendor.display.enable_optimal_refresh_rate:1
+vendor.display.enable_dpps_dynamic_fps:1
+ro.vendor.fps.switch.default:true'
+
 load_conf(){
   [ -f "$CONF" ] || default_config
   # 配置被写坏（半截行、乱码）时不能让整个面板起不来：语法不过就备份并重建默认。
@@ -511,6 +617,16 @@ load_conf(){
         default_config
       fi
     fi
+  fi
+  # 一次性归零（任何入口跑到这里就生效，不依赖 KernelSU 安装时执行 customize.sh）：
+  # 老版本 config 里这 13 个键默认是 1，等于装完就替用户全开、还顺手套了档位联动。
+  # 改成 0，只做一次；之后用户自己开的不会被反复覆盖。
+  if [ -f "$CONF" ] && [ ! -f "$BASE/.default-off" ]; then
+    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_BLUR F_PRELOAD PROFILE_PRESET; do
+      sed -i "s/^${_k}=1$/${_k}=0/" "$CONF" 2>/dev/null || true
+    done
+    : > "$BASE/.default-off" 2>/dev/null
+    log "conf: 功能开关已恢复默认关闭（一次性）"
   fi
   local _msgwl_old=0
   grep -q '^MSG_WHITELIST=' "$CONF" 2>/dev/null || _msgwl_old=1
@@ -590,6 +706,7 @@ load_conf(){
   case "$GAME_TEMP_ON" in 0|1) ;; *) GAME_TEMP_ON=1;; esac
   case "$GAME_TEMP_MIN" in ''|*[!0-9]*) GAME_TEMP_MIN=10;; esac
   [ -n "$F_CPUFREQ" ] || F_CPUFREQ=0
+  [ -n "${PROFILE_PRESET:-}" ] || PROFILE_PRESET=1
   [ -n "$F_BLUR" ] || F_BLUR=0
   [ -n "$F_PRELOAD" ] || F_PRELOAD=0
   case "${ANIM_SCALE:-}" in 0.5|0.75|1) ;; *) ANIM_SCALE=0.5;; esac
@@ -847,6 +964,26 @@ persist_read(){ # key
     *) return 2;;
   esac
 }
+# 刷新率类残留一次性交还系统默认：settings 六键 + display 用户指定模式 + 内容帧率匹配。
+# 只在「这一项现在确实有值」时才删（与清理包同判据），返回值=清掉的项数。
+# 为什么必须单列：刷新率是钉在系统 settings 里的，不属于重启即回落的内存态；
+# 快照缺失（早期版本没记、被剪空）时如果不主动交还，卸载后屏幕会一直锁在模块写过的档位。
+refresh_release_all(){ # -> 清掉的项数
+  local _k _v _n=0
+  for _k in peak_refresh_rate min_refresh_rate plugin_refresh_rate thermal_limit_refresh_rate; do
+    _v=$(settings get system "$_k" 2>/dev/null)
+    case "$_v" in ''|null) ;; *) settings delete system "$_k" >/dev/null 2>&1; _n=$((_n + 1));; esac
+  done
+  for _k in user_refresh_rate miui_refresh_rate; do
+    _v=$(settings get secure "$_k" 2>/dev/null)
+    case "$_v" in ''|null) ;; *) settings delete secure "$_k" >/dev/null 2>&1; _n=$((_n + 1));; esac
+  done
+  _v=$(cmd display get-user-preferred-display-mode 2>/dev/null)
+  case "$_v" in *null*|*None*|*none*|'') ;; *) cmd display clear-user-preferred-display-mode >/dev/null 2>&1; _n=$((_n + 1));; esac
+  _v=$(cmd display get-match-content-frame-rate-pref 2>/dev/null | sed -n 's/.*type: *\([0-9][0-9]*\).*/\1/p')
+  case "$_v" in ''|0) ;; *) cmd display set-match-content-frame-rate-pref 0 >/dev/null 2>&1; _n=$((_n + 1));; esac
+  printf '%s' "$_n"
+}
 # 删除结果回读：内存态与持久化存储（persist.*）都必须为空才算删净
 prop_deleted(){ # key -> 0 已删净 / 1 仍有残留 / 2 读取失败
   local k="$1" _pv
@@ -1007,15 +1144,61 @@ snap_keep_pkgs(){ [ -f "$SNAP/keep.kv" ] && awk -F'\t' '{split($3,a,"/"); print 
 # 所有进入 message whitelist / 临时保护快照的包名（用于迁移与还原）
 # 前台包名：优先焦点窗口（mCurrentFocus），焦点被系统浮层/状态栏占住时退到
 # mFocusedApp，再退到 ActivityTaskManager 的 mResumedActivity。三条都读不到才返回空。
+# 取形如 com.pkg/com.pkg.Activity 的 token，返回斜杠前的包名。
+# 不依赖 " u0 " 这种前缀：不同 ROM（ColorOS/OneUI/AOSP）这一段的写法不一样，
+# 老写法在这类机器上会匹配不到，直接导致"识别不到前台/进游戏不提频"。
+fg_token_pkg(){ grep -o '[A-Za-z0-9_][A-Za-z0-9_.]*/[A-Za-z0-9_.$]*' | head -1 | cut -d/ -f1; }
+# 大输出服务统一入口：只取命中的那一行，绝不把整份 dumpsys 落进变量。
+# 整份 window dump 有 100KB+，作为 printf 参数会触发 "Argument list too long"
+# （Android 上实测会报），结果就是明明有焦点却读成"不存在"。
+# 先带 -t 超时跑，命中为空再退回不带 -t 的裸 dumpsys（部分 ROM 不认 -t）。
+dmpg(){ # "service" pattern [timeout]
+  local _t="${3:-6}" _o
+  _o=$(dumpsys -t "$_t" $1 2>/dev/null | grep -m1 "$2" 2>/dev/null)
+  [ -n "$_o" ] && { printf '%s\n' "$_o"; return 0; }
+  dumpsys $1 2>/dev/null | grep -m1 "$2" 2>/dev/null
+}
+# 本机实测可用的前台取法，落 $BASE/fg.mode，避免每轮都从头试
+fg_mode(){ cat "$BASE/fg.mode" 2>/dev/null || echo auto; }
 fg_pkg(){
-  local d p
-  d=$(dumpsys -t 2 window 2>/dev/null)
-  p=$(printf '%s\n' "$d" | grep -m1 'mCurrentFocus=' | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p')
+  local m p
+  m=$(fg_mode)
+  case "$m" in
+    focus)   p=$(dmpg window 'mCurrentFocus=' | fg_token_pkg); [ -n "$p" ] && { printf '%s\n' "$p"; return 0; };;
+    resumed) p=$(dmpg activity 'ResumedActivity' | fg_token_pkg); [ -n "$p" ] && { printf '%s\n' "$p"; return 0; };;
+    top)     p=$(dmpg "activity top" 'ACTIVITY' | fg_token_pkg); [ -n "$p" ] && { printf '%s\n' "$p"; return 0; };;
+  esac
+  p=$(dmpg window 'mCurrentFocus=' | fg_token_pkg)
   [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
-  p=$(printf '%s\n' "$d" | grep -m1 'mFocusedApp=' | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p')
+  p=$(dmpg window 'mFocusedApp=' | fg_token_pkg)
   [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
-  dumpsys -t 2 activity activities 2>/dev/null | grep -m1 'mResumedActivity' \
-    | sed -n 's/.*[[:space:]]u[0-9][0-9]* \([^/ ]*\)\/.*/\1/p'
+  p=$(dmpg activity 'ResumedActivity' | fg_token_pkg)
+  [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
+  dmpg "activity top" 'ACTIVITY' | fg_token_pkg
+}
+# 启动时探一次：把本机真实可用的前台字段打印到日志，换机型排障不用再猜字段名
+fg_probe(){
+  local _f _fa _r _t _mode _sz
+  _sz=$(dumpsys -t 6 window 2>/dev/null | wc -c)
+  _f=$(dmpg window 'mCurrentFocus=' | fg_token_pkg)
+  _fa=$(dmpg window 'mFocusedApp=' | fg_token_pkg)
+  _r=$(dmpg activity 'ResumedActivity' | fg_token_pkg)
+  _t=$(dmpg "activity top" 'ACTIVITY' | fg_token_pkg)
+  if [ -n "$_f" ]; then _mode=focus
+  elif [ -n "$_r" ]; then _mode=resumed
+  elif [ -n "$_t" ]; then _mode=top; fi
+  [ -n "$_mode" ] && printf '%s\n' "$_mode" > "$BASE/fg.mode"
+  printf 'focus probe: focus=%s focused=%s resumed=%s top=%s mode=%s windowBytes=%s\n' \
+    "${_f:-无}" "${_fa:-无}" "${_r:-无}" "${_t:-无}" "${_mode:-无}" "${_sz:-0}"
+}
+# 悬浮窗（应用侧边栏、游戏内弹窗、通知浮层）会抢 mCurrentFocus，但不会改变
+# Resumed Activity 所在的 task。做游戏判定时必须回落到 Resumed 再判一次，
+# 否则"侧边栏一出来就当成退出游戏"，游戏内 120Hz 会被自己改回日常档。
+resumed_pkg(){
+  local p
+  p=$(dmpg activity 'ResumedActivity' | fg_token_pkg)
+  [ -n "$p" ] && { printf '%s\n' "$p"; return 0; }
+  dmpg "activity top" 'ACTIVITY' | fg_token_pkg
 }
 # 温控档位：wide（配置的宽档）/ guard（温度护档）
 cool_step(){ cat "$BASE/cool.step" 2>/dev/null || echo wide; }
@@ -1170,6 +1353,26 @@ game_known(){ # pkg -> 0 命中（勾选清单或内置清单）
   return 1
 }
 in_game(){ game_known "$(fg_pkg)" && echo 1 || echo 0; }
+# 面板宿主包名：呼出面板看状态时前台会变成这些，不能当成"退出游戏"
+# 游戏加速/游戏中心浮层会抢焦点，一并按"面板"处理，不能算退出游戏。
+# 第三方小窗（如豆包）不写进这里：它既可能是小窗、也可能是全屏，硬忽略会让
+# 全屏使用它时游戏后台仍锁最高刷新率。那种情况交给 game_visible 判可见性。
+FG_IGNORE_PKGS='me.weishu.kernelsu com.chenshen.alonepanel com.android.shell com.termux com.miui.gamebooster com.xiaomi.gamecenter'
+fg_is_panel(){ case " ${FG_IGNORE_PKGS} " in *" $1 "*) return 0;; esac; return 1; }
+# 游戏窗口是否仍然可见：小窗/浮层盖在上面时游戏的 ActivityRecord 仍 visible=true，
+# 这种遮挡不该算"退出游戏"；全屏切到别的应用时游戏变不可见，才算真的退出。
+game_visible(){ # pkg -> 0 该包仍有 visible=true 的 ActivityRecord
+  local p="${1:-}"
+  [ -n "$p" ] || return 1
+  { dumpsys -t 6 activity 2>/dev/null | grep -A12 "ActivityRecord{[^}]* ${p}/" | grep -q 'visible=true' \
+    || dumpsys activity 2>/dev/null | grep -A12 "ActivityRecord{[^}]* ${p}/" | grep -q 'visible=true'; } && return 0
+  # 兜底：部分机型 activities 不带 visible 字段，改看窗口是否在屏上
+  { dumpsys -t 6 window 2>/dev/null | grep -A8 "${p}/" | grep -q 'isOnScreen=true' \
+    || dumpsys window 2>/dev/null | grep -A8 "${p}/" | grep -q 'isOnScreen=true'; } && return 0
+  return 1
+}
+# 游戏内是否要锁刷新率：日常刷新率开关关了，也不能让游戏锁帧跟着失效
+sf_game_lock_on(){ [ "${F_SF:-0}" = 1 ] && return 0; [ "${F_GAME:-0}" = 1 ] && return 0; return 1; }
 
 # 游戏进程轻量探测：/proc/pid/comm 只保留 15 字符，pidof 用全包名会永远匹配不到
 # （com.tencent.tmgp.sgame -> com.tencent.tmg），所以按包名前 15 字符建表再撞 ps 的 NAME。
