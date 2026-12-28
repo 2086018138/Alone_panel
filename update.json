@@ -7,18 +7,19 @@
   "mandatory": false,
   "published": "2026-12-28",
   "notice": {
-    "id": "20261229-compat2-hotfix",
+    "id": "20261229-noreboot1-hotfix",
     "level": "info",
     "tab": "debug",
-    "ver": "V2.0.42 脚本热补丁 compat-2",
-    "text": "兼容性自检升级，不用重装模块、版本号不变",
-    "lead": "这次只换 scripts/compat.sh 一个文件，走热补丁：不重装、不重启 daemon、不占新版本号。已在「调试 → 本机自检」里点一次「热更新脚本」（或跑 cli.sh hotfix compat-2），之后报告第二行会多出「补丁=compat-2」。",
+    "ver": "V2.0.42 脚本热补丁 noreboot-1",
+    "text": "面板「确认安装」改成免重启：装完自动重启后台服务，立即生效",
+    "lead": "以前「确认安装」走 ksud module install，装完要重启手机才生效。这版改成在线铺包：解包 → 校验包内 id → 备份 → 整块替换 scripts/webroot/adapt/data → 清掉 disable/update/remove/skip_mount 标记 → 重启后台服务 → 回读版本与 pid；任一步失败自动整块回滚，/data/adb/Alone_panel 里的配置与快照不动。装完提示会变成「已安装并生效，不用重启手机」，面板下拉刷新一次就是新版界面。",
     "items": [
-      "修误判：自检结论不再把 vsyncRate=90.00 判成「刷新率不可用」（grep 取值没切 vsyncRate= 前缀）",
-      "加指纹：报告新增 soc= / cores= 两行，换机型时报这两行就能落 adapt 表",
-      "加适配建议：直接输出 #match soc= / #match cores= / #ovr cpu-dir 三到四行，整份发回作者即可补表",
-      "加节点判据：限频 / 编译限速 / 调度权重 / 刷新率锁定四类，一眼看出本机能不能用，不用靠功能生效与否倒推",
-      "自检输出改回整份全文（原来只回结论段），面板与 APP 都能直接看全"
+      "确认安装不再调 ksud module install，改为直接铺文件，装完即生效",
+      "自动重启后台服务并回读 pid，不需要重启手机、不需要重开 KernelSU 管理器",
+      "铺之前先备份整块模块目录，铺失败或回读版本不符会自动回滚，不留半新半旧",
+      "只认 id=Alone_panel 的包，别家模块的包会被拒绝",
+      "旧版本里删掉的脚本会被清掉（整块替换 scripts/webroot/adapt/data），不会残留",
+      "本补丁同时更新 scripts/bgjob.sh、scripts/online_install.sh（新增）、webroot/index.html 三个文件"
     ]
   }
 }

@@ -282,13 +282,25 @@ job_install(){
     return 0
   fi
   printf '{"state":"installing"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
-  if /data/adb/ksu/bin/ksud module install "$z" >/dev/null 2>&1; then
-    printf '{"state":"installed"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
-    ulog "bginstall: ok $z"
-  else
-    printf '{"state":"failed","err":"install failed"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
-    ulog "bginstall: failed $z"
-  fi
+  # 免重启在线安装：直接铺到模块目录 + 重启后台服务，不走 ksud module install（那个要重启手机）
+  _oli=$(sh "$MODDIR/scripts/online_install.sh" "$z" 2>&1 | tail -1)
+  case "$_oli" in
+    done*)
+      _onv=$(printf '%s' "$_oli" | awk '{print $2}')
+      _opid=$(printf '%s' "$_oli" | awk '{print $3}')
+      printf '{"state":"installed","mode":"online","ver":"%s","pid":"%s"}' "$_onv" "$_opid" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+      ulog "bginstall: online ok $z ($_onv pid=$_opid)"
+      ;;
+    fail*)
+      _oerr=$(printf '%s' "$_oli" | sed 's/^fail //' | tr -d '"\\' | cut -c1-80)
+      printf '{"state":"failed","err":"%s"}' "${_oerr:-online install failed}" > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+      ulog "bginstall: online failed $z ($_oerr)"
+      ;;
+    *)
+      printf '{"state":"failed","err":"online install no result"}' > "$DLSTATE.tmp" && mv "$DLSTATE.tmp" "$DLSTATE"
+      ulog "bginstall: online no result $z ($_oli)"
+      ;;
+  esac
 }
 
 case "${1:-check}" in

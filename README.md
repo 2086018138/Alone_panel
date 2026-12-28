@@ -173,6 +173,8 @@
 
 `update.json` 的 `url` 指向 `gh-proxy.com` 的发布页、`download` 指向 jsDelivr 标签路径；面板「检查更新」「下载更新」「查看发布页」都不访问 GitHub 直链。所有镜像请求带 `?t=` 时间戳参数，下载到 sha256 不匹配的旧缓存包会自动换下一个候选。
 
+**「确认安装」不用重启手机**：安装走 `scripts/online_install.sh`，不再调 `ksud module install`（那个要重启才生效）。流程是：解包到暂存 → 校验包内 `id=Alone_panel` → 备份当前模块目录 → 整块替换 `scripts/` `webroot/` `adapt/` `data/` → 删 `disable` / `update` / `remove` / `skip_mount` 标记 → 重启后台服务 → 回读版本与 pid。任一步失败自动整块回滚。`/data/adb/Alone_panel` 里的用户配置与快照一律不碰。装完状态显示「已安装并生效：后台服务已自动重启，不用重启手机」，面板下拉刷新一次就是新版界面。
+
 ---
 
 ## 热补丁（脚本级，不用重装模块）
@@ -196,6 +198,7 @@ su -c 'sh /data/adb/modules/Alone_panel/scripts/cli.sh hotfix compat-2'
 
 | 补丁号 | 改的文件 | 内容 |
 |---|---|---|
+| noreboot-1 | `scripts/bgjob.sh`、`scripts/online_install.sh`、`webroot/index.html` | 面板「确认安装」改为免重启在线铺包：解包 → 校验 id → 备份 → 整块替换代码目录 → 清 KernelSU 标记 → 重启后台服务 → 回读，失败自动回滚。装完不用重启手机，不用重开管理器 |
 | compat-2 | `scripts/compat.sh` | 自检报告：修 `vsyncRate=` 前缀导致的「刷新率不可用」误判；新增 `soc` / `cores` 指纹、适配表建议（可直接落 `adapt/<soc>.conf` 的 `#match` / `#ovr` 行）、节点判据（限频 / 编译限速 / 调度权重 / 刷新率锁定四类本机能否用）；自检输出改为整份全文。报告里出现 `补丁=compat-2` 即为已打上 |
 
 ---

@@ -638,7 +638,7 @@ function downloadMessage(j){
   if(err==="untrusted"||err==="untrusted package")return "这个版本不在本机信任名单里，已拒绝使用。";
   if(err==="sha256 mismatch")return "文件校验码和本机登记的不一致（可能被改过），已拒绝使用。";
   if(j.state==="done")return /^[a-f0-9]{64}$/i.test(j.sha256||"")?"下载完成，校验码一致；还没有安装。":"下载完成，但没拿到有效的校验码，不能安装。";
-  if(j.state==="installed")return "已安装，重启生效。";
+  if(j.state==="installed")return j.mode==="online"?"已安装并生效：后台服务已自动重启，不用重启手机。":"已安装，重启生效。";
   if(j.state==="downloading")return "正在下载并校验…";
   if(j.state==="installing")return "正在安装…";
   if(j.state==="failed")return "更新失败："+(err==="stale"?"后台任务已超时":err||"下载或校验失败，请检查网络");
@@ -673,7 +673,7 @@ function confirmUpdateInstall(){
     if(UPOL.installBlocked){toast("已禁止安装（存在 update.install-blocked 文件）");return;}
     if(!canInstallUpdate()){toast("这个安装包还没通过本机信任校验，不能安装");return;}
     updateVersionArg(UDL.ver);
-    if(!window.confirm("确认安装已校验的版本 "+UDL.ver+"？安装后需重启。"))return;
+    if(!window.confirm("确认安装已校验的版本 "+UDL.ver+"？\n\n装完会自动重启后台服务并立即生效，不用重启手机，也不用重开管理器。"))return;
     busyOn("正在安装…");
     return exec(CLI+"update bginstall",8000).then(function(){
       return pollUpdate("dlstate",function(j){UDL=j;return j.state==="installed"||j.state==="failed";},90000,2000);
@@ -717,7 +717,7 @@ function updateBodyHtml(){
     h+='<div class="note" style="margin:4px 0 0">这个版本还不在本机信任名单里。发布后白名单可能有一小段同步延迟，点上面按钮重新同步一次，同步后「确认安装」就会变可用。</div>';
   }
   h+='<div class="row"><button class="btn small ghost" data-act="upcheck"'+(updateAction?' disabled':'')+'>检查更新</button><button class="btn small ghost" data-act="upweb">查看发布页</button></div>';
-  h+='<div class="note">'+esc(UPOL.installBlocked?"已禁止安装（存在 update.install-blocked 文件）":"安装需要单独确认")+'</div>';
+  h+='<div class="note">'+esc(UPOL.installBlocked?"已禁止安装（存在 update.install-blocked 文件）":"在线安装：铺完文件自动重启后台服务，立即生效，不用重启手机")+'</div>';
   if(policyError)h+='<div class="note">读取安装规则失败，安装保持关闭：'+esc(policyError)+'</div>';
   h+='<div class="note">安全校验：只有事先确认过、并且登记在当前设备信任名单中的版本才允许安装；只下载不安装可以看到被拒绝的原因。</div>';
   h+='<div class="note">'+esc(downloadMessage(UDL))+'</div>';
