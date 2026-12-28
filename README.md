@@ -6,14 +6,26 @@
 |---|---|
 | 模块 ID | `Alone_panel` |
 | 模块名称 | 系统调度面板 |
-| 当前版本 | **V2.0.44** (versionCode 200440) |
+| 当前版本 | **V2.0.45** (versionCode 200450) |
 | 作者 | **陈神** |
 | 实测环境 | 小米 15 Ultra · HyperOS 4.0 (Android 17) · KernelSU 3.3.2 (uapi 7) |
-| 安装包 | [release/Alone_panel-V2.0.44.zip](release/Alone_panel-V2.0.44.zip) |
+| 安装包 | [release/Alone_panel-V2.0.45.zip](release/Alone_panel-V2.0.45.zip) |
 
 ---
 
-## 最新版本 V2.0.44 修了什么（相对上个发布版 V2.0.43）
+## 最新版本 V2.0.45 修了什么（相对上个发布版 V2.0.44）
+
+这版只修一个真问题：**面板「确认安装」免重启铺包时，偶发出现「版本号已经变成新版、但 scripts 里少一个 daemon_lib.sh，后台服务起不来」**，面板报 `can't open .../scripts/daemon_lib.sh: No such file or directory`。
+
+1. **铺文件从 `cp -a` 改成同分区 `mv`**：整目录 rename 是原子操作，要么新目录全部到位、要么旧目录还在，物理上不会再出现"只铺了一半"。
+2. **铺完按包内清单逐个比对文件大小**：用 `unzip -l` 生成清单，对每个文件比 `stat -c %s`，只要有一个不存在或大小不对，整块回滚并报出具体文件名（不再"看起来装成功了"）。
+3. **后台服务重启失败也回滚**：确认 pid 起得来才算成功；起不来就把备份搬回去、把旧版服务重新拉起，绝不留下「文件是新的、服务是死的」。
+4. **重启前先 `sh -n` 检查新 cli.sh 语法**；包内缺少关键脚本（cli/util/daemon_lib/daemon/status/bgjob/online_install/hotfix/update + index.html + module.prop + service.sh）时直接拒装。
+5. **`util.sh` 加载库文件前先判断是否存在**：缺了给中文提示——「模块文件不完整：缺 scripts/daemon_lib.sh，到『调试 → 版本更新』点一次确认安装即可」——不再抛 sh 的英文 `can't open` 报错。
+
+---
+
+## V2.0.44 修了什么（相对 V2.0.43）
 
 这版只改一件事：**兼容性自检报告重写成"可以直接发给作者"的样子**，目的是让别人换机型时敢发、也看得懂发的是什么。
 
@@ -240,7 +252,7 @@ bash build.sh
 
 ```
 Alone_panel/
-├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.44 · author=陈神）
+├── module.prop            # 模块信息（id=Alone_panel · version=V2.0.45 · author=陈神）
 ├── customize.sh           # 安装钩子（安装页署名 + 免责声明）
 ├── service.sh             # 开机恢复全部策略
 ├── uninstall.sh           # 卸载自动还原
@@ -269,6 +281,13 @@ Alone_panel/
 ---
 
 ## 更新日志
+### V2.0.45（正式版）
+- 修「确认安装后报 can't open scripts/daemon_lib.sh」：铺文件改同分区 mv，整块原子替换
+- 铺完按包内清单逐文件比对大小，缺一个就整块回滚并报文件名
+- 后台服务重启失败自动回滚，并重新拉起旧版服务
+- 重启前先做 cli.sh 语法检查；包内缺关键脚本直接拒装
+- util.sh 加载 daemon_lib.sh 前先判断存在，缺了给中文提示
+- 版本号 V2.0.45 / versionCode 200450
 ### V2.0.44（正式版）
 - 兼容性自检报告重写：新增独立隐私说明块（采什么 / 不采什么 / 用途 / 可自删行）
 - 每段标题标注【采集内容 · 用途】，说明这段是什么、判断什么

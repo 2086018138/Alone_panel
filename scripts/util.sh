@@ -1394,4 +1394,9 @@ list_has(){ case " $1 " in *" $2 "*) return 0;; *) return 1;; esac; }
 list_add(){ list_has "$1" "$2" && printf '%s' "$1" || printf '%s %s' "$1" "$2"; }
 list_del(){ local t out=''; for t in $1; do [ "$t" = "$2" ] || out="$out $t"; done; printf '%s' "${out# }"; }
 # Lifecycle helpers are shared by CLI, status and daemon.
+# 先确认库文件在：缺了就直接说人话，别抛 sh 的 "can't open ... No such file or directory"
+if [ ! -s "$MODDIR/scripts/daemon_lib.sh" ]; then
+  printf '模块文件不完整：缺 scripts/daemon_lib.sh（多半是上次在线安装没铺全）。\n到「调试 → 版本更新」点一次「确认安装」重新铺即可；铺完会自动重启后台服务，不用重启手机。\n' >&2
+  exit 1
+fi
 . "$MODDIR/scripts/daemon_lib.sh"
