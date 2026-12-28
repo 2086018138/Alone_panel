@@ -18,24 +18,10 @@ jobs:
       - name: Publish release with module zip
         uses: softprops/action-gh-release@v2
         with:
+          # 正文不再写死在 workflow 里（写死过一次 V2.0.30 的稿，
+          # 导致之后每次 push tag 都把 Release 正文覆盖成那份旧稿）。
+          # 现在统一读 .github/release-notes.md，发版前更新这个文件即可。
+          body_path: .github/release-notes.md
           files: |
             release/Alone_panel-${{ github.ref_name }}.zip
-          generate_release_notes: true
-          body: |
-            ## 系统调度面板 Alone_panel V2.0.30
-
-            KernelSU 模块 · 游戏自动锁最高刷新率 / 温控优先限频 / 日常与游戏各自四档独立上限 / 消息白名单保活 / 可视化 WebUI
-
-            ### 卸载方式（先看这条）
-            卸模块请走面板「调试 → 卸载模块」，它会先逐项还原再卸载；若在 KernelSU 里直接卸载，请先到「调试 → 卸载前必做」点「一键还原全部改动」，确认逐项回读成功后再卸载，否则系统改动可能残留。
-
-            ### V2.0.30 更新（相对 V2.0.29）
-            - 修好「下载完成、校验码一致，却一直装不上」：下载结束会重新读取本机信任策略，确认安装按钮不再被下载前的旧状态禁用
-            - 未信任版本新增「从仓库同步这个版本的信任记录」按钮，发布后白名单有延迟也能自己补齐，并给出失败原因
-            - 日常档位与游戏档位完全独立：总览四档只改日常上限/刷新率/巡检节奏，游戏档位在「性能 → 游戏模式」单独设
-            - 手调上限即记「自定义」，切档不会覆盖手调值
-            - 触摸预启动（仅 HyperOS）、机型适配表、一键还原后开关全灰等沿用上一版
-            - 版本号 V2.0.30（versionCode 200320）
-
-            下载下方 zip，在 KernelSU 管理器 → 模块 → 安装 → 重启即可。
-            刷前备份，风险自负；详细说明见 README。
+          overwrite_files: true
