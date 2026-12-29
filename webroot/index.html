@@ -871,7 +871,7 @@ function buildState(opt){
 }
 /* 最后的兜底：直接读 config.conf + module.prop 拼一份最小可用状态（两次纯文件读，毫秒级）。
    只要模块装好了这两个文件就一定在，所以面板永远不会停在"读取中"。 */
-var CONF_FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",F_CPUFREQ:"cpufreq",F_BLUR:"blur",F_PRELOAD:"preload"};
+var CONF_FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_GAMEFORCE:"gameforce",F_COOL:"cool",F_CPUFREQ:"cpufreq",F_BLUR:"blur",F_PRELOAD:"preload"};
 function bootFromConf(){
   var conf="", ver="";
   return Promise.all([
@@ -1393,8 +1393,8 @@ var IC={
 function swi(key,on){return '<input type="checkbox" data-act="toggle" data-key="'+key+'"'+(on?" checked":"")+'><span></span>';}
 function sw(key,on){return '<label class="sw">'+swi(key,on)+'</label>';}
 // 真值徽标：开关只看配置会出现"裸开/裸关"，这里把系统事实与最近一次应用结果并排显示
-var FNAME_CN={sf:"屏幕刷新率",smart:"系统调帧行为",debloat:"精简性能组件",walt:"CPU 升降频反应",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",cool:"游戏降温",cpufreq:"CPU 频率",blur:"合成省电",preload:"触摸预启动",gametemp:"游戏临时保护"};
-var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur",F_PRELOAD:"preload"};
+var FNAME_CN={sf:"屏幕刷新率",smart:"系统调帧行为",debloat:"精简性能组件",walt:"CPU 升降频反应",services:"精简后台服务",keep:"后台保活",dex:"后台编译限速",logs:"日志降噪",game:"游戏满帧",gameforce:"强制满帧",cool:"游戏降温",cpufreq:"CPU 频率",blur:"合成省电",preload:"触摸预启动",gametemp:"游戏临时保护"};
+var FEAT={F_SF:"sf",F_SMART:"smart",F_DEBLOAT:"debloat",F_WALT:"walt",F_SERVICES:"services",F_KEEPALIVE:"keep",F_DEX2OAT:"dex",F_LOGS:"logs",F_GAME:"game",F_GAMEFORCE:"gameforce",F_COOL:"cool",GAME_TEMP_ON:"gametemp",F_BLUR:"blur",F_PRELOAD:"preload"};
 function truthOf(f){var t=((S&&S.truth)||{})[f];if(t==="on"||t===1||t===true)return 1;if(t==="off"||t===0||t===false)return 0;return null;}
 function featVerdict(f){var m=((S&&S.apply&&S.apply.features)||{})[f];return (m===undefined||m===null)?null:Number(m);}
 function _hba(a){
@@ -1407,6 +1407,7 @@ function _hba(a){
 function badgeFor(key,cfg){
   var f=FEAT[key]||"",t=f?truthOf(f):null,v=f?featVerdict(f):null;
   if(cfg){
+    if(key==="gameforce")return '<span class="tbadge ok">开 · 一直锁最高</span><span class="tnote">不看前台是谁</span>';
     if(t===1)return '<span class="tbadge ok">开 · 已生效</span>';
     if(key==="game"||key==="cool"||key==="gametemp")
       return '<span class="tbadge ok">开 · 进游戏生效</span><span class="tnote">现在不在游戏里，进游戏后自动提帧</span>';
@@ -2415,6 +2416,9 @@ function renderPerf(){
     +stat("当前状态",inGame?"游戏中·已生效":"等待游戏启动",inGame?"good":"")
     +'</div>';
   lockBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="game" id="gameCount">管理要加速的游戏（'+(g.pkgs||[]).length+'）</button><span class="note" style="margin:0">打勾即加入，取消即移出</span></div>';
+  /* 强制满帧：不看包名，一直锁本机最高刷新率。专治「名单里有、但固件报的前台包名对不上」 */
+  lockBody+='<div class="row"><span class="lab">强制满帧</span>'+swb("F_GAMEFORCE",f.gameforce)+'</div>';
+  lockBody+='<div class="row"><span class="note" style="margin:0">不看前台是谁，一直锁本机最高 '+sfGm+'Hz。名单里的游戏进不去游戏模式时开这个（渠道包、分包、启动器包常见）；平时满帧正常就别开。</span></div>';
   /* 两个开关放一起、两个上限放一起，不再穿插 */
   lockBody+='<div class="row"><span class="lab">游戏降温</span>'+swb("F_COOL",f.cool)+'</div>';
   lockBody+='<div class="row"><span class="lab">温度自适应</span>'+sw("COOL_AUTO",c.auto)+'<span class="tbadge '+(c.auto?"ok":"gray")+'">'+(c.auto?"开":"关")+'</span><span class="note" style="margin:0">'+(c.auto?("温度 ≥"+(parseFloat(c.hot_t||88000)/1000)+"°C 再降一档，≤"+(parseFloat(c.cool_t||82000)/1000)+"°C 自动回升"):"关闭时不参考温度，只按下方选择的上限限频")+'</span></div>';
@@ -2871,6 +2875,8 @@ function renderPickerView(){
   h+='<div class="search">'+IC.search+'<input id="pkSearch" placeholder="搜索应用名称或包名" value="'+esc(PICKER.query)+'"></div>';
   h+='<div class="row"><span class="lab">显示系统应用</span><label class="sw"><input type="checkbox" data-act="pkshowsys"'+(PICKER.showSys?" checked":"")+'><span></span></label><span class="note" style="margin:0">默认只列出第三方应用</span></div>';
   if(PICKER.mode==="game")h+='<div class="row"><span class="lab">只看像游戏的</span><label class="sw"><input type="checkbox" data-act="pkonlygame"'+(PICKER.onlyGame?" checked":"")+'><span></span></label><span class="note" style="margin:0">按名称／包名筛出候选，勾选即加入</span></div>';
+  if(PICKER.mode==="game")h+='<div class="row" style="gap:8px"><input id="pkManual" placeholder="直接粘包名，多个用空格/逗号/换行分隔" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:12.5px;font-family:inherit;color:var(--text);background:transparent;outline:none"><button class="btn small" data-act="pkmanualadd">加入</button></div>';
+  if(PICKER.mode==="game")h+='<div class="note">列表里搜不到的游戏（渠道包、分包）直接把包名粘进来；调试页「当前前台包名」抄的就是它。</div>';
   if(PICKER.mode==="game"&&PICKER.onlyGame)h+='<div class="row"><button class="btn small" data-act="pickall">把筛出的全部加入（最多 15 个）</button><span class="note" style="margin:0">逐个下发，成功多少算多少</span></div>';
   h+='<div class="row"><span class="note" style="margin:0" id="pkCount">已选 '+wl.length+' 个</span></div>';
   h+='</section>';
@@ -3574,6 +3580,20 @@ document.addEventListener("click",function(e){
   else if(act==="upweb"){
     var u=updateReleaseURL(UPD&&UPD.url);
     try{if(window.ksu&&ksu.openUrl)ksu.openUrl(u);else window.open(u,"_blank");}catch(e){toast(u);}
+  }
+  else if(act==="pkmanualadd"){
+    if(busy){toast("上一步还在确认结果，稍等一下再点");return;}
+    var _mi=document.getElementById("pkManual");
+    var _raw=_mi?String(_mi.value||""):"";
+    var _ps=_raw.split(/[\s,;，、\n]+/).map(function(x){return x.trim();}).filter(function(x){return !!x;});
+    if(!_ps.length){toast("先把包名粘进来");return;}
+    var _bad=_ps.filter(function(x){return !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(x);});
+    if(_bad.length){toast("包名格式不对："+_bad.slice(0,2).join(" / "));return;}
+    var _cur=pickList();
+    var _add=_ps.filter(function(x){return _cur.indexOf(x)<0;});
+    if(!_add.length){toast("这些包名都已经在名单里了");return;}
+    if(_mi)_mi.value="";
+    batchAdd(_add.map(function(x){return {pkg:x,name:appName(x)};}),_add.length,"game");
   }
   else if(act==="pickopen"){
     var mode=el.getAttribute("data-mode")||"msgwl";
