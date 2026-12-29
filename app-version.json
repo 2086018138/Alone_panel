@@ -1,7 +1,7 @@
 {
-  "versionName": "2.0.5",
-  "versionCode": 25,
-  "url": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@e3b5c6a519526cd740e37364220ab147249c783a/release/Alone-voice-2.0.5.apk",
-  "notes": "语音重做：说法表扩到 200 多条口语（含手机助手那套说法），识别不准时列出最像的几条，点一下就执行；识别器返回的多个候选会挑能执行的那条；新增 APP 内检查更新。",
+  "versionName": "2.0.6",
+  "versionCode": 26,
+  "url": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@da73f4c043d5d137218e932b8c8f778efaff305f/release/Alone-voice-2.0.6.apk",
+  "notes": "新增「调校」页：CPU 大/中/小核频率上限、CPU 锁频、温控暂停、刷新率上限，全部走模块正式命令并回读；省电/均衡/自定义三档一键切。",
   "published": "2026-12-29"
 }
