@@ -479,6 +479,13 @@ while :; do
         _gm=$(sf_game_max); _pk=$(sget system peak_refresh_rate)
         _ur=$(sget secure user_refresh_rate); _mr=$(sget secure miui_refresh_rate)
         { [ "$(sf_fps_int)" != "$_gm" ] || { [ -n "$_tl" ] && [ "$_tl" != "0" ]; } || { [ -n "$_pk" ] && [ "$_pk" != "$_gm" ]; } || { [ -n "$_ur" ] && [ "$_ur" != "$_gm" ]; } || { [ -n "$_mr" ] && [ "$_mr" != "$_gm" ]; }; } && apply_sf
+      elif [ "${F_GAMEFORCE:-0}" = 1 ]; then
+        # 强制满帧：不看前台是谁，按"游戏档已到最高"判漂移。它不参与 min 期望
+        # （开的时候会把 min 下限放开），所以不能落到下面按档位比 min 的分支——
+        # 否则每 30 秒都会被判一次"漂移"并重放 apply_sf。
+        _gm=$(sf_game_max); _pk=$(sget system peak_refresh_rate)
+        _ur=$(sget secure user_refresh_rate); _mr=$(sget secure miui_refresh_rate)
+        { [ "$(sf_fps_int)" != "$_gm" ] || { [ -n "$_pk" ] && [ "$_pk" != "$_gm" ]; } || { [ -n "$_ur" ] && [ "$_ur" != "$_gm" ]; } || { [ -n "$_mr" ] && [ "$_mr" != "$_gm" ]; }; } && apply_sf
       elif [ "$F_SF" = 1 ]; then
         _mn=$(sget system min_refresh_rate); _pk=$(sget system peak_refresh_rate)
         # min 的期望值随档位走：锁了具体档位就该等于该档，自适应才该是 null。

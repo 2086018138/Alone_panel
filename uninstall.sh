@@ -54,6 +54,13 @@ done
 for p in $("$BB" pidof mi_thermald 2>/dev/null); do kill -CONT "$p" 2>/dev/null; done
 ulog "uninstall: processes signalled"
 
+# 强制满帧（F_GAMEFORCE）是一次性兜底开关：卸载时归零，否则配置残留会让下次重装
+# 一开机就锁最高刷新率（用户会当成"模块自己乱抬刷新率"）。这一步只改配置文件，毫秒级。
+_CF=/data/adb/Alone_panel/config.conf
+if [ -f "$_CF" ]; then
+  sed -i 's/^F_GAMEFORCE=1$/F_GAMEFORCE=0/' "$_CF" 2>/dev/null || true
+  ulog "uninstall: F_GAMEFORCE 已归零"
+fi
 # ---------- 2) 把状态目录搬出 KSU 管辖范围 ----------
 # KSU 只删 /data/adb/modules/<id>，不会碰 alone_undo；搬到这儿快照才活得下去
 rm -rf "$UNDO" 2>/dev/null

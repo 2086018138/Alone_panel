@@ -766,6 +766,10 @@ case "$cmd" in
       load_conf
       ap_result_reset
       if [ "$v" = 1 ]; then
+        # 省电档会把 min_refresh_rate 钉在 60：只抬 peak 与 secure 落点，下限还卡在 60，
+        # 系统会继续在 60~最高之间自己挑，实测到不了满帧。强制满帧要真的顶到最高，
+        # 先把下限放开（原值已进快照，关掉或还原时由 apply_sf / sf_peak_restore 写回）。
+        settings delete system min_refresh_rate >/dev/null 2>&1
         apply_sf
         _cur=$(sf_fps); _cur=${_cur%%.*}
         _gm=$(sf_game_max)
@@ -1268,6 +1272,15 @@ case "$cmd" in
       daily|extreme|perf|balanced|eco) ;;
       *) echo "bad profile"; exit 2;;
     esac
+    # 强制满帧（F_GAMEFORCE）与档位语义直接冲突：它还开着时 apply_sf 会一直命中，
+    # 无条件走游戏分支锁最高刷新率，切省电/均衡都会被顶回最高（用户看到的就是
+    # "点了省电还是 120"）。所以切档时先关掉它，并在操作日志里说清楚。
+    # 面板切档/一键应用/语音切档最终都走这条分支，一处收口即可。
+    if [ "${F_GAMEFORCE:-0}" = 1 ]; then
+      conf_set F_GAMEFORCE 0
+      load_conf
+      oplog "强制满帧：已随档位切换关闭（它会一直锁最高刷新率，不关档位写不进去）"
+    fi
     # 四档预设：每档同时定义「日常上限」和「游戏上限」两套，切一次两套一起落。
     # 全部用相对本机簇峰值的百分比（rbig/rmid 日常，gbig/gmid 游戏），运行时按本机
     # cpuinfo_max_freq 折算再吸附到本机可用档，跨机型通用，不写死任何绝对值。

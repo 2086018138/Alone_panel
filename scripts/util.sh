@@ -620,10 +620,10 @@ load_conf(){
     fi
   fi
   # 一次性归零（任何入口跑到这里就生效，不依赖 KernelSU 安装时执行 customize.sh）：
-  # 老版本 config 里这 13 个键默认是 1，等于装完就替用户全开、还顺手套了档位联动。
+  # 老版本 config 里这些键默认是 1，等于装完就替用户全开、还顺手套了档位联动。
   # 改成 0，只做一次；之后用户自己开的不会被反复覆盖。
   if [ -f "$CONF" ] && [ ! -f "$BASE/.default-off" ]; then
-    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_BLUR F_PRELOAD PROFILE_PRESET; do
+    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_GAMEFORCE F_COOL F_CPUFREQ F_BLUR F_PRELOAD PROFILE_PRESET; do
       sed -i "s/^${_k}=1$/${_k}=0/" "$CONF" 2>/dev/null || true
     done
     : > "$BASE/.default-off" 2>/dev/null

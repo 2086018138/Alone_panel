@@ -127,9 +127,9 @@ printf '"game":{"pkgs":%s,"fg":"%s","judge":"%s","in_game":%s,"fgame":%s,"sf_ove
   "$(jarr "$(pm_json "$GAME_PKGS")")" "$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')" \
   "$(json_escape "$(fg_pkg)")" "$(jbit "$(in_game)")" "$(jbit "$F_GAME")" \
   "$(getprop ro.surface_flinger.game_default_frame_rate_override)" "$(getprop debug.graphics.game_default_frame_rate.disabled)"
-printf '"sflock":{"locked":%s,"mode":"%s","smart":"%s"},' \
+printf '"sflock":{"locked":%s,"mode":"%s","smart":"%s","gameforce":%s},' \
   "$(jbit "$([ -f "$BASE/sf.locked" ] && echo 1 || echo 0)")" "$(cat "$BASE/sf.locked" 2>/dev/null)" \
-  "$(settings get system is_smart_fps 2>/dev/null)"
+  "$(settings get system is_smart_fps 2>/dev/null)" "$(jbit "${F_GAMEFORCE:-0}")"
 printf '"smart":{"is_smart_fps":"%s","content_detect":"%s","idle_hint":"%s","optimal":"%s","dpps":"%s","fps_switch":"%s","idle_fps":"%s"},' \
   "$(settings get system is_smart_fps)" "$(getprop ro.surface_flinger.use_content_detection_for_refresh_rate)" \
   "$(getprop vendor.display.enable_idle_content_fps_hint)" "$(getprop vendor.display.enable_optimal_refresh_rate)" \

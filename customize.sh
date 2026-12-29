@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Alone_panel - install hook
 ui_print "********************************"
-ui_print " 系统调度面板（Alone_panel V2.0.48）"
+ui_print " 系统调度面板（Alone_panel V2.0.49 正式版）"
 ui_print " 作者：陈神"
 ui_print "********************************"
 ui_print "- 刷新率：日常可选档位 · 息屏自动降帧 · 游戏自动提升至面板最高刷新率并防止被压低至 60Hz"
@@ -42,12 +42,19 @@ _ONCE=/data/adb/Alone_panel/.default-off
 if [ ! -f "$_ONCE" ]; then
   _CF=/data/adb/Alone_panel/config.conf
   if [ -f "$_CF" ]; then
-    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_BLUR F_PRELOAD PROFILE_PRESET; do
+    for _k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_GAMEFORCE F_COOL F_CPUFREQ F_BLUR F_PRELOAD PROFILE_PRESET; do
       sed -i "s/^${_k}=1\$/${_k}=0/" "$_CF" 2>/dev/null || true
     done
   fi
   : > "$_ONCE" 2>/dev/null
   ui_print "- 功能开关已恢复默认关闭"
+fi
+# 强制满帧是一次性兜底开关（不看包名一直锁最高刷新率），不该跨安装存活：
+# 卸载/升级残留的 F_GAMEFORCE=1 会让"装完就锁最高"，用户会当成模块自己乱抬刷新率。
+# 上面的一次性归零有 .default-off 标记就不再执行，所以这里无条件再清一次。
+_CF2=/data/adb/Alone_panel/config.conf
+if [ -f "$_CF2" ]; then
+  sed -i 's/^F_GAMEFORCE=1$/F_GAMEFORCE=0/' "$_CF2" 2>/dev/null || true
 fi
 # seed the local trust whitelist with this package's SHA-256 (KernelSU exports ZIPFILE)
 if [ -n "${ZIPFILE:-}" ] && [ -r "$ZIPFILE" ]; then
@@ -114,5 +121,6 @@ if [ -d "$LIVE" ] && [ "$MODPATH" != "$LIVE" ]; then
     ui_print "- 生效目录脚本数 $_live_n（应 23），同步不完整：重启手机后由安装器整包接管即可"
   fi
 fi
+
 rm -f "$MODPATH/disable" "$MODPATH/update" "$MODPATH/remove" "$MODPATH/skip_mount" 2>/dev/null
 true

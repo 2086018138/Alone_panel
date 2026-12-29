@@ -2413,7 +2413,7 @@ function renderPerf(){
     +stat("前台应用",g.fg?appName(g.fg):"—",inGame?"good":"")
     +stat("屏幕刷新",hzTxt(sf.active),parseFloat(sf.active)>=sfGm-1?"good":"bad","t_game_rate")
     +stat("游戏帧率",(g.sf_override===String(sfGm)?(sfGm+" 已设"):(g.sf_override?(g.sf_override+" 未到最高"):"未设置")),(g.sf_override===String(sfGm)?"good":"bad"))
-    +stat("当前状态",inGame?"游戏中·已生效":"等待游戏启动",inGame?"good":"")
+    +stat("当前状态",(f.gameforce?"强制满帧·一直生效":(inGame?"游戏中·已生效":"等待游戏启动")),((f.gameforce||inGame))?"good":"")
     +'</div>';
   lockBody+='<div class="row"><button class="btn small" data-act="pickopen" data-mode="game" id="gameCount">管理要加速的游戏（'+(g.pkgs||[]).length+'）</button><span class="note" style="margin:0">打勾即加入，取消即移出</span></div>';
   /* 强制满帧：不看包名，一直锁本机最高刷新率。专治「名单里有、但固件报的前台包名对不上」 */
