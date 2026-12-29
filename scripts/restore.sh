@@ -170,6 +170,9 @@ rst_expect(){ # kind value
     # 的快照行永远对不上（3 轮轮询仍不等 → 误判 fail）。
     setting_sys|setting_sec|setting_global) case "$2" in ''|null) printf '';; *) printf '%s' "$2";; esac ;;
     displaymode) case "$2" in ''|null) printf 'null';; *) printf '%s' "$2";; esac ;;
+    # appops 快照里可能存着旧版留下的「allow;」（当初 appops_mode 没剥尾部 "; time=+1d"），
+    # 回读侧现在统一归一成 allow，期望值必须同样归一，否则永远是假失败。
+    appops) appops_norm "$2" ;;
     *) printf '%s' "$2" ;;
   esac
 }
@@ -644,8 +647,17 @@ feat_release_semantic(){
 # ---- 全量还原（写回）----
 # 只负责写：每一项都登记到 $PEND 等复核（不再有“按类型直接记成功”的分支）。
 restore_all_write(){
-  local f file rev ff k key v rc srcf
+  local f file rev ff k key v rc srcf _wd=0 _th=0 _n
   : > "$PEND" 2>/dev/null
+  # 总行数先数出来，面板/APP 才能显示「第 N / 共 M 项」而不是干等一个「还原进行中」。
+  RST_TOTAL=0
+  for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
+    [ -f "$SNAP/$f.kv" ] || continue
+    _n=$(awk 'END{print NR}' "$SNAP/$f.kv" 2>/dev/null)
+    case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+    RST_TOTAL=$((RST_TOTAL + _n))
+  done
+  rst_job_progress write 0 "$RST_TOTAL" "正在逐项写回原值"
   for f in game cool cpufreq logs dex keep services walt debloat smart sf blur preload; do
     file="$SNAP/$f.kv"
     if [ ! -f "$file" ]; then
@@ -677,6 +689,11 @@ restore_all_write(){
     while IFS="$TAB" read -r ff k key v; do
       [ -n "$k" ] || continue
       restore_line "$ff" "$k" "$key" "$v"; rc=$?
+      _wd=$((_wd + 1))
+      # 每 8 行报一次进度：写盘频率太高会自己拖慢还原，太低又看不出在动。
+      if [ $((_wd % 8)) -eq 0 ]; then
+        rst_job_progress write "$_wd" "$RST_TOTAL" "正在写回：$ff / $key"
+      fi
       if [ "$k" = pm ]; then
         # pm 行自带回读判定（rst_pm_check）：0 直接记确认并登记清理，1 记失败，
         # 2 跳过（RST_KEEP=1 的行保留，如包已卸载），3 进 PEND 等复核进程重试。
@@ -697,14 +714,19 @@ restore_all_write(){
           *) printf '%s\t%s\t%s\t%s\n' "$f" "$k" "$key" "$v" >> "$PEND" 2>/dev/null ;;
         esac
       fi
-      # 节流：连续大量 settings/pm/appops 写入会把系统服务打满，导致后续事务失败
+      # 节流：连续大量 settings/pm/appops 写入会把系统服务打满，导致后续事务失败。
+      # 原来每行都 sleep 0.3，条目上百时纯等就 30 秒起步（小米13 上整条还原要几分钟，
+      # 用户看到的就是「一直卡在还原中」）。改成每 2 行让 0.2 秒，间隔足够、总时长砍大半。
       case "$k" in
-        setting_sys|setting_sec|appops|wl|pm|bucket|displaymode|matchpref|logd) sleep 0.3 ;;
+        setting_sys|setting_sec|appops|wl|pm|bucket|displaymode|matchpref|logd)
+          _th=$((_th + 1))
+          [ $((_th % 2)) -eq 0 ] && sleep 0.2 ;;
       esac
     done < "$srcf"
     [ "$srcf" = "$rev" ] || rm -f "$srcf" 2>/dev/null
     rm -f "$rev"
   done
+  rst_job_progress verify "$_wd" "$RST_TOTAL" "写回完成，开始独立进程复核"
   log "restore: write pass done, pending=$(wc -l < "$PEND" 2>/dev/null | tr -d ' ')"
 }
 
@@ -781,7 +803,7 @@ rst_count_log(){ # 从 $RS_LOG 台账数四态 + 两个追加计数（verify_ret
 
 # ---- 全量还原 + 多轮独立复核 ----
 restore_all_verified(){
-  local i=0 rounds=8 okn=0 r f
+  local i=0 rounds=3 okn=0 r f
   RST_NOOP=0
   : > "$RS_LOG" 2>/dev/null
   rm -f "$PEND" "$PEND.next"
@@ -790,13 +812,14 @@ restore_all_verified(){
   done
   restore_all_write
   if [ -s "$PEND" ]; then
-    sleep 2
+    sleep 1.2
     while [ -s "$PEND" ] && [ "$i" -lt "$rounds" ]; do
       i=$((i + 1))
+      rst_job_progress verify "$i" "$rounds" "第 ${i} 轮复核未通过的 $(wc -l < "$PEND" 2>/dev/null | tr -d ' ') 项"
       r=$(sh "$MODDIR/scripts/restore.sh" verify 2>/dev/null | tail -1)
       case "$r" in ''|*[!0-9]*) r=0;; esac
       okn=$((okn + r))
-      [ -s "$PEND" ] && sleep 3
+      [ -s "$PEND" ] && sleep 1.5
     done
   fi
   # 仍有未通过：独立进程补写一轮再复核
@@ -858,8 +881,16 @@ restore_all_verified(){
 # ---- 一键还原任务记录（面板轮询用：只反映真实进程与真实结果，不读本地配置）----
 RJOB=$BASE/restore.job
 RJOB_LOG=$BASE/restore.job.log
-rst_job_write(){ # state pid code summary nod started
-  local _st="$1" _pid="${2:-}" _code="${3:-}" _sum="${4:-}" _nod="${5:-0}" _start="${6:-}"
+rst_job_write(){ # state pid code summary nod started [phase]
+  local _st="$1" _pid="${2:-}" _code="${3:-}" _sum="${4:-}" _nod="${5:-0}" _start="${6:-}" _ph="${7:-}"
+  local _dn _tt _sp
+  # 进度字段不归这个函数管：整文件重写时必须把上一份的进度原样带过去，
+  # 否则执行体一报告阶段，done/total 就被清空、面板上进度条来回跳。
+  _dn=$(rst_job_get done); _tt=$(rst_job_get total); _sp=$(rst_job_get step)
+  [ -n "$_ph" ] || _ph=$(rst_job_get phase)
+  [ -n "$_ph" ] || _ph="$_st"
+  case "$_st" in accepted|done|failed)
+    _dn=''; _tt=''; _sp='' ;; esac
   mkdir -p "$BASE" 2>/dev/null
   {
     printf 'runid=%s\n' "${OP_RUNID:-}"
@@ -875,6 +906,37 @@ rst_job_write(){ # state pid code summary nod started
     else
       printf 'finished=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     fi
+    printf 'phase=%s\n' "$_ph"
+    printf 'done=%s\n' "$_dn"
+    printf 'total=%s\n' "$_tt"
+    printf 'step=%s\n' "$_sp"
+    printf 'updated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf 'ts=%s\n' "$(date +%s)"
+  } > "$RJOB.tmp" 2>/dev/null && mv "$RJOB.tmp" "$RJOB" 2>/dev/null
+}
+
+# 只更新进度（阶段/已处理/总数/一句话），state 与结果字段原样保留。
+rst_job_progress(){ # phase done total step
+  local _ph="${1:-}" _dn="${2:-0}" _tt="${3:-0}" _sp="${4:-}"
+  [ -f "$RJOB" ] || return 0
+  local _st _pid _code _sum _nod _start _fin
+  _st=$(rst_job_get state); _pid=$(rst_job_get pid); _code=$(rst_job_get code)
+  _sum=$(rst_job_get summary); _nod=$(rst_job_get nod); _start=$(rst_job_get started)
+  _fin=$(rst_job_get finished)
+  {
+    printf 'runid=%s\n' "$(rst_job_get runid)"
+    printf 'state=%s\n' "$_st"
+    printf 'action=restore-all\n'
+    printf 'pid=%s\n' "$_pid"
+    printf 'nod=%s\n' "$_nod"
+    printf 'code=%s\n' "$_code"
+    printf 'summary=%s\n' "$_sum"
+    printf 'started=%s\n' "$_start"
+    printf 'finished=%s\n' "$_fin"
+    printf 'phase=%s\n' "$_ph"
+    printf 'done=%s\n' "$_dn"
+    printf 'total=%s\n' "$_tt"
+    printf 'step=%s\n' "$_sp"
     printf 'updated=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     printf 'ts=%s\n' "$(date +%s)"
   } > "$RJOB.tmp" 2>/dev/null && mv "$RJOB.tmp" "$RJOB" 2>/dev/null
@@ -920,8 +982,9 @@ rst_job_active(){ # 0=有还原任务正在进行或刚受理（用于并发受�
   return 1
 }
 rst_job_json(){
-  local _st _pid _code _sum _start _fin _now _ts _age
+  local _st _pid _code _sum _start _fin _now _ts _age _ph _dn _tt _sp _stuck
   _st=$(rst_job_get state); [ -n "$_st" ] || _st=idle
+  _ph=$(rst_job_get phase); _dn=$(rst_job_get done); _tt=$(rst_job_get total); _sp=$(rst_job_get step)
   _pid=$(rst_job_get pid); _code=$(rst_job_get code)
   _sum=$(rst_job_get summary); _start=$(rst_job_get started); _fin=$(rst_job_get finished)
   # 记录停在 running 但执行体已不在：判定为中断丢失，不当成成功
@@ -942,9 +1005,16 @@ rst_job_json(){
   _now=$(date +%s); _ts=$(rst_job_get ts); _age=0
   case "$_ts" in ''|*[!0-9]*) _ts=$_now ;; esac
   case "$_st" in accepted|running) _age=$((_now - _ts)) ;; esac
-  printf '{"runid":"%s","state":"%s","action":"restore-all","pid":"%s","code":"%s","summary":"%s","started":"%s","finished":"%s","age":%s}' \
+  # 卡住判定：还在 running 但 90 秒没有更新过进度（写入/复核每几秒都会刷新 ts），
+  # 说明执行体被系统冻住或某条系统命令挂死，面板要给出「中止」而不是继续等。
+  _stuck=false
+  if [ "$_st" = running ] && [ "$_age" -ge 90 ]; then _stuck=true; fi
+  case "$_dn" in ''|*[!0-9]*) _dn=0 ;; esac
+  case "$_tt" in ''|*[!0-9]*) _tt=0 ;; esac
+  printf '{"runid":"%s","state":"%s","action":"restore-all","pid":"%s","code":"%s","summary":"%s","started":"%s","finished":"%s","age":%s,"phase":"%s","done":%s,"total":%s,"step":"%s","stuck":%s}' \
     "$(json_escape "$(rst_job_get runid)")" "$_st" "$(json_escape "$_pid")" "$(json_escape "$_code")" \
-    "$(json_escape "$_sum")" "$(json_escape "$_start")" "$(json_escape "$_fin")" "$_age"
+    "$(json_escape "$_sum")" "$(json_escape "$_start")" "$(json_escape "$_fin")" "$_age" \
+    "$(json_escape "$_ph")" "$_dn" "$_tt" "$(json_escape "$_sp")" "$_stuck"
 }
 
 # ---- 一键还原完整流程（异步执行体与同步调用共用）----
@@ -952,7 +1022,8 @@ rst_job_json(){
 restore_all_full(){
   local _nod="${1:-0}" _start _sum
   _start=$(date '+%Y-%m-%d %H:%M:%S')
-  rst_job_write running "$$" '' '还原进行中' "$_nod" "$_start"
+  rst_job_write running "$$" '' '还原进行中' "$_nod" "$_start" write
+  rst_job_progress write 0 0 "正在停止守护与看门狗"
   # 先停看门狗与守护，避免还原过程中/还原后被守护重新下发策略
   watchdog_halt >/dev/null 2>&1
   daemon_halt >/dev/null 2>&1
@@ -963,7 +1034,7 @@ restore_all_full(){
   # 所有功能开关复位为关闭，确保守护/开机都不会再重放策略
   # 注意：这个清单必须与「有开关的功能」一一对应，漏一个就会出现
   # 「系统已经还原、面板开关还亮着」的状态残留（F_BLUR / F_PRELOAD 曾经就漏在这里）。
-  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_COOL F_CPUFREQ F_BLUR F_PRELOAD F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
+  for k in F_SF F_SMART F_DEBLOAT F_WALT F_SERVICES F_KEEPALIVE F_DEX2OAT F_LOGS F_GAME F_GAMEFORCE F_COOL F_CPUFREQ F_BLUR F_PRELOAD F_CPULOCK F_CPULOCK_AGGR COOL_AUTO GAME_TEMP_ON; do
     conf_set "$k" 0
   done
   conf_set SF_RATE auto

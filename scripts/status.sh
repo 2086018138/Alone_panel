@@ -264,7 +264,13 @@ fi
 # 所以这里只 cat 现成结果（耗时 = 起解释器 + cat）；生成全部丢给后台进程。
 if [ "${1:-}" != "--emit" ] && [ "${FORCE_FRESH:-0}" != 1 ] && [ "${STATUS_NO_FAST:-0}" != 1 ]; then
   _oa=$(out_age)
-  if [ -s "$OUTC" ] && [ "$_oa" -lt "$OUT_MAX" ] && head -c 200 "$OUTC" 2>/dev/null | grep -q "\"ver\":\"$MODV\""; then
+  # 写操作会把 status.want 打到"现在"：这份结果若比 write 还旧，就不能再吐出去，
+  # 否则调用方（面板 / 壳 APP）写完立刻读回的还是写之前的状态，看起来就是"没生效"。
+  _want=$(cat "$WANT" 2>/dev/null || echo 0)
+  _om=$(stat -c %Y "$OUTC" 2>/dev/null || echo 0)
+  case "$_want" in ''|*[!0-9]*) _want=0;; esac
+  case "$_om" in ''|*[!0-9]*) _om=0;; esac
+  if [ -s "$OUTC" ] && [ "$_oa" -lt "$OUT_MAX" ] && [ "$_om" -ge "$_want" ] && head -c 200 "$OUTC" 2>/dev/null | grep -q "\"ver\":\"$MODV\""; then
     cat "$OUTC"
     date +%s > "$HIT" 2>/dev/null
     [ "$_oa" -ge "$OUT_TTL" ] && build_bg
@@ -594,8 +600,8 @@ for _b in /system/vendor/bin/mi_thermald /vendor/bin/mi_thermald /system/bin/mi_
 printf '"thermald":{"supported":%s,"paused":%s,"running":%s,"pid":"%s"},' "$_tthsup" "$_tthp" "$([ "$_ttp" -gt 0 ] && echo 1 || echo 0)" "$(pidof mi_thermald 2>/dev/null | awk '{print $1}')"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(gp_c ro.product.model)")" "$(json_escape "$(gp_c ro.product.brand)")"
-printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \
-  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")" "$(jbit "${F_PRELOAD:-0}")"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"gameforce":%s,"cool":%s,"cpufreq":%s,"blur":%s,"preload":%s},' \
+  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "${F_GAMEFORCE:-0}")" "$(jbit "$F_COOL")" "$(jbit "$F_CPUFREQ")" "$(jbit "${F_BLUR:-0}")" "$(jbit "${F_PRELOAD:-0}")"
 printf '"cool":{"cap":%s,"mid":%s,"p6_max":"%s","p6_hw":"%s","p0_max":"%s","p0_hw":"%s","active":%s,"auto":%s,"step":"%s","hot_max":%s,"hot_mid":%s,"hot_t":%s,"cool_t":%s,"temp":%s},' \
   "$(jnum "$COOL_MAX")" "$(jnum "$COOL_MID")" "$P6_MAX" "$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)" \
   "$P0_MAX" "$(cat "$CPUD_MID"/cpuinfo_max_freq 2>/dev/null)" \

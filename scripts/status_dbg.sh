@@ -114,8 +114,8 @@ printf '"ver":"1.4.2","daemon":{"running":%s,"pid":"%s"},' "$(jbit "$(daemon_run
 printf '"profile":"%s",' "$PROFILE"
 printf '"device":{"name":"%s","model":"%s","brand":"%s"},' \
   "$(json_escape "$(device_name)")" "$(json_escape "$(getprop ro.product.model)")" "$(json_escape "$(getprop ro.product.brand)")"
-printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"cool":%s},' \
-  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "$F_COOL")"
+printf '"features":{"sf":%s,"smart":%s,"debloat":%s,"walt":%s,"services":%s,"keep":%s,"dex":%s,"logs":%s,"game":%s,"gameforce":%s,"cool":%s},' \
+  "$(jbit "$F_SF")" "$(jbit "$F_SMART")" "$(jbit "$F_DEBLOAT")" "$(jbit "$F_WALT")" "$(jbit "$F_SERVICES")" "$(jbit "$F_KEEPALIVE")" "$(jbit "$F_DEX2OAT")" "$(jbit "$F_LOGS")" "$(jbit "$F_GAME")" "$(jbit "${F_GAMEFORCE:-0}")" "$(jbit "$F_COOL")"
 printf '"cool":{"cap":%s,"p6_max":"%s","p6_hw":"%s","active":%s},' \
   "$(jnum "$COOL_MAX")" "$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)" "$(cat "$CPUD_BIG"/cpuinfo_max_freq 2>/dev/null)" \
   "$(jbit "$([ "$(in_game)" = 1 ] && [ "$(cat "$CPUD_BIG"/scaling_max_freq 2>/dev/null)" = "$COOL_MAX" ] && echo 1 || echo 0)")"
@@ -123,9 +123,13 @@ printf '"sf":{"peak":"%s","min":"%s","plugin":"%s","user":"%s","miui":"%s","acti
   "$(settings get system peak_refresh_rate)" "$(settings get system min_refresh_rate)" "$(settings get system plugin_refresh_rate)" \
   "$(settings get secure user_refresh_rate)" "$(settings get secure miui_refresh_rate)" \
   "$(sf_fps)" "$(sf_res)" "$(pref_norm)" "$(match_pref)"
-printf '"game":{"pkgs":%s,"fg":"%s","sf_override":"%s","gm_disabled":"%s"},' \
+printf '"game":{"pkgs":%s,"fg":"%s","judge":"%s","in_game":%s,"fgame":%s,"sf_override":"%s","gm_disabled":"%s"},' \
   "$(jarr "$(pm_json "$GAME_PKGS")")" "$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | sed -n 's/.* u0 \([^\/ ]*\)\/.*/\1/p')" \
+  "$(json_escape "$(fg_pkg)")" "$(jbit "$(in_game)")" "$(jbit "$F_GAME")" \
   "$(getprop ro.surface_flinger.game_default_frame_rate_override)" "$(getprop debug.graphics.game_default_frame_rate.disabled)"
+printf '"sflock":{"locked":%s,"mode":"%s","smart":"%s"},' \
+  "$(jbit "$([ -f "$BASE/sf.locked" ] && echo 1 || echo 0)")" "$(cat "$BASE/sf.locked" 2>/dev/null)" \
+  "$(settings get system is_smart_fps 2>/dev/null)"
 printf '"smart":{"is_smart_fps":"%s","content_detect":"%s","idle_hint":"%s","optimal":"%s","dpps":"%s","fps_switch":"%s","idle_fps":"%s"},' \
   "$(settings get system is_smart_fps)" "$(getprop ro.surface_flinger.use_content_detection_for_refresh_rate)" \
   "$(getprop vendor.display.enable_idle_content_fps_hint)" "$(getprop vendor.display.enable_optimal_refresh_rate)" \

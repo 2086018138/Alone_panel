@@ -326,6 +326,7 @@ sf_idle_gate(){ # 1=关掉降帧闸(锁档/游戏) 0=按快照还原(自适应)
 # 不写日常档位值，避免"没开的功能反而改了系统设置"
 sf_peak_restore(){
   local v k
+  sf_unlock || true
   v=$(grep -F "$(printf 'sf\tsetting_sys\tpeak_refresh_rate\t')" "$SNAP/sf.kv" 2>/dev/null | head -1 | cut -f4)
   if [ -n "$v" ]; then
     if [ "$v" = null ]; then
@@ -346,6 +347,58 @@ sf_peak_restore(){
     fi
     log "apply sf: restored $k -> ${v} (daily sf off)"
   done
+  return 0
+}
+
+# ── SurfaceFlinger 底层锁 ────────────────────────────────────────────────────
+# 只写 settings（system peak/min + secure user/miui）只能改"允许范围"，实际刷新率还要过
+# DisplayModeDirector 与 SF 的 Scheduler，系统的内容匹配、场景通道和应用帧率投票都能
+# 把结果拉到别的档（实测：锁 60 的省电档实际停在 90）。社区（真·全局高刷、XDA、
+# 酷安）一致的补丁是这条 backdoor：
+#     service call SurfaceFlinger 1035 i32 <displayModeId>
+# 它让 SF 进入 debug 模式，此后不再采信 settings 与 app 的帧率请求，传负值才交还系统。
+# 所以固定档用它钉死，自适应/智能刷新率/关闭功能时一律传 -1 解锁。
+sf_modes(){ # -> 每行 "id resolution rate"
+  dumpsys display 2>/dev/null \
+    | grep -oE '\{id=[0-9]+, hwcId=[0-9]+, resolution=[0-9]+x[0-9]+, refreshRate=[0-9.]+' \
+    | sed 's/^{id=//; s/, hwcId=[0-9]*, resolution=/ /; s/, refreshRate=/ /' \
+    | awk '$1 ~ /^[0-9]+$/ && $2 != "" && $3+0 > 0 {printf "%s %s %d\n", $1, $2, $3}'
+}
+sf_mode_id(){ # <rate> [res] -> 匹配的 display mode id（优先同分辨率）
+  local want="${1:-}" res="${2:-}"
+  case "$want" in ''|*[!0-9]*) return 1;; esac
+  sf_modes | awk -v w="$want" -v r="$res" '
+    { if ($3+0 != w+0) next
+      if (r != "" && $2 == r) { hit=$1; found=1; exit }
+      if (!best) best=$1 }
+    END { if (found) print hit; else if (best) print best }'
+}
+sf_lock(){ # <rate> -> 0 已锁并核验 / 1 本机无 mode 表 / 2 锁了但没到位
+  local want="$1" res id try cur
+  res=$(sf_res)
+  id=$(sf_mode_id "$want" "$res")
+  [ -n "$id" ] || id=$(sf_mode_id "$want" "")
+  [ -n "$id" ] || { log "apply sf: 本机读不到 display mode 表，跳过底层锁（只靠 settings）"; return 1; }
+  for try in "$id" $((id - 1)); do
+    [ "$try" -ge 0 ] 2>/dev/null || continue
+    service call SurfaceFlinger 1035 i32 "$try" >/dev/null 2>&1
+    sleep 0.3
+    cur=$(sf_fps); cur=${cur%%.*}
+    if [ "$cur" = "$want" ]; then
+      printf '%s\n' "$try" > "$BASE/sf.locked" 2>/dev/null
+      log "apply sf: 底层锁 SurfaceFlinger mode=$try -> ${cur}Hz（已核验）"
+      return 0
+    fi
+  done
+  log "apply sf: 底层锁未达 ${want}Hz（回读 ${cur:-?}Hz），保留 settings 的结果"
+  return 2
+}
+sf_unlock(){ # 交还系统调度：自适应 / 智能刷新率 / 关闭刷新率 / 卸载
+  [ -f "$BASE/sf.locked" ] || return 0
+  service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1
+  sleep 0.2
+  rm -f "$BASE/sf.locked" 2>/dev/null
+  log "apply sf: 已解除底层锁，交还系统调度（vsync=$(sf_fps)）"
   return 0
 }
 
@@ -379,7 +432,9 @@ apply_sf(){
   snap_add sf setting_sec miui_refresh_rate "$mr"
   snap_add sf displaymode pref "$pref"
   snap_add sf setting_sys thermal_limit_refresh_rate "$tl"
-  if [ "$(in_game)" = 1 ]; then
+  # 游戏分支只在「游戏」功能确实开着时才走：关掉它以后，游戏内也该按档位锁，
+  # 不能因为前台命中名单就偷偷把刷新率抬到设备最高（那会让"锁 60"永远读回 120）。
+  if game_mode_on && [ "$(in_game)" = 1 ]; then
     # 真机实测（小米15 Ultra / HyperOS 4）：游戏内写 plugin_refresh_rate=最高档 会让
     # MIUI 游戏场景把显示层钉在 90（前台一直 90、退后台才闪一下 120）。用户手动只写
     # peak + secure 两项时游戏内可以直接到 120，所以游戏分支现在完全不碰 plugin：
@@ -418,6 +473,9 @@ apply_sf(){
       log "apply sf: GAME cleared thermal_limit_refresh_rate (was $tl)"
     fi
     sf_idle_gate 1
+    # 日常档位可能已经把 SF 底层锁在 60/90，进游戏要重锁到最高档，否则游戏内也停在低刷
+    cur=$(sf_fps); cur=${cur%%.*}
+    [ "$cur" = "$gm" ] || sf_lock "$gm" || true
     log "apply sf: GAME scene-fps $gm (peak+secure written, plugin untouched)"
     return "$AP_ACC"
   fi
@@ -465,6 +523,14 @@ apply_sf(){
     sf_idle_gate 1
   else
     sf_idle_gate 0
+  fi
+  # 固定档：settings 只是"允许范围"，实际刷新率仍会被内容匹配/场景通道拉走。
+  # 写完先回读，没到位就用 SF 底层锁钉死；自适应档则必须解锁，让系统自己调度。
+  cur=$(sf_fps); cur=${cur%%.*}
+  if [ "$rate" != auto ] || [ "${SF_FORCE:-0}" = 1 ]; then
+    [ "$cur" = "$peak" ] || sf_lock "$peak" || true
+  else
+    sf_unlock || true
   fi
   log "apply sf: base rate=$rate (peak=$peak, game_max=$gm, force=${SF_FORCE:-0}, idle downclock $([ "$rate" = auto ] && echo allowed || echo pinned))"
   return "$AP_ACC"

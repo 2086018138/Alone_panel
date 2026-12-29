@@ -174,7 +174,7 @@ param_apply(){ # key newvalue feature label suffix [keep] [keepconf]  keep=n 沿
 daemon_start(){ daemon_launch || return 1; watchdog_launch >/dev/null 2>&1; return 0; }
 daemon_stop(){ daemon_halt; }
 # 只标记缓存过期，等面板打开/手动刷新时再按需生成完整状态
-cache_refresh(){ rm -f "$BASE/status.cache"; }
+cache_refresh(){ rm -f "$BASE/status.cache"; date +%s > "$BASE/status.want" 2>/dev/null; }
 watchdog_start(){ watchdog_launch; }
 watchdog_stop(){ watchdog_halt; }
 # 写操作统一入口：拿不到锁就明确拒绝，绝不排队等待（重复点击不会并发执行）
@@ -636,7 +636,7 @@ case "$cmd" in
       _start=$(date '+%Y-%m-%d %H:%M:%S')
       rm -f "$RJOB.started.$OP_RUNID" 2>/dev/null
       log_trim "$RJOB_LOG" 2>/dev/null
-      rst_job_write accepted '' '' '已受理，等待执行体启动' "$_nod" "$_start"
+      rst_job_write accepted '' '' '已受理，等待执行体启动' "$_nod" "$_start" accepted
       op_claim_release
       # 执行体一出生就先把自己挪出管理器的 app cgroup：面板切后台会被系统中
       # 冻结整个 app cgroup（wchan=do_freezer_trap），还原会中途永久挂起。
@@ -719,6 +719,14 @@ case "$cmd" in
     exit "$_wrc";;
   restorejob)
     # 面板轮询：真实任务记录 + 真实占用情况
+    # abort：面板上「中止还原」——执行体被冻住或某条系统命令挂死时，用户必须能自己收场。
+    if [ "${1:-}" = "abort" ]; then
+      _ab=$(rst_job_abort 2>/dev/null)
+      op_lock_force_clear >/dev/null 2>&1
+      oplog "一键还原：面板请求中止（pid=${_ab:-none}）"
+      printf 'aborted:%s\n' "${_ab:-none}"
+      exit 0
+    fi
     printf '{"job":%s,"lock":%s}\n' "$(rst_job_json)" "$(op_lock_json)"
     exit 0;;
   oplock)
@@ -747,6 +755,38 @@ case "$cmd" in
   set)
     k="$1"; v="$2"
     op_begin "set"
+    # 强制满帧（F_GAMEFORCE）：不是普通功能开关 —— 它不写 sysfs、也没有快照可还原，
+    # 只决定 apply_sf 走不走游戏分支（锁本机最高刷新率）。所以单独一支：
+    # 落配置 → 立刻按新语义重算刷新率 → 回读真实 vsync 再报结果。
+    # 用户场景：游戏加进名单了，但固件报的前台包名和名单不一致 → 后台永远认不出游戏，
+    # 打开这个开关就能不看包名直接锁最高刷新率。
+    if [ "$k" = F_GAMEFORCE ]; then
+      case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
+      conf_set F_GAMEFORCE "$v"
+      load_conf
+      ap_result_reset
+      if [ "$v" = 1 ]; then
+        apply_sf
+        _cur=$(sf_fps); _cur=${_cur%%.*}
+        _gm=$(sf_game_max)
+        case "$_gm" in ''|*[!0-9]*) _gm=0 ;; esac
+        case "$_cur" in ''|*[!0-9]*) _cur=0 ;; esac
+        if [ "$_gm" -gt 0 ] && [ "$_cur" -ge $((_gm - 3)) ]; then
+          oplog "强制满帧：已开，屏幕已到 ${_cur}Hz（本机最高 ${_gm}Hz）"
+          printf 'ok:%sHz\n' "$_cur"
+        else
+          oplog "强制满帧：已开，但回读 ${_cur}Hz 还没到本机最高 ${_gm}Hz，见调试日志"
+          printf 'ok-partial:%sHz\n' "$_cur"
+        fi
+      else
+        # 关：有日常刷新率功能就按当前档位重算；没有就交还快照原值，不硬写档位值
+        if [ "${F_SF:-0}" = 1 ]; then apply_sf; else sf_peak_restore; fi
+        oplog "强制满帧：已关，刷新率交还当前档位（$(profile_cn "$PROFILE")）"
+        echo ok
+      fi
+      cache_refresh
+      exit 0
+    fi
     case "$k" in
       F_SF|F_SMART|F_DEBLOAT|F_WALT|F_SERVICES|F_KEEPALIVE|F_DEX2OAT|F_LOGS|F_GAME|F_COOL|F_CPUFREQ|F_BLUR|F_PRELOAD|COOL_AUTO)
         case "$v" in 0|1) ;; *) echo "bad value"; exit 2;; esac
@@ -1234,10 +1274,13 @@ case "$cmd" in
     case "$p" in
       # 日常档位只决定「刷新率 / 巡检节奏 / 编译权重 / 日常上限」；
       # 游戏上限由独立的游戏档位（gprofile）决定，切这里一律不碰。
-      daily|extreme) up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; smart=0;;
+      # smart=1 会打开系统「智能刷新率」，由系统按画面内容在 min..peak 之间自己挑，
+      # 实测锁 60 的省电档被它顶到 90 —— 所以只有「不锁具体档位」的 auto 档才开它，
+      # 均衡/省电要的是恒刷，必须关掉（与下面「均衡与省电保持恒刷」的说明一致）。
+      daily|extreme) up=4000;  uclamp=50; rate=auto; fgnap=6;  idlenap=10; smart=1;;
       perf)          up=6000;  uclamp=45; rate=auto; fgnap=7;  idlenap=18; smart=1;;
-      balanced)      up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; smart=1;;
-      eco)           up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; smart=1;;
+      balanced)      up=6000;  uclamp=40; rate=90;   fgnap=8;  idlenap=20; smart=0;;
+      eco)           up=10000; uclamp=20; rate=60;   fgnap=10; idlenap=30; smart=0;;
     esac
     # 日常上限比例：唯一数值来源在 util.sh（pcts_daily），这里只取两个数
     set -- $(pcts_daily "$p"); rbig=${1:-0}; rmid=${2:-0}
@@ -1290,6 +1333,16 @@ case "$cmd" in
     cool_set_step wide
     load_conf
     ap_result_reset
+    # 档位要锁具体刷新率（均衡 90 / 省电 60）时，必须把「屏幕刷新率」功能一并打开。
+    # 原因：settings 只写一次，系统的刷新率策略在几十秒内就把它顶回原值，用户实测
+    # 点「省电」后实际仍是 120Hz，而这一次写入的回读是成功的——典型的"写了又被顶回"。
+    # 开关打开后守护每分钟重放一次（apply_enabled_all 只重放 feat_enabled=1 的项），才压得住。
+    # auto 档（日常/性能/极致，不压刷新率）不动这个开关，交回用户自己管。
+    _oldsf="${F_SF:-0}"
+    _sflinked=0
+    if [ "${PROFILE_PRESET:-1}" = 1 ] && [ "$rate" != auto ] && [ "${F_SF:-0}" != 1 ]; then
+      conf_set F_SF 1; load_conf; _sflinked=1
+    fi
     apply_feature sf   >/dev/null 2>&1; _rs=$?
     apply_feature walt >/dev/null 2>&1; _rw=$?
     apply_feature dex  >/dev/null 2>&1; _rd=$?
@@ -1346,6 +1399,7 @@ case "$cmd" in
       conf_set F_BLUR "$_oldbl"
       conf_set CAP_MAX "$_oldcapbig"; conf_set CAP_MID "$_oldcapmid"
       conf_set F_SMART "$_oldsmart"
+      [ "$_sflinked" = 1 ] && conf_set F_SF "$_oldsf"
       [ "$_blfail" = 1 ] && restore_feature blur >/dev/null 2>&1
       [ "$_sfail" = 1 ] && restore_feature smart >/dev/null 2>&1
       load_conf
@@ -1385,6 +1439,15 @@ case "$cmd" in
         oplog "档位预设：已是「$(profile_cn "$p")」的预设状态，本次未改动功能开关"
       fi
     fi
+    # 档位要靠守护持续压住（刷新率会被系统策略顶回、巡检节奏也归它管）。
+    # 守护没在跑时切档＝只改一次，几十秒后就回弹，用户看到的就是「点了没效果」。
+    if ! daemon_alive >/dev/null 2>&1; then
+      if daemon_start >/dev/null 2>&1; then
+        oplog "守护进程：没在跑，已随切档拉起"
+      else
+        oplog "守护进程：没在跑且启动失败（见 daemon.stderr.log），档位改动可能被系统顶回"
+      fi
+    fi
     cache_refresh
     log "profile applied -> $p (rate=$rate walt_up=$up cap=$capbig/$capmid uclamp=$uclamp fgnap=$fgnap idlenap=$idlenap preset=$_pok/$_poff/$_pfail)"
     if [ "$rate" = auto ]; then _rlab="最高(自适应)"; else _rlab="${rate}Hz"; fi
@@ -1392,7 +1455,11 @@ case "$cmd" in
     if [ "$capbig" = 0 ]; then _clab="不限制"; else _clab=$(awk -v v="$capbig" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
     if [ "$capmid" = 0 ]; then _mlab="不限制"; else _mlab=$(awk -v v="$capmid" 'BEGIN{printf "%.2fGHz", v/1000000}'); fi
     case "$AP_ACC" in
-      0) oplog "日常使用模式：已切到「$(profile_cn "$p")」，日常上限 大核 ${_clab} / 中核 ${_mlab}，刷新率 ${_rlab}，WALT ${up}µs，巡检 前台${fgnap}s·息屏${idlenap}s，回读确认";;
+      0) if [ "$_sflinked" = 1 ]; then
+           oplog "日常使用模式：已切到「$(profile_cn "$p")」，日常上限 大核 ${_clab} / 中核 ${_mlab}，刷新率 ${_rlab}，回读确认；屏幕刷新率功能已随档位打开，守护每分钟重放一次压住系统回弹"
+         else
+           oplog "日常使用模式：已切到「$(profile_cn "$p")」，日常上限 大核 ${_clab} / 中核 ${_mlab}，刷新率 ${_rlab}，WALT ${up}µs，巡检 前台${fgnap}s·息屏${idlenap}s，回读确认"
+         fi;;
       2) oplog "日常档位：已切到「$(profile_cn "$p")」（无适用项，未修改系统）";;
       *) oplog "日常使用模式：已切到「$(profile_cn "$p")」，但回读未确认";;
     esac

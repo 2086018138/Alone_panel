@@ -487,7 +487,7 @@ feat_cn(){ case "$1" in
 key_cn(){ case "$1" in
   F_SF) echo 刷新率策略;; F_SMART) echo 帧率匹配;; F_DEBLOAT) echo 性能组件精简;;
   F_WALT) echo WALT调频缓冲;; F_SERVICES) echo 后台服务精简;; F_KEEPALIVE) echo 消息白名单;;
-  F_DEX2OAT) echo 编译降权;; F_LOGS) echo 日志降噪;; F_GAME) echo 游戏锁帧;;
+  F_DEX2OAT) echo 编译降权;; F_LOGS) echo 日志降噪;; F_GAME) echo 游戏锁帧;; F_GAMEFORCE) echo 强制满帧;;
   F_COOL) echo 温控限频;; F_CPUFREQ) echo CPU频率调试;; F_BLUR) echo 合成省电;; F_PRELOAD) echo 触摸预启动;; CAP_MAX) echo 日常大核上限;; CAP_MID) echo 日常中核上限;; COOL_AUTO) echo 温度自适应;;
   F_CPULOCK) echo 持续重写锁定;; F_CPULOCK_AGGR) echo 激进抢占模式;;
   WALT_UP) echo WALT升频缓冲;; WALT_DOWN) echo WALT降频缓冲;;
@@ -531,6 +531,7 @@ F_KEEPALIVE=0
 F_DEX2OAT=0
 F_LOGS=0
 F_GAME=0
+F_GAMEFORCE=0
 F_COOL=0
 F_CPUFREQ=0
 PROFILE_PRESET=0
@@ -631,6 +632,23 @@ load_conf(){
   local _msgwl_old=0
   grep -q '^MSG_WHITELIST=' "$CONF" 2>/dev/null || _msgwl_old=1
   . "$CONF"
+  # 一次性自愈：历史版本的名单选择器会把壳 APP 自己的包名（com.alone.voice）写进
+  # 游戏名单，于是每次打开 APP 看状态，前台就命中"游戏"，apply_sf 走游戏分支把
+  # 刷新率顶到设备最高，锁定的 60 档永远读回 120 —— 用户看到的就是"点了没生效"。
+  # 这里把自身包名剔出名单并落一个标记，之后不再重复跑。
+  if [ ! -f "$BASE/.self-pkg-purge" ]; then
+    _gl=''
+    for _gp in ${GAME_PKGS:-}; do
+      [ "$_gp" = com.alone.voice ] || _gl="$_gl $_gp"
+    done
+    _gl=${_gl# }
+    if [ "$_gl" != "${GAME_PKGS:-}" ]; then
+      GAME_PKGS="$_gl"
+      conf_set GAME_PKGS "\"$GAME_PKGS\""
+      log "conf: 壳 APP（com.alone.voice）已从游戏名单剔除，游戏判定不再吃到自己"
+    fi
+    : > "$BASE/.self-pkg-purge" 2>/dev/null
+  fi
   [ -n "$PROFILE" ] || PROFILE=balanced
   [ -n "${GPROFILE:-}" ] || GPROFILE=balanced
   [ -n "${SF_RATE:-}" ] || SF_RATE=auto
@@ -845,12 +863,16 @@ pkg_installed(){ pm path "$1" >/dev/null 2>&1; }
 pkg_enabled(){ pm list packages -d "$1" 2>/dev/null | grep -q "package:$1$" && echo 0 || echo 1; }
 wl_has(){ cmd deviceidle whitelist 2>/dev/null | grep -q ",$1," && echo 1 || echo 0; }
 bucket_of(){ am get-standby-bucket "$1" 2>/dev/null | head -1; }
+# appops 单 op 的输出形如「RUN_ANY_IN_BACKGROUND: allow; time=+1d2h ago」，
+# 尾部的 `; time=...` 必须剥掉：剥不干净时快照里存成 `allow;`，还原回读拿到 `allow`，
+# 逐字比对就永远判失败（报告里会出现「回读为 allow，期望 allow;」这种假失败）。
+appops_norm(){ printf '%s' "$1" | sed 's/;.*$//; s/[[:space:]]*$//; s/^[[:space:]]*//'; }
 appops_mode(){
   local out
   out=$(cmd appops get "$1" "$2" 2>/dev/null)
   case "$out" in
-    *"No operations"*) printf '%s\n' "$out" | sed -n 's/Default mode: //p' | head -1;;
-    *) printf '%s\n' "$out" | head -1 | sed 's/.*: //' | awk '{print $1}';;
+    *"No operations"*) appops_norm "$(printf '%s\n' "$out" | sed -n 's/.*Default mode:[[:space:]]*//p' | head -1)";;
+    *) appops_norm "$(printf '%s\n' "$out" | head -1 | sed 's/^[^:]*:[[:space:]]*//' | awk '{print $1}')";;
   esac
 }
 # 一次拿到整包 appops，解析出多个操作（避免每个 op 单独 fork）
@@ -862,6 +884,7 @@ appops_all(){ # pkg -> "OP=mode OP=mode"
     /^ *Default mode:/ {print "DEFAULT=" $2; next}
     NF>=2 && /^[A-Z_]+:/ {
       op=$1; mode=$2; gsub(/^[ \t]+|[ \t]+$/,"",op); gsub(/^[ \t]+|[ \t]+$/,"",mode);
+      sub(/;.*$/,"",mode); gsub(/[ \t]+$/,"",mode);
       if(op!=""&&mode!="") print op"="mode;
     }' | tr '\n' ' '
 }
@@ -970,6 +993,13 @@ persist_read(){ # key
 # 快照缺失（早期版本没记、被剪空）时如果不主动交还，卸载后屏幕会一直锁在模块写过的档位。
 refresh_release_all(){ # -> 清掉的项数
   local _k _v _n=0
+  # 交还刷新率时「强制满帧」必须一起失效：它会让 in_game 无条件返回 1，
+  # 只要它还开着，daemon 下一轮就会把刚交还的 peak/secure 又锁回最高，
+  # 用户看到的就是「关了功能/卸载了还在锁最高刷」。
+  if [ "${F_GAMEFORCE:-0}" = 1 ]; then
+    conf_set F_GAMEFORCE 0
+    load_conf
+  fi
   for _k in peak_refresh_rate min_refresh_rate plugin_refresh_rate thermal_limit_refresh_rate; do
     _v=$(settings get system "$_k" 2>/dev/null)
     case "$_v" in ''|null) ;; *) settings delete system "$_k" >/dev/null 2>&1; _n=$((_n + 1));; esac
@@ -982,6 +1012,13 @@ refresh_release_all(){ # -> 清掉的项数
   case "$_v" in *null*|*None*|*none*|'') ;; *) cmd display clear-user-preferred-display-mode >/dev/null 2>&1; _n=$((_n + 1));; esac
   _v=$(cmd display get-match-content-frame-rate-pref 2>/dev/null | sed -n 's/.*type: *\([0-9][0-9]*\).*/\1/p')
   case "$_v" in ''|0) ;; *) cmd display set-match-content-frame-rate-pref 0 >/dev/null 2>&1; _n=$((_n + 1));; esac
+  # SF 底层锁（1035 debug 模式）必须显式传负值才交还系统，否则关掉功能/卸载后
+  # 屏幕还钉在锁过的那个刷新率上，用户看到的就是"关了还在锁"。
+  if [ -f "$BASE/sf.locked" ]; then
+    service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1
+    rm -f "$BASE/sf.locked" 2>/dev/null
+    _n=$((_n + 1))
+  fi
   printf '%s' "$_n"
 }
 # 删除结果回读：内存态与持久化存储（persist.*）都必须为空才算删净
@@ -1352,12 +1389,27 @@ game_known(){ # pkg -> 0 命中（勾选清单或内置清单）
   [ -n "$GAMES_EXT" ] && list_has "$GAMES_EXT" "$1" && return 0
   return 1
 }
-in_game(){ game_known "$(fg_pkg)" && echo 1 || echo 0; }
+# 真机踩过：壳 APP 自己的包名被应用选择器写进了游戏名单（GAME_PKGS），于是每次
+# 打开 APP 看状态，前台包名就命中"游戏"，apply_sf 走游戏分支把 peak/secure 写成
+# 设备最高刷新率，省电档锁的 60 就被顶成 120，回读永远是 120Hz —— 看着像"没生效"。
+# 所以判定前必须先把宿主/面板类包名排掉，不能只依赖名单干净。
+in_game(){
+  # 手动「强制满帧」（F_GAMEFORCE）：不管前台是谁、名单有没有命中，一律按游戏处理。
+  # 用户实际遇到的场景：某个游戏已经加进名单，但固件报的前台包名跟名单写的不一样
+  # （渠道包/分包/启动器包，或者干脆取不到前台包名），后台永远认不出游戏模式，
+  # 名单加了也白加。这个开关就是那条兜底的路 —— 打开就锁本机最高刷新率，
+  # 退出与否都不回落，直到手动关掉。
+  [ "${F_GAMEFORCE:-0}" = 1 ] && { echo 1; return 0; }
+  local p; p=$(fg_pkg)
+  [ -n "$p" ] || { echo 0; return 0; }
+  fg_is_panel "$p" && { echo 0; return 0; }
+  game_known "$p" && echo 1 || echo 0
+}
 # 面板宿主包名：呼出面板看状态时前台会变成这些，不能当成"退出游戏"
 # 游戏加速/游戏中心浮层会抢焦点，一并按"面板"处理，不能算退出游戏。
 # 第三方小窗（如豆包）不写进这里：它既可能是小窗、也可能是全屏，硬忽略会让
 # 全屏使用它时游戏后台仍锁最高刷新率。那种情况交给 game_visible 判可见性。
-FG_IGNORE_PKGS='me.weishu.kernelsu com.chenshen.alonepanel com.android.shell com.termux com.miui.gamebooster com.xiaomi.gamecenter'
+FG_IGNORE_PKGS='me.weishu.kernelsu com.chenshen.alonepanel com.alone.voice com.android.shell com.android.systemui com.termux com.miui.gamebooster com.xiaomi.gamecenter com.android.documentsui'
 fg_is_panel(){ case " ${FG_IGNORE_PKGS} " in *" $1 "*) return 0;; esac; return 1; }
 # 游戏窗口是否仍然可见：小窗/浮层盖在上面时游戏的 ActivityRecord 仍 visible=true，
 # 这种遮挡不该算"退出游戏"；全屏切到别的应用时游戏变不可见，才算真的退出。
@@ -1372,7 +1424,10 @@ game_visible(){ # pkg -> 0 该包仍有 visible=true 的 ActivityRecord
   return 1
 }
 # 游戏内是否要锁刷新率：日常刷新率开关关了，也不能让游戏锁帧跟着失效
-sf_game_lock_on(){ [ "${F_SF:-0}" = 1 ] && return 0; [ "${F_GAME:-0}" = 1 ] && return 0; return 1; }
+sf_game_lock_on(){ [ "${F_SF:-0}" = 1 ] && return 0; [ "${F_GAME:-0}" = 1 ] && return 0; [ "${F_GAMEFORCE:-0}" = 1 ] && return 0; return 1; }
+
+# 游戏策略是否生效：游戏锁帧（看名单）与强制满帧（不看名单）任一开着即可。
+game_mode_on(){ [ "${F_GAME:-0}" = 1 ] && return 0; [ "${F_GAMEFORCE:-0}" = 1 ] && return 0; return 1; }
 
 # 游戏进程轻量探测：/proc/pid/comm 只保留 15 字符，pidof 用全包名会永远匹配不到
 # （com.tencent.tmgp.sgame -> com.tencent.tmg），所以按包名前 15 字符建表再撞 ps 的 NAME。

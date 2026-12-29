@@ -370,7 +370,7 @@ while :; do
         oldg=$last_game; last_game=''; miss=0
         log "screen off: $oldg -> release cool, game temp released"
         apply_cool
-        if [ "$F_SF" = 1 ]; then apply_sf; elif [ "$F_GAME" = 1 ]; then sf_peak_restore; fi
+        if [ "$F_SF" = 1 ] || [ "${F_GAMEFORCE:-0}" = 1 ]; then apply_sf; elif [ "$F_GAME" = 1 ]; then sf_peak_restore; fi
         # 语义改为「只在游戏运行时保护」：熄屏/切走立即释放，不留 10 分钟尾巴
         game_temp_release
       fi
@@ -452,7 +452,7 @@ while :; do
           oldg=$last_game; _m=$miss; last_game=''; miss=0; miss_fg=''; vis_keep_fg=''
           log "game left: $oldg (foreground=$fg 连续 ${_m} 轮) -> adaptive, game temp released"
           apply_cool
-          if [ "$F_SF" = 1 ]; then apply_sf; elif [ "$F_GAME" = 1 ]; then sf_peak_restore; fi
+          if [ "$F_SF" = 1 ] || [ "${F_GAMEFORCE:-0}" = 1 ]; then apply_sf; elif [ "$F_GAME" = 1 ]; then sf_peak_restore; fi
           # 退出游戏立即释放临时保护（不再保留 10 分钟），把后台交回系统
           game_temp_release
         fi

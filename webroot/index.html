@@ -332,6 +332,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:30;transform:translateZ(0);di
 #welcome .crown{font-size:34px;animation:wFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 4px 14px rgba(255,180,0,.45))}
 #welcome .wrow{display:flex;align-items:center;gap:8px;opacity:0;animation:wUp .6s ease .18s forwards}
 #welcome .wid{font-size:10px;font-weight:600;letter-spacing:1.4px;color:var(--text3);border:1px solid var(--line);border-radius:20px;padding:3px 11px;background:var(--bg2)}
+#welcome .wver:empty{display:none}
 #welcome .wver{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:3px 11px;background:var(--accent-soft)}
 #welcome .wfeat{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:300px;opacity:0;animation:wUp .7s ease .95s forwards}
 #welcome .wfeat span{font-size:10px;letter-spacing:.4px;color:var(--text2);background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:4px 9px}
@@ -516,7 +517,7 @@ body::before,body::after{display:none}
 <div id="welcome" role="dialog" aria-label="欢迎">
   <div class="halo"></div><div class="ring"></div>
   <div class="crown">👑</div>
-  <div class="wrow"><span class="wid">Alone_panel</span><span class="wver" id="wVer">V2.0.42</span></div>
+  <div class="wrow"><span class="wid">Alone_panel</span><span class="wver" id="wVer"></span></div>
   <div class="dev" id="wDev">···</div>
   <div class="wfeat"><span>性能调度</span><span>刷新率</span><span>后台保活</span><span>一键还原</span></div>
   <div class="greet">作者 <b>陈神</b></div>
@@ -777,21 +778,19 @@ function showWelcome(){
   }
   welcomeBind();
 }
-var WVER0=(function(){try{var w=document.getElementById("wVer");return w?String(w.textContent||"").trim():"";}catch(e){return "";}})();
 function verCore(){
   var v=String((S&&S.ver)||"").trim();
   if(v)return "V"+v.replace(/^v/i,"");
-  /* 状态还没读回来时，标题也必须显示真实模块版本：优先用进页面时缓存下来的
-     欢迎页版号（那一刻 DOM 一定还在），其次用脚本里的版本常量，
-     都不写死具体版本号——写死会出现「模块已是 34-3、标题还显示 34-2」的漂移。 */
-  var t=WVER0;
-  if(!t){var w=document.getElementById("wVer");t=w?String(w.textContent||"").trim():"";}
-  if(!t)t=String(NVER||"").split(/\s+/)[0];
-  return t||"V2.0.42";
+  /* 状态还没读回来时一律返回空：欢迎页与标题先不显示版本号，等真实状态到了再填。
+     以前这里会退回「欢迎页 DOM 里的静态版号」和「脚本里的版本常量」，
+     两者都是写死的旧号，于是先显示上一版的版号、过一会才跳成新版本——宁可不显示也不显示假的。 */
+  var w=document.getElementById("wVer");
+  var t=w?String(w.textContent||"").trim():"";
+  return t||"";
 }
 function verTest(){return /-/.test(verCore());}
 function profileCn(p){return (p==="daily"||p==="extreme")?"极致":(p==="perf"?"性能":(p==="balanced"?"均衡":(p==="eco"?"省电":(p==="custom"?"自定义":String(p||"—")))));}
-function modVer(){return "Alone_panel "+verCore()+(verTest()?"（测试）":"");}
+function modVer(){var _v=verCore();return _v?("Alone_panel "+_v+(verTest()?"（测试）":"")):"Alone_panel";}
 function verLabel(v){var s=String(v==null?"":v).trim().replace(/^[vV]/,"");return s?("V"+s):"";}
 function verGt(a,b){
   var x=String(a||"").replace(/^v/i,"").split("."),y=String(b||"").replace(/^v/i,"").split("."),i,xi,yi;
@@ -2241,7 +2240,7 @@ function marqPace(){
 /* ============ 总览 ============ */
 /* 公告数据：远端 update.json 的 notice 优先，读不到用内置（版本＋主要修复） */
 var NBAN="卸载模块请走面板「调试 → 卸载模块」，不要在 KernelSU 中直接卸载";
-var NVER="V2.0.42 正式版 · 关了就真还原"
+var NVER=""  /* 内置公告的版本号留空，渲染时用 verCore() 的实时版本 */
 var NLEAD="卸载模块请走面板「调试 → 卸载模块」：它会先逐项还原系统改动并回读，再做一遍不依赖快照的兜底清偿，最后才写入卸载标记。还原有失败或未确认时不会往下走。若必须在 KernelSU 中直接卸载，请先执行「一键还原全部改动」并确认逐项回读通过。";
 var NITEMS=["所有功能安装后默认关闭，档位也不会替你选；要什么自己开，想省事再到「档位与预设」里选一档",
   "关闭开关现在真的会把系统交还：屏幕刷新率、日志降噪、精简组件、精简服务、游戏与降温上限这五类，即使快照缺失也按语义还原（刷新率删掉档位键与降帧闸、日志清 persist 属性、组件服务改回启用），返回码按真实回读结果给",
@@ -2264,7 +2263,7 @@ function noticeData(){
   }
   /* 旧格式公告（无 ver 字段，CDN 旧缓存里的开发口径）不再显示，直接用内置本版公告 */
   if(txt&&!ver)txt="";
-  if(!txt){txt=NBAN;id="";lv="warn";ver=NVER;lead=NLEAD;items=NITEMS.slice();}
+  if(!txt){txt=NBAN;id="";lv="warn";ver=(NVER||verCore()||"本版")+" 正式版";lead=NLEAD;items=NITEMS.slice();}
   if(lv!=="info"&&lv!=="warn"&&lv!=="urgent")lv="warn";
   return {txt:txt,id:id,lv:lv,ver:ver,lead:lead,items:items};
 }
@@ -4017,7 +4016,7 @@ try{
       var _wv=document.getElementById("wVer");
       var _cur=_wv?String(_wv.textContent||"").trim():"";
       var _cv="V"+String((_o&&_o.ver)||"").replace(/^v/i,"");
-      if(_o&&!_o.build&&(!_cur||_cv===_cur))S=_o;
+      if(_o&&!_o.build&&_cur&&_cv===_cur)S=_o;
     }
   }
 }catch(eSC){S=S||null;}
