@@ -1,7 +1,7 @@
 {
   "versionName": "2.0.5",
   "versionCode": 25,
-  "url": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@main/release/Alone-voice-2.0.5.apk",
+  "url": "https://cdn.jsdelivr.net/gh/2086018138/Alone_panel@app-2.0.5/release/Alone-voice-2.0.5.apk",
   "notes": "语音重做：说法表扩到 200 多条口语（含手机助手那套说法），识别不准时列出最像的几条，点一下就执行；识别器返回的多个候选会挑能执行的那条；新增 APP 内检查更新。",
   "published": "2026-12-29"
 }
